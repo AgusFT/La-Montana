@@ -28,6 +28,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import "./theme.css";
+import { EntornoAviso } from "@/components/entorno-aviso";
 import {themeBootstrap} from "@/lib/theme";
 
 export const metadata: Metadata = {
@@ -37,5 +38,5 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="es-AR" suppressHydrationWarning><head><script dangerouslySetInnerHTML={{__html:themeBootstrap}}/></head><body>{children}</body></html>;
+  return <html lang="es-AR" suppressHydrationWarning><head><script dangerouslySetInnerHTML={{__html:themeBootstrap}}/></head><body><EntornoAviso />{children}</body></html>;
 }

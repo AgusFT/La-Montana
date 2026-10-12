@@ -26,7 +26,14 @@ spring:
   mail:
     host: ${SMTP_HOST:127.0.0.1}
     port: ${SMTP_PORT:1025}
+    username: ${SMTP_USER:}
+    password: ${SMTP_PASSWORD:}
     properties:
+      "[mail.smtp.auth]": ${SMTP_AUTH:false}
+      "[mail.smtp.starttls.enable]": ${SMTP_STARTTLS:false}
+      "[mail.smtp.starttls.required]": ${SMTP_STARTTLS:false}
+      "[mail.smtp.ssl.enable]": ${SMTP_SSL:false}
+      "[mail.smtp.ssl.checkserveridentity]": true
       "[mail.smtp.connectiontimeout]": 3000
       "[mail.smtp.timeout]": 3000
       "[mail.smtp.writetimeout]": 3000
@@ -85,6 +92,7 @@ lamontana:
     remitente: ${SMTP_FROM:noreply@lamontana.local}
   instalacion:
     token: ${SETUP_TOKEN:}
+    modo: ${LAMONTANA_MODO:DESARROLLO}
   archivos:
     directorio: ${FILES_DIR:./var/archivos}
     inspector-jar: ${PDF_INSPECTOR_JAR:}
