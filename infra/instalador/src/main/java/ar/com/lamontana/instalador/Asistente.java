@@ -1,0 +1,42 @@
+package ar.com.lamontana.instalador;
+
+import com.sun.net.httpserver.*;
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.*;
+import java.util.concurrent.*;
+
+final class Asistente implements AutoCloseable {
+    private final HttpServer server;
+    private final ExecutorService http=Executors.newFixedThreadPool(4);
+    private final String token=Util.secreto();
+    private final Paquete paquete;
+    Asistente(Paquete paquete) throws IOException {this.paquete=paquete;server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),8);server.setExecutor(http);server.createContext("/",this::atender);}
+    void start(){server.start();}
+    String token(){return token;}
+    String origen(){return "http://127.0.0.1:"+server.getAddress().getPort();}
+    @Override public void close(){server.stop(0);http.shutdownNow();}
+    private void atender(HttpExchange x) throws IOException {
+        try{
+            String host=x.getRequestHeaders().getFirst("Host"),origin=x.getRequestHeaders().getFirst("Origin");
+            if(!("127.0.0.1:"+server.getAddress().getPort()).equals(host)||origin!=null&&!origin.equals(origen())){respuesta(x,403,Map.of("error","Origen no autorizado."));return;}
+            String path=x.getRequestURI().getPath();
+            if(path.startsWith("/api/")){
+                String auth=x.getRequestHeaders().getFirst("Authorization");if(auth==null||!MessageDigest.isEqual(("Bearer "+token).getBytes(StandardCharsets.UTF_8),auth.getBytes(StandardCharsets.UTF_8))){respuesta(x,401,Map.of("error","Abrí el asistente desde su acceso local."));return;}
+                if(x.getRequestMethod().equals("POST")&&!origen().equals(origin)){respuesta(x,403,Map.of("error","Falta el origen local."));return;}
+                if(path.equals("/api/estado")&&x.getRequestMethod().equals("GET")){respuesta(x,200,Map.of("version",paquete.version(),"sistema",System.getProperty("os.name"),"mensaje","Asistente local listo para verificar dependencias."));return;}
+                if(path.equals("/api/cerrar")&&x.getRequestMethod().equals("POST")){respuesta(x,200,Map.of("mensaje","Asistente cerrado. La app continúa funcionando."));new Thread(this::close).start();return;}
+                respuesta(x,404,Map.of("error","Operación desconocida."));return;
+            }
+            if(!x.getRequestMethod().equals("GET")){respuesta(x,405,Map.of("error","Método no permitido."));return;}
+            String resource=switch(path){case "/"->"index.html";case "/app.js"->"app.js";case "/style.css"->"style.css";default->null;};
+            if(resource==null){respuesta(x,404,Map.of("error","Recurso no encontrado."));return;}
+            try(var in=getClass().getResourceAsStream("/web/"+resource)){byte[] body=Objects.requireNonNull(in).readAllBytes();cabeceras(x,resource.endsWith(".js")?"text/javascript":resource.endsWith(".css")?"text/css":"text/html");x.sendResponseHeaders(200,body.length);x.getResponseBody().write(body);}
+        }catch(IllegalArgumentException e){respuesta(x,400,Map.of("error",e.getMessage()));}catch(Exception e){respuesta(x,500,Map.of("error","No se pudo completar la operación. Revisá los recursos y permisos locales."));}finally{x.close();}
+    }
+    static Map<String,String> formulario(HttpExchange x) throws IOException {if(!"application/x-www-form-urlencoded;charset=UTF-8".equalsIgnoreCase(x.getRequestHeaders().getFirst("Content-Type")))throw new IllegalArgumentException("Formato de solicitud no válido.");byte[] b=x.getRequestBody().readNBytes(65537);if(b.length>65536)throw new IllegalArgumentException("Solicitud demasiado grande.");return Util.form(new String(b,StandardCharsets.UTF_8));}
+    private void cabeceras(HttpExchange x,String tipo){var h=x.getResponseHeaders();h.set("Content-Type",tipo+";charset=UTF-8");h.set("Cache-Control","no-store");h.set("X-Content-Type-Options","nosniff");h.set("Referrer-Policy","no-referrer");h.set("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");}
+    private void respuesta(HttpExchange x,int status,Object value) throws IOException {byte[] b=Util.json(value).getBytes(StandardCharsets.UTF_8);cabeceras(x,"application/json");x.sendResponseHeaders(status,b.length);x.getResponseBody().write(b);}
+}

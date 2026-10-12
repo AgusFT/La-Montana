@@ -1,0 +1,21 @@
+package ar.com.lamontana.instalador;
+import java.net.*;import java.net.http.*;import java.nio.file.*;import java.util.*;
+public class InstaladorTest {
+    public static void main(String[] args) throws Exception {
+        assert Paquete.comparar("1.10.0","1.9.0")>0;
+        falla(()->Paquete.validarOperacion("actualizar","2.0.0","1.0.0"));
+        falla(()->Paquete.validarOperacion("reparar","1.0.0","1.1.0"));
+        assert Util.form("nombre=La+Monta%C3%B1a").get("nombre").equals("La Montaña");
+        falla(()->Util.form("x=1&x=2"));
+        Path dir=Files.createTempDirectory("instalador-test-");
+        try(var s=new Asistente(new Paquete(dir))){s.start();var c=HttpClient.newHttpClient();String base=s.origen();
+            assert c.send(HttpRequest.newBuilder(URI.create(base+"/")).build(),HttpResponse.BodyHandlers.ofString()).statusCode()==200;
+            assert c.send(HttpRequest.newBuilder(URI.create(base+"/api/estado")).build(),HttpResponse.BodyHandlers.ofString()).statusCode()==401;
+            assert c.send(HttpRequest.newBuilder(URI.create(base+"/api/estado")).header("Authorization","Bearer "+s.token()).header("Origin","https://ajeno.invalid").build(),HttpResponse.BodyHandlers.ofString()).statusCode()==403;
+            assert c.send(HttpRequest.newBuilder(URI.create(base+"/api/estado")).header("Authorization","Bearer "+s.token()).build(),HttpResponse.BodyHandlers.ofString()).statusCode()==200;
+            assert c.send(HttpRequest.newBuilder(URI.create(base+"/api/cerrar")).header("Authorization","Bearer "+s.token()).POST(HttpRequest.BodyPublishers.noBody()).build(),HttpResponse.BodyHandlers.ofString()).statusCode()==403;
+        }finally{Files.delete(dir);}
+        System.out.println("OK: versiones, formularios y límites de acceso HTTP.");
+    }
+    static void falla(Runnable f){try{f.run();throw new AssertionError("Debió rechazar la operación");}catch(IllegalArgumentException esperado){}}
+}
