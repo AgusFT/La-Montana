@@ -4,3 +4,9 @@ const estado=document.querySelector("#estado");
 async function api(path,datos){const r=await fetch(`/api/${path}`,{method:datos?"POST":"GET",headers:{Authorization:`Bearer ${token}`},body:datos?new URLSearchParams(datos):undefined,credentials:"omit"});const value=await r.json();if(!r.ok)throw new Error(value.error);return value;}
 api("estado").then(v=>{estado.textContent=`${v.sistema} · Versión ${v.version}. ${v.mensaje}`;}).catch(e=>{estado.textContent=e.message;});
 document.querySelector("#cerrar").onclick=async()=>{try{const v=await api("cerrar",{});estado.textContent=v.mensaje;}catch(e){estado.textContent=e.message;}};
+
+async function verificar(){const v=await api("dependencias");const root=document.querySelector("#dependencias");root.replaceChildren();for(const d of v.dependencias){const p=document.createElement("p");p.textContent=`${d.id}: ${d.estado} — ${d.detalle}`;root.append(p);}}
+async function esperar(){for(;;){const v=await api("trabajo");estado.textContent=v.mensaje||v.estado;if(v.estado!=="EJECUTANDO")return v;await new Promise(r=>setTimeout(r,1500));}}
+async function accion(button,fn){button.disabled=true;try{await fn();}catch(e){estado.textContent=e.message;}finally{button.disabled=false;}}
+document.querySelector("#verificar").onclick=e=>accion(e.target,verificar);
+document.querySelector("#resolver").onclick=e=>accion(e.target,async()=>{await api("dependencia",{accion:document.querySelector("#dependencia").value,via:document.querySelector("#via").value});await esperar();await verificar();});

@@ -13,11 +13,14 @@ final class Asistente implements AutoCloseable {
     private final ExecutorService http=Executors.newFixedThreadPool(4);
     private final String token=Util.secreto();
     private final Paquete paquete;
-    Asistente(Paquete paquete) throws IOException {this.paquete=paquete;server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),8);server.setExecutor(http);server.createContext("/",this::atender);}
+    private final ExecutorService tareas=Executors.newSingleThreadExecutor();
+    private volatile Map<String,Object> trabajo=Map.of("estado","LIBRE");
+    private final Equipo equipo;
+    Asistente(Paquete paquete) throws IOException {this.paquete=paquete;this.equipo=new Equipo(paquete);server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),8);server.setExecutor(http);server.createContext("/",this::atender);}
     void start(){server.start();}
     String token(){return token;}
     String origen(){return "http://127.0.0.1:"+server.getAddress().getPort();}
-    @Override public void close(){server.stop(0);http.shutdownNow();}
+    @Override public void close(){server.stop(0);http.shutdownNow();tareas.shutdownNow();}
     private void atender(HttpExchange x) throws IOException {
         try{
             String host=x.getRequestHeaders().getFirst("Host"),origin=x.getRequestHeaders().getFirst("Origin");
@@ -26,8 +29,11 @@ final class Asistente implements AutoCloseable {
             if(path.startsWith("/api/")){
                 String auth=x.getRequestHeaders().getFirst("Authorization");if(auth==null||!MessageDigest.isEqual(("Bearer "+token).getBytes(StandardCharsets.UTF_8),auth.getBytes(StandardCharsets.UTF_8))){respuesta(x,401,Map.of("error","Abrí el asistente desde su acceso local."));return;}
                 if(x.getRequestMethod().equals("POST")&&!origen().equals(origin)){respuesta(x,403,Map.of("error","Falta el origen local."));return;}
+                if(path.equals("/api/dependencias")&&x.getRequestMethod().equals("GET")){respuesta(x,200,Map.of("dependencias",equipo.diagnostico()));return;}
+                if(path.equals("/api/trabajo")&&x.getRequestMethod().equals("GET")){respuesta(x,200,trabajo);return;}
+                if(path.equals("/api/dependencia")&&x.getRequestMethod().equals("POST")){var v=formulario(x);iniciarTrabajo(()->equipo.dependencia(Util.requerido(v,"accion"),Util.requerido(v,"via")));respuesta(x,202,trabajo);return;}
                 if(path.equals("/api/estado")&&x.getRequestMethod().equals("GET")){respuesta(x,200,Map.of("version",paquete.version(),"sistema",System.getProperty("os.name"),"mensaje","Asistente local listo para verificar dependencias."));return;}
-                if(path.equals("/api/cerrar")&&x.getRequestMethod().equals("POST")){respuesta(x,200,Map.of("mensaje","Asistente cerrado. La app continúa funcionando."));new Thread(this::close).start();return;}
+                if(path.equals("/api/cerrar")&&x.getRequestMethod().equals("POST")){if("EJECUTANDO".equals(trabajo.get("estado")))throw new IllegalArgumentException("Esperá a que termine la operación antes de cerrar.");respuesta(x,200,Map.of("mensaje","Asistente cerrado. La app continúa funcionando."));new Thread(this::close).start();return;}
                 respuesta(x,404,Map.of("error","Operación desconocida."));return;
             }
             if(!x.getRequestMethod().equals("GET")){respuesta(x,405,Map.of("error","Método no permitido."));return;}
@@ -36,6 +42,8 @@ final class Asistente implements AutoCloseable {
             try(var in=getClass().getResourceAsStream("/web/"+resource)){byte[] body=Objects.requireNonNull(in).readAllBytes();cabeceras(x,resource.endsWith(".js")?"text/javascript":resource.endsWith(".css")?"text/css":"text/html");x.sendResponseHeaders(200,body.length);x.getResponseBody().write(body);}
         }catch(IllegalArgumentException e){respuesta(x,400,Map.of("error",e.getMessage()));}catch(Exception e){respuesta(x,500,Map.of("error","No se pudo completar la operación. Revisá los recursos y permisos locales."));}finally{x.close();}
     }
+    interface Tarea {void ejecutar() throws Exception;}
+    synchronized void iniciarTrabajo(Tarea tarea){if("EJECUTANDO".equals(trabajo.get("estado")))throw new IllegalArgumentException("Ya hay una operación en curso.");trabajo=Map.of("estado","EJECUTANDO","mensaje","Operación en curso. No apagues el equipo.");tareas.submit(()->{try{tarea.ejecutar();trabajo=Map.of("estado","COMPLETADO","mensaje","Operación completada. Volvé a verificar el estado.");}catch(Exception e){trabajo=Map.of("estado","ERROR","mensaje",Objects.toString(e.getMessage(),"No se pudo completar la operación."));}});}
     static Map<String,String> formulario(HttpExchange x) throws IOException {if(!"application/x-www-form-urlencoded;charset=UTF-8".equalsIgnoreCase(x.getRequestHeaders().getFirst("Content-Type")))throw new IllegalArgumentException("Formato de solicitud no válido.");byte[] b=x.getRequestBody().readNBytes(65537);if(b.length>65536)throw new IllegalArgumentException("Solicitud demasiado grande.");return Util.form(new String(b,StandardCharsets.UTF_8));}
     private void cabeceras(HttpExchange x,String tipo){var h=x.getResponseHeaders();h.set("Content-Type",tipo+";charset=UTF-8");h.set("Cache-Control","no-store");h.set("X-Content-Type-Options","nosniff");h.set("Referrer-Policy","no-referrer");h.set("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");}
     private void respuesta(HttpExchange x,int status,Object value) throws IOException {byte[] b=Util.json(value).getBytes(StandardCharsets.UTF_8);cabeceras(x,"application/json");x.sendResponseHeaders(status,b.length);x.getResponseBody().write(b);}

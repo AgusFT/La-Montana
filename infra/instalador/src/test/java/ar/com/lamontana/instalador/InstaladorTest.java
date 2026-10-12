@@ -5,6 +5,8 @@ public class InstaladorTest {
         assert Paquete.comparar("1.10.0","1.9.0")>0;
         falla(()->Paquete.validarOperacion("actualizar","2.0.0","1.0.0"));
         falla(()->Paquete.validarOperacion("reparar","1.0.0","1.1.0"));
+        assert Equipo.windowsArgument("C:\\Program Files\\La Montana").equals("\"C:\\Program Files\\La Montana\"");
+        falla(()->Equipo.windowsArgument("x\ny"));
         assert Util.form("nombre=La+Monta%C3%B1a").get("nombre").equals("La Montaña");
         falla(()->Util.form("x=1&x=2"));
         Path dir=Files.createTempDirectory("instalador-test-");
