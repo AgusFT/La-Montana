@@ -49,7 +49,7 @@ public class SesionVigenteFilter extends OncePerRequestFilter {
         if (authentication != null && authentication.isAuthenticated() && !(authentication instanceof AnonymousAuthenticationToken)) {
             boolean vigente = authentication.getPrincipal() instanceof UsuarioSesion usuario && Boolean.TRUE.equals(jdbc.queryForObject("""
                     SELECT EXISTS(SELECT 1 FROM lamontana.usuario u JOIN lamontana.rol r USING(id_rol)
-                                  WHERE u.correo=? AND u.estado='ACTIVO' AND r.activo AND u.version_acceso=?)
+                                  WHERE u.correo=? AND u.estado='ACTIVO' AND r.activo AND u.version_acceso=? AND (NOT u.es_soporte OR lamontana.soporte_habilitado(u.id_usuario)))
                     """, Boolean.class, authentication.getName(), usuario.versionAcceso()));
             if (!vigente) {
                 SecurityContextHolder.clearContext();
@@ -68,6 +68,9 @@ public class SesionVigenteFilter extends OncePerRequestFilter {
                 return;
             }
         }
-        chain.doFilter(request, response);
+        try {chain.doFilter(request, response);} finally {
+            if(authentication!=null&&authentication.isAuthenticated()&&!(authentication instanceof AnonymousAuthenticationToken))
+                jdbc.update("INSERT INTO lamontana.evento_soporte(id_usuario,tipo,recurso,resultado) SELECT id_usuario,'SOLICITUD_APP',?,? FROM lamontana.usuario WHERE correo=? AND es_soporte",request.getMethod()+" "+request.getServletPath().substring(0,Math.min(280,request.getServletPath().length())),response.getStatus(),authentication.getName());
+        }
     }
 }

@@ -102,7 +102,7 @@ public class EjecucionProgramadaService {
         configuracion.bloquear();jdbc.execute("SELECT pg_advisory_xact_lock(764001)");jdbc.execute("SELECT pg_advisory_xact_lock(764002)");
         var candidatas=jdbc.query("""
             SELECT c.id_configuracion_version,c.codigo_publico,p.id_operacion,u.correo,p.motivo,
-              (u.estado='ACTIVO' AND u.es_administrador_propietario AND r.codigo='ADMIN_ADMIN' AND r.activo
+              (u.estado='ACTIVO' AND (NOT u.es_soporte OR lamontana.soporte_habilitado(u.id_usuario)) AND r.codigo='ADMIN_ADMIN' AND r.activo
                AND u.version_acceso=a.version_acceso AND u.correo=a.correo_destino AND a.fecha_consumo IS NOT NULL AND a.fecha_revocacion IS NULL) AS autorizada
             FROM lamontana.intento_activacion_configuracion i JOIN lamontana.configuracion_version c ON c.id_configuracion_version=i.id_version_objetivo
             JOIN lamontana.programacion_configuracion p USING(id_configuracion_version)

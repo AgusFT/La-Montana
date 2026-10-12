@@ -90,10 +90,10 @@ public class IdentidadService implements UserDetailsService {
     @Override
     public UserDetails loadUserByUsername(String username) {
         return jdbc.query("""
-                SELECT u.correo,u.hash_contrasena,u.estado,r.codigo,r.activo,u.version_acceso
+                SELECT u.correo,u.hash_contrasena,u.estado,r.codigo,r.activo,u.version_acceso,(NOT u.es_soporte OR lamontana.soporte_habilitado(u.id_usuario)) AS permiso_soporte
                 FROM lamontana.usuario u JOIN lamontana.rol r USING (id_rol) WHERE lower(u.correo)=?
                 """, (rs, row) -> new UsuarioSesion(rs.getString("correo"), rs.getString("hash_contrasena"),
-                rs.getString("codigo"), "ACTIVO".equals(rs.getString("estado")) && rs.getBoolean("activo"),
+                rs.getString("codigo"), "ACTIVO".equals(rs.getString("estado")) && rs.getBoolean("activo") && rs.getBoolean("permiso_soporte"),
                 rs.getLong("version_acceso")), normalizar(username))
                 .stream().findFirst().orElseThrow(() -> new UsernameNotFoundException("Credenciales incorrectas"));
     }

@@ -193,9 +193,9 @@ public class ConfiguracionService {
     long propietario(String correo) {
         var actores=jdbc.query("""
                 SELECT u.id_usuario FROM lamontana.usuario u JOIN lamontana.rol r USING(id_rol)
-                WHERE u.correo=? AND u.estado='ACTIVO' AND u.es_administrador_propietario AND r.codigo='ADMIN_ADMIN' AND r.activo
+                WHERE u.correo=? AND u.estado='ACTIVO' AND (NOT u.es_soporte OR lamontana.soporte_habilitado(u.id_usuario)) AND r.codigo='ADMIN_ADMIN' AND r.activo
                 """,(rs,row)->rs.getLong(1),correo);
-        if(actores.isEmpty()) throw error(HttpStatus.FORBIDDEN,"Sólo el propietario activo puede preparar la configuración operativa.");
+        if(actores.isEmpty()) throw error(HttpStatus.FORBIDDEN,"Solo un administrador habilitado puede preparar la configuración operativa.");
         return actores.get(0);
     }
     // Los comprobantes impiden reaplicar una operación; el replay devuelve la versión actual del mismo borrador.

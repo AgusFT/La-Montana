@@ -33,6 +33,7 @@
 import { uuidPattern } from "@/lib/organization-types";
 
 const allowed: Record<string, readonly string[]> = {
+  "admin/soporte": ["GET"], "admin/soporte/autorizar": ["POST"], "admin/soporte/revocar": ["POST"],
   "setup/estado": ["GET"], "auth/csrf": ["GET"], "auth/me": ["GET"],
   "setup/propietario": ["POST"], "auth/login": ["POST"], "auth/logout": ["POST"], "auth/registro": ["POST"],
   "admin/pagina-web": ["GET"], "admin/pagina-web/borrador": ["PUT"], "admin/pagina-web/revision": ["GET"], "admin/pagina-web/publicar": ["POST"], "publico/pagina-web": ["GET"],
