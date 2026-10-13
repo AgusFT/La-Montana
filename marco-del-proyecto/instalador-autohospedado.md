@@ -42,6 +42,8 @@ La app requiere memoria adicional a la del sistema. ClamAV es el componente más
 
 Se utiliza exclusivamente la distribución `LaMontana-Ubuntu`, importada desde el recurso oficial incluido. La detección informa otras instalaciones Docker, pero las conserva. La distro pertenece a la cuenta Windows del técnico; importarla desde otra identidad administrativa crearía un entorno diferente. Las operaciones internas de Docker utilizan `wsl.exe` con el usuario root de esa distribución, sin exigir una terminal Bash al técnico.
 
+El asistente mantiene un único proceso de sesión dentro de esa distribución, protegido con `flock`. Es necesario porque los servicios systemd no evitan por sí solos que WSL se apague. Esa sesión permite conservar Desarrollo al cerrar el asistente; termina al cerrar la sesión Windows, apagar el equipo o terminar explícitamente la distribución. No cambia `.wslconfig` ni inicia sesión automáticamente. Standard utiliza además su tarea de arranque, cuya aceptación continúa pendiente.
+
 La instalación de WSL y las funciones de virtualización puede solicitar elevación y reinicio. El asistente vuelve a detectar el estado después del reinicio. No modifica automáticamente la configuración global de red/memoria de otras distribuciones. LAN y el servicio Standard usan la ruta NAT/virtioproxy comprobada por los auxiliares; una configuración incompatible requiere diagnóstico presencial.
 
 ### Ubuntu
@@ -86,6 +88,8 @@ Un fallo de copia impide continuar. Si la app ya se detuvo, puede quedar detenid
 El manifiesto permite reconocer versiones creadas por el asistente. Los contenedores del script histórico, con proyecto `lamontana`, se muestran como instalación anterior que requiere identificación. No se deduce una versión a partir de etiquetas mutables ni se adopta una BD sin manifiesto. Se conservan intactos y requieren revisión presencial; una nueva instalación debe usar otra carpeta y puertos libres.
 
 Después de un corte se vuelve a recorrer el asistente. Las dependencias ya instaladas se detectan; no se borran datos para empezar de nuevo. Las altas consultan el estado real y no recrean cuentas ni cambian contraseñas existentes. Estados de respaldo/mantenimiento incompletos se conservan y se diagnostican. Una migración interrumpida no se declara resuelta solo por reabrir el instalador.
+
+Si el corte ocurre antes de completar las cuentas iniciales, debe retomarse el alta. Reparar o Actualizar no pueden omitir ese paso ni declarar lista una instalación sin propietario y SOPORTE.
 
 ## SOPORTE conforme al DER
 
@@ -133,6 +137,8 @@ python3 infra/instalador/preparar-paquete.py windows /ruta/app-0.2.1 /ruta/depen
 
 `crear-paquete.sh` construye backend, frontend y ClamAV con firmas oficiales; incorpora PostgreSQL, Mailpit y Caddy. El destino debe ser nuevo. Ambas plataformas parten del mismo paquete de imágenes, con los mismos digests. El Compose instalado utiliza los identificadores de contenido, no etiquetas mutables.
 
+`preparar-paquete.py --version-instalador 0.2.2` permite actualizar el asistente conservando la app 0.2.1 y sus imágenes. Sin esa opción ambas versiones coinciden. La versión nativa (`installer.version`) identifica el `.deb`/`.exe`; `app.version` gobierna Actualizar/Reparar.
+
 `preparar-paquete.py` exige los nombres y hashes de `dependencias/versiones.properties`. No convierte un paquete parcial en completo cuando falta un recurso. Python es una herramienta de construcción; el runtime instalado es Java.
 
 Para Windows, ejecutar en Windows con JDK 17 y WiX 3.14 en PATH:
@@ -142,6 +148,8 @@ Para Windows, ejecutar en Windows con JDK 17 y WiX 3.14 en PATH:
 ```
 
 No se construye el `.exe` de Windows con `jpackage` de Linux. El script agrega accesos directos y usa una identidad estable de actualización del asistente. La app y sus datos se mantienen en su carpeta separada.
+
+Los scripts limitan el heap de `javac` a 256 MiB, `jar` a 128 MiB y `jpackage` a 512 MiB; Ubuntu comprime el `.deb` con un solo hilo. Estos límites no incluyen todos los procesos hijos ni el sistema. En el laboratorio se ejecuta una sola carga pesada por vez y la VM tiene un límite adicional de memoria mediante el supervisor del host. No superponer VM, empaquetados y suites completas.
 
 ### Actualización de dependencias incluidas
 
@@ -158,7 +166,7 @@ GitHub Releases público será el origen de distribución cuando el usuario auto
 
 ## Evidencia y pendientes
 
-La evidencia detallada local se conserva en el área auxiliar de coordinación; contiene datos de laboratorio que no se distribuyen. El registro resumido y la matriz de aceptación se completan durante la verificación final. Standard queda expresamente pendiente.
+La evidencia detallada local se conserva en el área auxiliar de coordinación; contiene datos de laboratorio que no se distribuyen. Standard queda expresamente pendiente por indicación del usuario. Las pruebas en VM acreditan el entorno observado, no una certificación para cualquier hardware de cliente.
 
 Resultados ya comprobados:
 
@@ -168,6 +176,11 @@ Resultados ya comprobados:
 - Regresión real de Compose para contraseñas con barras, comillas, dólar, espacios y Unicode.
 - Autorización HTTP del asistente, rechazo de origen ajeno y bloqueo entre dos asistentes sobre una misma instalación.
 - Paquete `.deb` completo de aproximadamente 770 MiB, por debajo de 2 GiB.
-- Sintaxis de auxiliares PowerShell comprobada dentro de Windows 11; construcción y aceptación Windows en curso.
+- Windows 11: WSL2, Ubuntu 26.04, Docker Engine y Compose preparados desde recursos incluidos, incluidos reinicio y rutas con espacios. Instalación Desarrollo finalizada con cinco servicios saludables; propietario operativo y SOPORTE bloqueado.
+- Windows: reparación de la app 0.2.1 con respaldo bruto de 649.982.576 bytes, integridad verificada, salud final y credenciales conservadas.
+- Windows: la app respondió después de cerrar el asistente durante 75 segundos y WSL conservó el mismo arranque. Las plantillas de etiquetas Docker usan literales compatibles con el paso de argumentos de `wsl.exe`.
+- Pruebas Java en Windows: permisos NTFS del usuario ejecutor, manifiestos de solo lectura, bloqueo concurrente, alta incompleta y rechazo de respaldos alterados/incompletos o dentro de la carpeta de la app.
+- El `.deb` 0.2.1-1 fue instalado mediante APT por el usuario; se abrió su runtime privado y se verificaron dependencias y detección de la instalación existente.
+- Windows: el `.exe` instaló el asistente con runtime privado y acceso directo; desde ese acceso se instaló Firefox incluido y se abrió la interfaz. El recorrido dentro de Firefox queda pendiente de que el usuario acepte sus términos de primera ejecución; no se aceptaron automáticamente.
 
 La ejecución completa del backend detectó regresiones de permisos que se corrigieron y verificaron mediante las clases y casos afectados. Dos fallos funcionales también se reprodujeron sobre el commit inicial `d291bbef`: `ActivacionConfiguracionIntegrationTest#retiroVacioLimitesHorarioPermisosYActivacionNoInventanCupos` y `RevisionConfiguracionIntegrationTest#bloqueosVinculadosPreciosCapacidadesSucursalYAdvertencias`. Son anteriores al instalador; no se presenta la suite completa como verde.
