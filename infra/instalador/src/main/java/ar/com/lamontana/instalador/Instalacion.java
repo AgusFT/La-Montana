@@ -54,7 +54,7 @@ final class Instalacion {
                 if(standard)estado.setProperty("dominio",dominio(datos.getOrDefault("dominio","")));
                 Util.guardar(raiz.resolve("secretos.properties"),secrets);Files.createDirectories(raiz.resolve("entrada"));Files.createDirectories(raiz.resolve("proxy"));persistir();
             }
-            cargarImagenes();escribirConfiguracion();ejecutar("up","-d","--wait","--wait-timeout","600","--pull","never","postgres","antivirus","backend","frontend");if(modo().equals("DESARROLLO"))ejecutar("up","-d","--pull","never","mailpit");estado.setProperty("estado","CUENTAS_PENDIENTES");persistir();
+            cargarImagenes();escribirConfiguracion();ejecutar("up","-d","--wait","--wait-timeout","600","--pull","never","postgres","antivirus","backend","frontend");if(modo().equals("DESARROLLO"))ejecutar("up","-d","--wait","--wait-timeout","120","--pull","never","mailpit");estado.setProperty("estado","CUENTAS_PENDIENTES");persistir();
             // Se detecta el resultado real del alta; nunca se cambian contraseñas al reabrir el asistente.
             String actual=api("GET","/api/instalador/estado",null);
             if(!actual.contains("\"cuentasCompletas\":true")){
@@ -75,7 +75,7 @@ final class Instalacion {
             estado=Util.properties(raiz.resolve("instalacion.properties"));Paquete.validarOperacion(operacion,estado.getProperty("version"),paquete.version());
             // La copia usa el inventario anterior, antes de cargar o modificar la versión nueva.
             Path copia;try{copia=Respaldo.crear(this,destino);}catch(Exception e){estado.setProperty("estado","RESPALDO_FALLIDO");persistir();throw e;}estado.setProperty("ultimo.respaldo",copia.toString());estado.setProperty("estado","MANTENIMIENTO_EN_CURSO");persistir();
-            try{cargarImagenes();escribirConfiguracion();ejecutar("up","-d","--wait","--wait-timeout","600","--pull","never","postgres","antivirus","backend","frontend");if(modo().equals("DESARROLLO"))ejecutar("up","-d","--pull","never","mailpit");
+            try{cargarImagenes();escribirConfiguracion();ejecutar("up","-d","--wait","--wait-timeout","600","--pull","never","postgres","antivirus","backend","frontend");if(modo().equals("DESARROLLO"))ejecutar("up","-d","--wait","--wait-timeout","120","--pull","never","mailpit");
                 estado.setProperty("version",paquete.version());estado.setProperty("estado",modo().equals("DESARROLLO")?"LISTA":"PUBLICACION_PENDIENTE");estado.remove("publico.confirmado");persistir();
             }catch(Exception e){estado.setProperty("estado","MANTENIMIENTO_FALLIDO");persistir();throw e;}
         }
@@ -120,7 +120,7 @@ final class Instalacion {
             String[] row=r.salida().strip().split("\\|");
             if(r.ok()&&row.length==3&&row[1].equals("running")&&(row[2].equals("healthy")||row[0].equals("proxy")&&row[2].equals("sin-control")))vistos.add(row[0]);
         }
-        return vistos.containsAll(List.of("postgres","backend","frontend","antivirus"))&&(!publico||vistos.contains("proxy"));
+        return vistos.containsAll(List.of("postgres","backend","frontend","antivirus"))&&(!publico||vistos.contains("proxy"))&&(!modo().equals("DESARROLLO")||vistos.contains("mailpit"));
     }
     void configurarPublicacion(Map<String,String> datos) throws Exception {
         if(!modo().equals("STANDARD")||!Boolean.parseBoolean(estado.getProperty("cuentas.completas","false")))throw new IOException("Primero completá una instalación Standard y sus cuentas.");
