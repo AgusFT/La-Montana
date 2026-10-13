@@ -16,6 +16,7 @@ final class Asistente implements AutoCloseable {
     private final ExecutorService tareas=Executors.newSingleThreadExecutor();
     private volatile Map<String,Object> trabajo=Map.of("estado","LIBRE");
     private final Equipo equipo;
+    private Instalacion instalacion;
     Asistente(Paquete paquete) throws IOException {this.paquete=paquete;this.equipo=new Equipo(paquete);server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),8);server.setExecutor(http);server.createContext("/",this::atender);}
     void start(){server.start();}
     String token(){return token;}
@@ -29,6 +30,13 @@ final class Asistente implements AutoCloseable {
             if(path.startsWith("/api/")){
                 String auth=x.getRequestHeaders().getFirst("Authorization");if(auth==null||!MessageDigest.isEqual(("Bearer "+token).getBytes(StandardCharsets.UTF_8),auth.getBytes(StandardCharsets.UTF_8))){respuesta(x,401,Map.of("error","Abrí el asistente desde su acceso local."));return;}
                 if(x.getRequestMethod().equals("POST")&&!origen().equals(origin)){respuesta(x,403,Map.of("error","Falta el origen local."));return;}
+                if(path.equals("/api/seleccionar")&&x.getRequestMethod().equals("POST")){var v=formulario(x);if("EJECUTANDO".equals(trabajo.get("estado")))throw new IllegalArgumentException("Esperá a que termine la operación.");var dir=java.nio.file.Path.of(Util.requerido(v,"directorio")).toAbsolutePath().normalize();if(instalacion==null||!instalacion.raiz.equals(dir))instalacion=new Instalacion(dir,equipo);respuesta(x,200,instalacion.resumen());return;}
+                if(path.equals("/api/instalacion")&&x.getRequestMethod().equals("GET")){if(instalacion==null)throw new IllegalArgumentException("Seleccioná una carpeta de instalación.");respuesta(x,200,instalacion.resumen());return;}
+                if(path.equals("/api/instalar")&&x.getRequestMethod().equals("POST")){var v=formulario(x);Instalacion i=seleccionada();iniciarTrabajo(()->i.instalar(v));respuesta(x,202,trabajo);return;}
+                if(path.equals("/api/publico/iniciar")&&x.getRequestMethod().equals("POST")){Instalacion i=seleccionada();iniciarTrabajo(i::iniciarPruebaPublica);respuesta(x,202,trabajo);return;}
+                if(path.equals("/api/publico/confirmar")&&x.getRequestMethod().equals("POST")){var v=formulario(x);Instalacion i=seleccionada();iniciarTrabajo(()->i.confirmarPublico(Util.requerido(v,"codigo")));respuesta(x,202,trabajo);return;}
+                if(path.equals("/api/correo/enviar")&&x.getRequestMethod().equals("POST")){var v=formulario(x);Instalacion i=seleccionada();iniciarTrabajo(()->i.probarCorreo(Util.requerido(v,"destino")));respuesta(x,202,trabajo);return;}
+                if(path.equals("/api/correo/confirmar")&&x.getRequestMethod().equals("POST")){var v=formulario(x);Instalacion i=seleccionada();iniciarTrabajo(()->i.confirmarCorreo(Util.requerido(v,"codigo")));respuesta(x,202,trabajo);return;}
                 if(path.equals("/api/dependencias")&&x.getRequestMethod().equals("GET")){respuesta(x,200,Map.of("dependencias",equipo.diagnostico()));return;}
                 if(path.equals("/api/trabajo")&&x.getRequestMethod().equals("GET")){respuesta(x,200,trabajo);return;}
                 if(path.equals("/api/dependencia")&&x.getRequestMethod().equals("POST")){var v=formulario(x);iniciarTrabajo(()->equipo.dependencia(Util.requerido(v,"accion"),Util.requerido(v,"via")));respuesta(x,202,trabajo);return;}
@@ -42,6 +50,7 @@ final class Asistente implements AutoCloseable {
             try(var in=getClass().getResourceAsStream("/web/"+resource)){byte[] body=Objects.requireNonNull(in).readAllBytes();cabeceras(x,resource.endsWith(".js")?"text/javascript":resource.endsWith(".css")?"text/css":"text/html");x.sendResponseHeaders(200,body.length);x.getResponseBody().write(body);}
         }catch(IllegalArgumentException e){respuesta(x,400,Map.of("error",e.getMessage()));}catch(Exception e){respuesta(x,500,Map.of("error","No se pudo completar la operación. Revisá los recursos y permisos locales."));}finally{x.close();}
     }
+    Instalacion seleccionada(){if(instalacion==null)throw new IllegalArgumentException("Seleccioná una carpeta.");return instalacion;}
     interface Tarea {void ejecutar() throws Exception;}
     synchronized void iniciarTrabajo(Tarea tarea){if("EJECUTANDO".equals(trabajo.get("estado")))throw new IllegalArgumentException("Ya hay una operación en curso.");trabajo=Map.of("estado","EJECUTANDO","mensaje","Operación en curso. No apagues el equipo.");tareas.submit(()->{try{tarea.ejecutar();trabajo=Map.of("estado","COMPLETADO","mensaje","Operación completada. Volvé a verificar el estado.");}catch(Exception e){trabajo=Map.of("estado","ERROR","mensaje",Objects.toString(e.getMessage(),"No se pudo completar la operación."));}});}
     static Map<String,String> formulario(HttpExchange x) throws IOException {if(!"application/x-www-form-urlencoded;charset=UTF-8".equalsIgnoreCase(x.getRequestHeaders().getFirst("Content-Type")))throw new IllegalArgumentException("Formato de solicitud no válido.");byte[] b=x.getRequestBody().readNBytes(65537);if(b.length>65536)throw new IllegalArgumentException("Solicitud demasiado grande.");return Util.form(new String(b,StandardCharsets.UTF_8));}

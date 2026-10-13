@@ -27,7 +27,7 @@ final class Equipo {
         String state=daemon.ok()?"DISPONIBLE":!cli.ok()?"NO_ACCESIBLE":daemon.salida().toLowerCase(Locale.ROOT).contains("permission denied")?"SIN_PERMISOS":"DETENIDO_O_INACCESIBLE";
         rows.add(row("docker",state,daemon.ok()?"Docker Engine "+daemon.salida().strip():daemon.salida().strip()));
         var compose=run(docker("compose","version","--short"));rows.add(row("compose",compose.ok()?"DISPONIBLE":"PENDIENTE",compose.salida().strip()));
-        try{paquete.verificar();rows.add(row("paquete","VERIFICADO","Versión "+paquete.version()+"; integridad comprobada."));}catch(Exception e){rows.add(row("paquete","INCOMPLETO",e.getMessage()));}
+        try{paquete.verificar();rows.add(row("paquete",Boolean.parseBoolean(paquete.manifiesto.getProperty("offline.complete","false"))?"VERIFICADO":"SOLO_APP","Versión "+paquete.version()+"; integridad comprobada. "+(Boolean.parseBoolean(paquete.manifiesto.getProperty("offline.complete","false"))?"Dependencias incluidas.":"Paquete para pruebas con dependencias previamente instaladas; todavía no es un instalador offline completo.")));}catch(Exception e){rows.add(row("paquete","INCOMPLETO",e.getMessage()));}
         return rows;
     }
     static Map<String,String> row(String id,String estado,String detalle){return Map.of("id",id,"estado",estado,"detalle",detalle);}

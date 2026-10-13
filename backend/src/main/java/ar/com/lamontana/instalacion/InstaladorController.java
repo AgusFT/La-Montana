@@ -16,9 +16,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api/instalador")
 public class InstaladorController {
-    private final IdentidadService identidad;private final SoporteService soporte;private final CorreoService correo;private final String token;
-    public InstaladorController(IdentidadService identidad,SoporteService soporte,CorreoService correo,@Value("${lamontana.instalacion.token}") String token){this.identidad=identidad;this.soporte=soporte;this.correo=correo;this.token=token;}
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;private final IdentidadService identidad;private final SoporteService soporte;private final CorreoService correo;private final String token;
+    public InstaladorController(org.springframework.jdbc.core.JdbcTemplate jdbc,IdentidadService identidad,SoporteService soporte,CorreoService correo,@Value("${lamontana.instalacion.token}") String token){this.jdbc=jdbc;this.identidad=identidad;this.soporte=soporte;this.correo=correo;this.token=token;}
     private void autenticar(String recibido){if(token.length()<32||!MessageDigest.isEqual(token.getBytes(StandardCharsets.UTF_8),recibido.getBytes(StandardCharsets.UTF_8)))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Token de instalación no válido.");}
+    @GetMapping("/estado")
+    public Map<String,Boolean> estado(@RequestHeader("X-LaMontana-Instalacion") String recibido){autenticar(recibido);return Map.of("cuentasCompletas",!identidad.estado().requierePropietario()&&Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.usuario WHERE es_soporte)",Boolean.class)));}
     @PostMapping("/cuentas") @Transactional
     public Map<String,String> cuentas(@RequestHeader("X-LaMontana-Instalacion") String recibido,@Valid @RequestBody Cuentas v){autenticar(recibido);if(identidad.estado().requierePropietario())identidad.crearPropietario(new IdentidadController.AltaPropietario(token,v.propietario().nombre(),v.propietario().apellido(),v.propietario().correo(),v.propietario().contrasena()));soporte.crear(v.soporte().nombre(),v.soporte().apellido(),v.soporte().correo(),v.soporte().contrasena());return Map.of("mensaje","Cuentas preparadas; SOPORTE permanece bloqueado hasta autorización del negocio.");}
     @PostMapping("/correo")

@@ -53,6 +53,7 @@ public class SeguridadConfiguration {
         return http
                 .csrf(csrf -> csrf.ignoringRequestMatchers("/api/instalador/cuentas","/api/instalador/correo"))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.GET,"/api/instalador/estado").permitAll()
                         .requestMatchers(HttpMethod.POST,"/api/instalador/cuentas","/api/instalador/correo").permitAll()
                         .requestMatchers(HttpMethod.GET,"/api/admin/soporte").hasRole("ADMIN_ADMIN")
                         .requestMatchers(HttpMethod.POST,"/api/admin/soporte/autorizar","/api/admin/soporte/revocar").hasRole("ADMIN_ADMIN")
