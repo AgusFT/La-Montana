@@ -21,7 +21,7 @@ try {
       $linux=(& wsl.exe -d $distro -u root --exec wslpath -u $Recurso | Out-String).Trim()
       if ($LASTEXITCODE -ne 0) {exit $LASTEXITCODE}
       # Paquetes verificados; extracción aislada dentro de la distribución propia.
-      & wsl.exe -d $distro -u root --exec bash -c 'set -e; d=$(mktemp -d); trap ''rm -rf -- "$d"'' EXIT; tar --no-same-owner -xzf "$1" -C "$d"; find "$d" -name "*.deb" -print0 | xargs -0 apt-get --no-download --no-remove -y install; systemctl enable --now docker' -- $linux
+      & wsl.exe -d $distro -u root --exec bash -c 'set -e; d=$(mktemp -d); trap ''rm -rf -- "$d"'' EXIT; if [ -d "$1" ]; then cp "$1/"*.deb "$d/"; else tar --no-same-owner -xzf "$1" -C "$d"; fi; apt-get -o Dir::Cache::archives="$d" --no-download --no-remove -y install "$d/"*.deb; systemctl enable --now docker' -- $linux
       if ($LASTEXITCODE -ne 0) {exit $LASTEXITCODE}
     }
     'iniciar' { & wsl.exe -d $distro -u root --exec systemctl start docker; if ($LASTEXITCODE -ne 0) {exit $LASTEXITCODE} }
