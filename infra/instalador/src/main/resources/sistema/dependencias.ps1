@@ -14,6 +14,7 @@ try {
       if (($existing -split '\r?\n').Trim() -contains $distro) {throw 'La distribución ya existe; no se reemplaza.'}
       $dest=Join-Path $env:LOCALAPPDATA 'LaMontana\WSL'
       if (Test-Path $dest) {throw 'Existe un directorio WSL previo; se necesita revisión manual.'}
+      New-Item -ItemType Directory -Path $dest | Out-Null
       & wsl.exe --import $distro $dest $Recurso --version 2
       if ($LASTEXITCODE -ne 0) {exit $LASTEXITCODE}
     }

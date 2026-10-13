@@ -72,7 +72,7 @@ final class Equipo {
         if(windows&&Set.of("ubuntu","docker","iniciar").contains(accion)){
             var command=new ArrayList<>(List.of("powershell.exe","-NoProfile","-ExecutionPolicy","Bypass","-File",script.toString()));command.addAll(args);
             var result=Util.ejecutar(command,null,Duration.ofMinutes(40),null);
-            if(!result.ok())throw new IOException("No se completó la preparación de Ubuntu/Docker (código "+result.codigo()+"). Volvé a verificar dependencias.");
+            if(!result.ok())throw new IOException("No se completó la preparación de Ubuntu/Docker (código "+result.codigo()+"). Volvé a verificar dependencias.\n"+result.salida().strip().substring(0,Math.min(2000,result.salida().strip().length())));
         }else elevar(script,args);
     }
     Path descargarPaquetes() throws Exception {
