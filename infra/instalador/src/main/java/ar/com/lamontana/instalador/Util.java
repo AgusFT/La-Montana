@@ -37,6 +37,12 @@ final class Util {
         Files.createDirectories(path.toAbsolutePath().getParent());Path tmp=Files.createTempFile(path.toAbsolutePath().getParent(),".escritura-",".tmp");privado(tmp,false);
         try {try(var out=Files.newBufferedWriter(tmp)){p.store(out,"La Montana");}try(var channel=java.nio.channels.FileChannel.open(tmp,StandardOpenOption.WRITE)){channel.force(true);}Files.move(tmp,path,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}finally{Files.deleteIfExists(tmp);}
     }
+    // wsl.exe escribe diagnósticos UTF-16LE al redirigir; los procesos Linux usan UTF-8.
+    static String decodificar(byte[] bytes){
+        int ceros=0;for(int i=1;i<bytes.length;i+=2)if(bytes[i]==0)ceros++;
+        boolean utf16=bytes.length>=2&&(bytes[0]==(byte)0xff&&bytes[1]==(byte)0xfe||ceros>bytes.length/8);
+        return new String(bytes,utf16?StandardCharsets.UTF_16LE:StandardCharsets.UTF_8).replace("\ufeff","");
+    }
     record Resultado(int codigo,String salida) {boolean ok(){return codigo==0;}}
     // No pasa por shell: cada argumento conserva sus límites. La salida tiene un límite independiente del proceso.
     static Resultado ejecutar(List<String> cmd,Path cwd,Duration timeout,byte[] entrada) throws IOException,InterruptedException {
@@ -44,7 +50,7 @@ final class Util {
         if(cmd.contains("compose")){builder.environment().keySet().removeIf(k->k.startsWith("COMPOSE_")||k.startsWith("IMAGE_")||k.startsWith("SMTP_")||Set.of("DB_PASSWORD","SETUP_TOKEN","INSTALLATION_ID","LAMONTANA_MODO","SESSION_COOKIE_SECURE","APP_BIND","APP_PORT","CONTROL_PORT","MAILPIT_PORT","WEB_SOURCE_DIR").contains(k));}
         if(cwd!=null)builder.directory(cwd.toFile());var process=builder.start();var out=new ByteArrayOutputStream();
         Thread reader=new Thread(()->{try(var in=process.getInputStream()){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)synchronized(out){int available=1024*1024-out.size();if(available>0)out.write(b,0,Math.min(n,available));}}catch(IOException ignored){}},"salida-proceso");reader.setDaemon(true);reader.start();
-        try {try(var in=process.getOutputStream()){if(entrada!=null)in.write(entrada);}if(!process.waitFor(timeout.toMillis(),TimeUnit.MILLISECONDS)){process.descendants().forEach(ProcessHandle::destroyForcibly);process.destroyForcibly();throw new IOException("El proceso superó el tiempo permitido: "+Path.of(cmd.get(0)).getFileName());}reader.join(3000);synchronized(out){return new Resultado(process.exitValue(),out.toString(StandardCharsets.UTF_8));}}
+        try {try(var in=process.getOutputStream()){if(entrada!=null)in.write(entrada);}if(!process.waitFor(timeout.toMillis(),TimeUnit.MILLISECONDS)){process.descendants().forEach(ProcessHandle::destroyForcibly);process.destroyForcibly();throw new IOException("El proceso superó el tiempo permitido: "+Path.of(cmd.get(0)).getFileName());}reader.join(3000);synchronized(out){return new Resultado(process.exitValue(),decodificar(out.toByteArray()));}}
         finally{if(process.isAlive())process.destroyForcibly();}
     }
     static Resultado ejecutar(List<String> cmd) throws IOException,InterruptedException{return ejecutar(cmd,null,Duration.ofSeconds(30),null);}

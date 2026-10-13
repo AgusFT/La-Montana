@@ -2,6 +2,8 @@ package ar.com.lamontana.instalador;
 import java.net.*;import java.net.http.*;import java.nio.file.*;import java.util.*;
 public class InstaladorTest {
     public static void main(String[] args) throws Exception {
+        assert Util.decodificar("Ubuntu: ejecución correcta".getBytes(java.nio.charset.StandardCharsets.UTF_16LE)).equals("Ubuntu: ejecución correcta");
+        assert Util.decodificar("La Montaña".getBytes(java.nio.charset.StandardCharsets.UTF_8)).equals("La Montaña");
         assert Paquete.comparar("1.10.0","1.9.0")>0;
         falla(()->Paquete.validarOperacion("actualizar","2.0.0","1.0.0"));
         falla(()->Paquete.validarOperacion("reparar","1.0.0","1.1.0"));

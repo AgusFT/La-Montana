@@ -18,17 +18,18 @@ final class Equipo {
     String rutaLinux(Path path) throws Exception {if(!windows)return path.toAbsolutePath().toString();var r=run(List.of("wsl.exe","-d",DISTRO,"-u","root","--exec","wslpath","-u",path.toAbsolutePath().toString()));if(!r.ok())throw new IOException("No se pudo traducir la ruta para WSL2.");return r.salida().strip();}
     List<Map<String,String>> diagnostico(){
         var rows=new ArrayList<Map<String,String>>();
-        boolean supported;
-        if(windows){var win=run(List.of("powershell.exe","-NoProfile","-NonInteractive","-Command","[Environment]::OSVersion.Version.Build"));supported=win.ok()&&win.salida().strip().matches("[0-9]+")&&Integer.parseInt(win.salida().strip())>=22000;var wsl=run(List.of("wsl.exe","--list","--verbose"));String listado=wsl.salida().replace("\0","");boolean wsl2=wsl.ok()&&listado.lines().anyMatch(line->line.contains(DISTRO)&&line.strip().endsWith("2"));rows.add(row("wsl",wsl2?"WSL2_DISPONIBLE":"PENDIENTE",listado));
+        boolean supported;boolean dockerPosible=true;
+        if(windows){var win=run(List.of("powershell.exe","-NoProfile","-NonInteractive","-Command","[Environment]::OSVersion.Version.Build"));supported=win.ok()&&win.salida().strip().matches("[0-9]+")&&Integer.parseInt(win.salida().strip())>=22000;var wsl=run(List.of("wsl.exe","--list","--verbose"));String listado=wsl.salida().replace("\0","");boolean wsl2=wsl.ok()&&listado.lines().anyMatch(line->line.contains(DISTRO)&&line.strip().endsWith("2"));dockerPosible=wsl2;rows.add(row("wsl",wsl2?"WSL2_DISPONIBLE":"PENDIENTE",listado));
             var virtual=run(List.of("powershell.exe","-NoProfile","-NonInteractive","-Command","Get-CimInstance Win32_Processor | Select-Object VirtualizationFirmwareEnabled,SecondLevelAddressTranslationExtensions | Format-List"));rows.add(row("virtualizacion","DIAGNOSTICO",virtual.salida()));
             var otro=run(List.of("docker.exe","info","--format","{{.OperatingSystem}}"));if(otro.ok())rows.add(row("dockerWindows","EXISTENTE",otro.salida()+". Se conserva; La Montaña utiliza Docker Engine dentro de "+DISTRO+"."));}
         else{Properties os=new Properties();try{for(String line:Files.readAllLines(Path.of("/etc/os-release"))){String[] p=line.split("=",2);if(p.length==2)os.setProperty(p[0],p[1].replace("\"",""));}}catch(IOException ignored){}supported=os.getProperty("ID","").equals("ubuntu")&&os.getProperty("VERSION_ID","").equals("26.04");}
         supported&=Set.of("amd64","x86_64").contains(System.getProperty("os.arch"));
         rows.add(row("sistema",supported?"COMPATIBLE":"NO_VALIDADO",System.getProperty("os.name")+" / "+System.getProperty("os.arch")));
-        var cli=run(docker("--version"));var daemon=run(docker("info","--format","{{.ServerVersion}}"));
+        var pendienteWsl=new Util.Resultado(127,"Primero completá WSL2 y la distribución LaMontana-Ubuntu; después verificá Docker.");
+        var cli=dockerPosible?run(docker("--version")):pendienteWsl;var daemon=dockerPosible?run(docker("info","--format","{{.ServerVersion}}")):pendienteWsl;
         String state=daemon.ok()?(versionMinima(daemon.salida().strip(),24,0)?"DISPONIBLE":"INCOMPATIBLE"):!cli.ok()?"NO_ACCESIBLE":daemon.salida().toLowerCase(Locale.ROOT).contains("permission denied")?"SIN_PERMISOS":"DETENIDO_O_INACCESIBLE";
         rows.add(row("docker",state,daemon.ok()?"Docker Engine "+daemon.salida().strip():daemon.salida().strip()));
-        var compose=run(docker("compose","version","--short"));rows.add(row("compose",compose.ok()?(versionMinima(compose.salida().strip(),2,20)?"DISPONIBLE":"INCOMPATIBLE"):"PENDIENTE",compose.salida().strip()));
+        var compose=dockerPosible?run(docker("compose","version","--short")):pendienteWsl;rows.add(row("compose",compose.ok()?(versionMinima(compose.salida().strip(),2,20)?"DISPONIBLE":"INCOMPATIBLE"):"PENDIENTE",compose.salida().strip()));
         if(daemon.ok()){
             var recursos=run(docker("info","--format","CPU={{.NCPU}}; RAM Docker={{.MemTotal}} bytes; plataforma={{.OperatingSystem}}"));rows.add(row("recursos","DIAGNOSTICO",recursos.salida()));
             var anterior=run(docker("ps","-a","--filter","label=com.docker.compose.project=lamontana","--format","{{.Names}} | {{.Label \"com.docker.compose.project.working_dir\"}}"));
