@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Paquete,[Parameter(Mandatory)][string]$Salida)
+﻿param([Parameter(Mandatory)][string]$Paquete,[Parameter(Mandatory)][string]$Salida)
 $ErrorActionPreference='Stop'
 $Paquete=(Resolve-Path $Paquete).Path
 if(Test-Path $Salida){throw 'La salida ya existe; no se reemplaza.'}
