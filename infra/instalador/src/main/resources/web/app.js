@@ -18,6 +18,7 @@ async function resumen(){
   texto(root,"h3",`${v.modo==="STANDARD"?"Standard":"Modo Desarrollo"} · ${v.version}`);
   texto(root,"p",`Instalación: ${v.estado.replaceAll("_"," ").toLowerCase()}. Servicios: ${v.disponible?"saludables":"detenidos o con comprobaciones pendientes"}.`);
   if(v.url&&v.disponible){const a=texto(root,"a","Abrir La Montaña");a.href=v.url;a.target="_blank";a.rel="noreferrer";}
+  if(v.urlMailpit&&v.disponible){const p=document.createElement("p");const a=texto(p,"a","Ver correos de prueba en Mailpit");a.href=v.urlMailpit;a.target="_blank";a.rel="noreferrer";root.append(p);}
   if(v.modo==="STANDARD")texto(root,"p",`Acceso público: ${v.publicoConfirmadoEn?"confirmado":"pendiente"}. SMTP: ${v.smtpConfirmadoEn?"confirmado":"pendiente"}. Arranque tras reinicio: ${v.arranqueVerificado==="true"?"comprobado":"pendiente"}.`);
   const details=document.createElement("details");texto(details,"summary","Estado de los servicios");texto(details,"pre",v.servicios);root.append(details);
   document.querySelector("#modo").value=v.modo;mostrarModo();
