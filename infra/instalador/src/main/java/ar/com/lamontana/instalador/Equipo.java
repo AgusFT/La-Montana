@@ -12,9 +12,23 @@ final class Equipo {
     static final String DISTRO="LaMontana-Ubuntu";
     final boolean windows=System.getProperty("os.name").startsWith("Windows");
     final Paquete paquete;
+    private Process sesionWsl;
     Equipo(Paquete paquete){this.paquete=paquete;}
     List<String> docker(String...args){var cmd=new ArrayList<String>();if(windows)cmd.addAll(List.of("wsl.exe","--distribution",DISTRO,"--user","root","--exec"));cmd.add("docker");cmd.addAll(List.of(args));return cmd;}
-    Util.Resultado run(List<String> cmd){try{return Util.ejecutar(cmd);}catch(Exception e){return new Util.Resultado(127,"No se pudo ejecutar "+cmd.get(0)+". Verificá su instalación y permisos.");}}
+    Util.Resultado run(List<String> cmd){try{
+        boolean wsl=windows&&cmd.get(0).equals("wsl.exe")&&cmd.contains(DISTRO);
+        if(wsl)mantenerWsl();
+        return Util.ejecutar(cmd,null,Duration.ofSeconds(wsl?120:30),null);
+    }catch(Exception e){return new Util.Resultado(127,"No se pudo ejecutar "+cmd.get(0)+". Verificá su instalación y permisos.");}}
+    synchronized void mantenerWsl() throws IOException {
+        if(sesionWsl!=null&&sesionWsl.isAlive())return;
+        // systemd no mantiene WSL activo. Un único proceso por distro conserva la app
+        // al cerrar el navegador/asistente, hasta cerrar la sesión Windows o apagarla.
+        // flock evita duplicados entre asistentes; no cambia la configuración global de WSL.
+        sesionWsl=new ProcessBuilder("wsl.exe","-d",DISTRO,"-u","root","--exec","flock","--nonblock","--no-fork","/run/lamontana-asistente.lock","sleep","infinity")
+            .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+        sesionWsl.getOutputStream().close();
+    }
     String rutaLinux(Path path) throws Exception {if(!windows)return path.toAbsolutePath().toString();var r=run(List.of("wsl.exe","-d",DISTRO,"-u","root","--exec","wslpath","-u",path.toAbsolutePath().toString()));if(!r.ok())throw new IOException("No se pudo traducir la ruta para WSL2.");return r.salida().strip();}
     List<Map<String,String>> diagnostico(){
         var rows=new ArrayList<Map<String,String>>();
