@@ -28,6 +28,10 @@ public class InstaladorTest {
             assert acl.getAcl().size()==1&&acl.getAcl().get(0).principal().equals(Util.usuarioWindows());
         }
         var app=new Instalacion(dir,new Equipo(new Paquete(dir)));
+        try{Respaldo.crear(app,dir.resolve("respaldo-interno"));throw new AssertionError("No debe copiar dentro de la app");}
+        catch(java.io.IOException esperada){assert esperada.getMessage().contains("fuera del directorio");}
+        Files.delete(dir.resolve("respaldo-interno"));
+        verificarRespaldos(dir);
         var segunda=new Instalacion(dir,new Equipo(new Paquete(dir)));
         app.estado.setProperty("id",UUID.randomUUID().toString());
         try{app.mantener("reparar",dir.resolve("respaldo"));throw new AssertionError("No debe saltarse el alta después de una interrupción");}
@@ -45,6 +49,19 @@ public class InstaladorTest {
             assert c.send(HttpRequest.newBuilder(URI.create(base+"/api/cerrar")).header("Authorization","Bearer "+s.token()).POST(HttpRequest.BodyPublishers.noBody()).build(),HttpResponse.BodyHandlers.ofString()).statusCode()==403;
         }finally{Files.delete(dir);}
         System.out.println("OK: versiones, formularios y límites de acceso HTTP.");
+    }
+    static void verificarRespaldos(Path dir)throws Exception{
+        Path recurso=dir.resolve("dato"),archivo=dir.resolve("copia.zip");Files.writeString(recurso,"dato original");
+        var inventario=new Properties();inventario.setProperty("app/dato",Util.sha256(recurso));
+        for(String contenido:List.of("dato original","dato alterado","")){
+            try(var zip=new java.util.zip.ZipOutputStream(Files.newOutputStream(archivo))){
+                zip.putNextEntry(new java.util.zip.ZipEntry("inventario.properties"));inventario.store(zip,"");zip.closeEntry();
+                if(!contenido.isEmpty()){zip.putNextEntry(new java.util.zip.ZipEntry("app/dato"));zip.write(contenido.getBytes(java.nio.charset.StandardCharsets.UTF_8));zip.closeEntry();}
+            }
+            if(contenido.equals("dato original"))Respaldo.verificar(archivo,inventario);
+            else try{Respaldo.verificar(archivo,inventario);throw new AssertionError("Debe rechazar respaldo alterado o incompleto");}catch(java.io.IOException esperada){}
+        }
+        Files.delete(recurso);Files.delete(archivo);
     }
     static void falla(Runnable f){try{f.run();throw new AssertionError("Debió rechazar la operación");}catch(IllegalArgumentException esperado){}}
 }
