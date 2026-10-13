@@ -11,11 +11,29 @@ if($LASTEXITCODE -ne 0 -or $modo -notin @('nat','virtioproxy')){throw 'Esta ruta
 $ip=((& wsl.exe -d $distro -u root --exec hostname -I | Out-String).Trim() -split '\s+')[0]
 if($LASTEXITCODE -ne 0 -or $ip -notmatch '^\d+\.\d+\.\d+\.\d+$'){throw 'No se pudo identificar la IP de Ubuntu.'}
 $puertos=if($Bind -eq '0.0.0.0'){@(80,443)}else{@($Puerto)}
+$registro='HKLM:\SYSTEM\CurrentControlSet\Services\PortProxy\v4tov4\tcp'
+$marca="HKLM:\SOFTWARE\YG-Soluciones\LaMontana\Red\$Proyecto"
+function DestinoActual([string]$Clave){
+ if(Test-Path $registro){return (Get-ItemPropertyValue $registro -Name $Clave -ErrorAction SilentlyContinue)}
+ return $null
+}
+# No apropiarse de reenvíos de otra aplicación, aunque apunten a la misma IP.
+foreach($p in $puertos){
+ $clave="$Bind/$p";$previo=DestinoActual $clave
+ $propio=if(Test-Path $marca){Get-ItemPropertyValue $marca -Name $clave -ErrorAction SilentlyContinue}else{$null}
+ if($previo -and $previo -ne $propio){throw "El reenvío $clave ya pertenece a otra configuración. Revisalo antes de continuar."}
+ if(-not $previo){
+  $ocupado=Get-NetTCPConnection -State Listen -LocalPort $p -ErrorAction SilentlyContinue | Where-Object {$_.LocalAddress -in @($Bind,'0.0.0.0','::') -or $Bind -eq '0.0.0.0'}
+  if($ocupado){throw "El puerto $p está ocupado por otro servicio de Windows."}
+ }
+}
 if($Accion -eq 'red'){
+ New-Item $marca -Force | Out-Null
  Set-Service iphlpsvc -StartupType Automatic;Start-Service iphlpsvc
  foreach($p in $puertos){
   & netsh.exe interface portproxy add v4tov4 "listenaddress=$Bind" "listenport=$p" "connectaddress=$ip" "connectport=$p"
   if($LASTEXITCODE -ne 0){throw 'No se pudo configurar el reenvío de puerto.'}
+  New-ItemProperty $marca -Name "$Bind/$p" -Value "$ip/$p" -PropertyType String -Force | Out-Null
   $nombre="$Proyecto-$p"
   if(Get-NetFirewallRule -Name $nombre -ErrorAction SilentlyContinue){Remove-NetFirewallRule -Name $nombre}
   if($Bind -eq '0.0.0.0'){New-NetFirewallRule -Name $nombre -DisplayName "La Montana HTTPS $p" -Direction Inbound -Action Allow -Protocol TCP -LocalPort $p | Out-Null}
@@ -23,6 +41,7 @@ if($Accion -eq 'red'){
  }
 }else{
  if($Bind -ne '0.0.0.0'){throw 'El arranque automático corresponde a Standard.'}
+ if(-not (Test-Path $marca)){throw 'Configurá primero la red de esta instalación.'}
  $cred=Get-Credential -UserName $Usuario -Message 'Windows guardará esta credencial en el Programador de tareas para iniciar La Montaña antes del inicio de sesión.'
  if(-not $cred -or $cred.UserName -ne $Usuario){throw 'Se canceló o se indicó otra cuenta Windows.'}
  $base=Join-Path $env:ProgramData "LaMontana\Servicios\$Proyecto"

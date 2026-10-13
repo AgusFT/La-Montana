@@ -23,8 +23,14 @@ try{
   if($ip -notmatch '^\d+\.\d+\.\d+\.\d+$'){throw 'IP WSL no válida.'}
   if($ip -ne $anterior){
    foreach($p in $config.Puertos){
+    $clave="$($config.Bind)/$p"
+    $marca="HKLM:\SOFTWARE\YG-Soluciones\LaMontana\Red\$($config.Proyecto)"
+    $propio=Get-ItemPropertyValue $marca -Name $clave -ErrorAction Stop
+    $previo=Get-ItemPropertyValue 'HKLM:\SYSTEM\CurrentControlSet\Services\PortProxy\v4tov4\tcp' -Name $clave -ErrorAction Stop
+    if($previo -ne $propio){throw 'El reenvío de red cambió externamente; se requiere revisión presencial.'}
     & netsh.exe interface portproxy add v4tov4 "listenaddress=$($config.Bind)" "listenport=$p" "connectaddress=$ip" "connectport=$p" | Out-Null
     if($LASTEXITCODE -ne 0){throw 'No se pudo actualizar el reenvío de red.'}
+    Set-ItemProperty $marca -Name $clave -Value "$ip/$p"
    }
    $anterior=$ip
   }

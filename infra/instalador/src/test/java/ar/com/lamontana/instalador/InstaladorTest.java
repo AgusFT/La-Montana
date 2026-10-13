@@ -10,6 +10,13 @@ public class InstaladorTest {
         assert Util.form("nombre=La+Monta%C3%B1a").get("nombre").equals("La Montaña");
         falla(()->Util.form("x=1&x=2"));
         Path dir=Files.createTempDirectory("instalador-test-");
+        var app=new Instalacion(dir,new Equipo(new Paquete(dir)));
+        var segunda=new Instalacion(dir,new Equipo(new Paquete(dir)));
+        app.modificar(()->{
+            try{segunda.modificar(()->{throw new AssertionError("No debe entrar en una instalación bloqueada");});throw new AssertionError("Debió bloquear al segundo asistente");}
+            catch(java.io.IOException esperada){assert esperada.getMessage().contains("Otra ejecución");}
+        });
+        app.cerrar();segunda.cerrar();Files.delete(dir.resolve(".instalador.lock"));
         try(var s=new Asistente(new Paquete(dir))){s.start();var c=HttpClient.newHttpClient();String base=s.origen();
             assert c.send(HttpRequest.newBuilder(URI.create(base+"/")).build(),HttpResponse.BodyHandlers.ofString()).statusCode()==200;
             assert c.send(HttpRequest.newBuilder(URI.create(base+"/api/estado")).build(),HttpResponse.BodyHandlers.ofString()).statusCode()==401;

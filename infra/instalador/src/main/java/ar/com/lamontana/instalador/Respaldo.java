@@ -13,6 +13,11 @@ final class Respaldo {
     static Path crear(Instalacion app,Path destino)throws Exception {
         destino=destino.toAbsolutePath().normalize();Files.createDirectories(destino);destino=destino.toRealPath();
         if(destino.startsWith(app.raiz.toRealPath())||destino.toString().startsWith("\\\\")||Set.of("nfs","nfs4","cifs","smbfs").contains(Files.getFileStore(destino).type()))throw new IOException("Elegí una carpeta local fuera del directorio de la app.");
+        if(app.equipo.windows){
+            String root=destino.getRoot().toString().replace("'","''");
+            var tipo=app.equipo.run(List.of("powershell.exe","-NoProfile","-NonInteractive","-Command","([IO.DriveInfo]::new('"+root+"')).DriveType.ToString()"));
+            if(!tipo.ok()||!Set.of("Fixed","Removable").contains(tipo.salida().strip()))throw new IOException("El respaldo debe guardarse en un disco local, no en una unidad de red.");
+        }
         var manifest=Util.properties(app.raiz.resolve("version.properties"));String helper=manifest.getProperty("image.postgres.id","");if(!helper.matches("sha256:[a-f0-9]{64}"))throw new IOException("Falta el inventario de la versión instalada; no se puede respaldar automáticamente.");
         var list=app.equipo.run(app.equipo.docker("volume","ls","--filter","label=com.docker.compose.project="+app.proyecto(),"--format","{{.Name}}"));if(!list.ok())throw new IOException("No se pudo inventariar los volúmenes.");
         var volumenes=list.salida().lines().filter(s->!s.isBlank()).toList();if(volumenes.isEmpty())throw new IOException("No se detectaron los volúmenes esperados; no se continúa el mantenimiento.");
