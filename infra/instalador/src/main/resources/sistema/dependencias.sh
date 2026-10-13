@@ -18,7 +18,17 @@ case "$accion" in
     fi
     mapfile -d '' paquetes < <(find "$destino" -type f -name '*.deb' -print0)
     (( ${#paquetes[@]} > 0 )) || exit 65
-    apt-get -o Dir::Cache::archives="$destino" --no-download --no-remove -y install "${paquetes[@]}"
+    # El inventario completo permite destinos mínimos, pero no debe forzar la
+    # actualización de toda la base: WSL puede tener paquetes ligados a ella.
+    for paquete in "${paquetes[@]}"; do
+      dpkg-deb -f "$paquete"
+      printf 'Filename: ./%s\nSize: %s\nSHA256: %s\n\n' "$(basename -- "$paquete")" "$(stat -c %s "$paquete")" "$(sha256sum "$paquete" | cut -d ' ' -f 1)"
+    done > "$destino/Packages"
+    printf 'deb [trusted=yes] file:%s ./\n' "$destino" > "$destino/origen.list"
+    mkdir "$destino/listas"
+    opciones=(-o "Dir::Etc::sourcelist=$destino/origen.list" -o Dir::Etc::sourceparts=- -o "Dir::State::lists=$destino/listas" -o "Dir::Cache::archives=$destino")
+    apt-get "${opciones[@]}" update
+    apt-get "${opciones[@]}" --no-download --no-remove --no-install-recommends -y install docker-ce docker-ce-cli containerd.io docker-compose-plugin docker-buildx-plugin systemd-sysv iptables
     systemctl enable --now docker
     # El usuario reingresa a su sesión para activar el grupo; nunca chmod 666 al socket.
     if [[ -n ${PKEXEC_UID:-} && $PKEXEC_UID != 0 ]]; then usermod -aG docker "$(id -un "$PKEXEC_UID")"; fi

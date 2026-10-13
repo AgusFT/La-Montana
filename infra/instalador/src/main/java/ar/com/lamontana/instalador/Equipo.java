@@ -68,11 +68,16 @@ final class Equipo {
             if(!Util.sha256(payload).equals(hash))throw new IOException("La dependencia no coincide con su SHA-256; no se ejecutó.");
         }
         Path script=script(windows?"dependencias.ps1":"dependencias.sh");
+        if(windows&&accion.equals("docker")){
+            Path auxiliar=script.getParent().resolve("dependencias.sh");
+            try(var in=getClass().getResourceAsStream("/sistema/dependencias.sh")){Files.copy(Objects.requireNonNull(in),auxiliar);}
+            Util.privado(auxiliar,false);
+        }
         var args=new ArrayList<String>();args.add(accion);args.add(payload==null?"":payload.toAbsolutePath().toString());
         if(windows&&Set.of("ubuntu","docker","iniciar").contains(accion)){
             var command=new ArrayList<>(List.of("powershell.exe","-NoProfile","-ExecutionPolicy","Bypass","-File",script.toString()));command.addAll(args);
             var result=Util.ejecutar(command,null,Duration.ofMinutes(40),null);
-            if(!result.ok())throw new IOException("No se completó la preparación de Ubuntu/Docker (código "+result.codigo()+"). Volvé a verificar dependencias.\n"+result.salida().strip().substring(0,Math.min(2000,result.salida().strip().length())));
+            if(!result.ok()){String detalle=result.salida().strip();throw new IOException("No se completó la preparación de Ubuntu/Docker (código "+result.codigo()+"). Volvé a verificar dependencias.\n"+detalle.substring(Math.max(0,detalle.length()-3000)));}
         }else elevar(script,args);
     }
     Path descargarPaquetes() throws Exception {

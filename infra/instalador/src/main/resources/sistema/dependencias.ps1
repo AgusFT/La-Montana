@@ -21,8 +21,10 @@ try {
     'docker' {
       $linux=(& wsl.exe -d $distro -u root --exec wslpath -u $Recurso | Out-String).Trim()
       if ($LASTEXITCODE -ne 0) {exit $LASTEXITCODE}
-      # Paquetes verificados; extracción aislada dentro de la distribución propia.
-      & wsl.exe -d $distro -u root --exec bash -c 'set -e; d=$(mktemp -d); trap ''rm -rf -- "$d"'' EXIT; if [ -d "$1" ]; then cp "$1/"*.deb "$d/"; else tar --no-same-owner -xzf "$1" -C "$d"; fi; apt-get -o Dir::Cache::archives="$d" --no-download --no-remove -y install "$d/"*.deb; systemctl enable --now docker' -- $linux
+      # Reutilizar el auxiliar Ubuntu evita que PowerShell 5 quite las comillas de bash -c.
+      $auxiliar=(& wsl.exe -d $distro -u root --exec wslpath -u (Join-Path $PSScriptRoot 'dependencias.sh') | Out-String).Trim()
+      if ($LASTEXITCODE -ne 0) {exit $LASTEXITCODE}
+      & wsl.exe -d $distro -u root --exec bash $auxiliar docker $linux
       if ($LASTEXITCODE -ne 0) {exit $LASTEXITCODE}
     }
     'iniciar' { & wsl.exe -d $distro -u root --exec systemctl start docker; if ($LASTEXITCODE -ne 0) {exit $LASTEXITCODE} }
