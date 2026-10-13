@@ -10,28 +10,44 @@ El configurador operativo conserva el menú general en escritorio y móvil e inc
 
 El panel `/` explica el orden de instalación y permanece accesible con sesión. `/web` es la página pública local: antes de publicar muestra una estructura sin contenido comercial. Antes del propietario, login y registro explican el requisito; después, los clientes pueden registrarse sin activar pedidos. El dashboard muestra el mapa de preparación sólo durante la primera instalación, hasta activar correctamente una configuración. La instalación inicial avanza en orden obligatorio: sucursal → papeles → servicio base → tarifas y servicios publicados → modelo → pagos → impresoras y asignación → horarios y entrega → revisión y activación. El menú, las URL de las pantallas y las fases internas impiden adelantar pasos incompletos, usando requisitos guardados y validados por el servidor. Los pasos anteriores siguen disponibles para corregirlos. Web, empleados y simulaciones son opcionales; las simulaciones se presentan plegadas. Las reglas de las API de escritura se conservan: este recorrido es una restricción de navegación e interacción del frontend. Un borrador o una primera activación programada todavía mantienen el recorrido visible. Después de activar, el mapa desaparece aunque queden complementos pendientes o se preparen nuevas configuraciones; el configurador sigue disponible desde el menú. El estado se consulta al ingresar, volver a la pestaña o restaurar la página, sin mostrar el mapa antes de conocerlo. El configurador web permite importar imágenes de una carpeta local, guardar identidad/fichas/secciones, revisar en privado y publicar expresamente. Los formularios remotos permanecen deshabilitados con «implementacion en desarrollo».
 
-Este README es el único manual de producto. Describe el comportamiento vigente; los checkpoints históricos de cada entrega están en Git y en el plan de coordinación, fuera del producto.
+Este README describe el uso de la app y el desarrollo con fuentes. La documentación del instalador y su validación está en `main`, en `marco-del-proyecto/instalador-autohospedado.md`. Los checkpoints históricos se conservan en Git y en el plan local de coordinación.
 
-## Arranque local
+## Instalación con el asistente
 
-Requisitos: Docker Engine y Docker Compose accesibles desde la terminal, Internet para descargar las imágenes/dependencias/firmas iniciales y los puertos locales disponibles. ClamAV tiene un límite de memoria de 4 GiB en Compose; los otros servicios requieren memoria adicional.
+La entrada principal es el paquete nativo de `infra/instalador`: `.deb` para Ubuntu 26.04 y `.exe` para Windows 11 x64. Contiene runtime Java privado, dependencias comprimidas e imágenes de la versión. La disponibilidad de cada plataforma depende de su matriz de pruebas documentada en `main`; Standard tiene su validación pendiente por decisión del usuario.
+
+1. Instalar el paquete nativo y abrir **LaMontanaInstalador**. Se abre Firefox o Chrome; si faltan, se ofrece Firefox incluido.
+2. Verificar dependencias. Usar la copia incluida, una descarga oficial o completar la instalación manual y volver a verificar. En Windows se prepara WSL2 y la distribución propia `LaMontana-Ubuntu` con Docker Engine.
+3. Elegir una carpeta exclusiva de instalación y **Modo Desarrollo**, con acceso solo desde esta PC por defecto. LAN requiere elegir expresamente una IP local.
+4. Elegir un puerto libre y crear las credenciales del propietario y de SOPORTE. No existen contraseñas predeterminadas. Abrir la dirección que muestra el asistente cuando los servicios estén saludables.
+5. Para mantenimiento, seleccionar esa carpeta y el directorio local de respaldos. **Actualizar** usa la versión incluida; **Reparar** exige la misma versión. Siempre se detiene la app y se verifica una copia bruta antes de modificarla. La copia todavía no dispone de un procedimiento de restauración implementado.
+
+Standard necesita una base nueva, dominio/HTTPS, SMTP real y las verificaciones que explica el asistente. No transforma datos de prueba en producción. Su aceptación de extremo a extremo queda pendiente: no se presenta como producción validada.
+
+El asistente distingue instalaciones creadas por él mediante `instalacion.properties`. Si detecta recursos del Compose anterior sin ese manifiesto, los informa y conserva; requiere revisión presencial, sin adoptar una versión o unos datos que no puede identificar con certeza.
+
+`infra/iniciar-local.sh` abre el lanzador instalado o explica cómo instalarlo. No vuelve a construir contenedores implícitamente.
+
+### Desarrollo con el código fuente
+
+Esta alternativa explícita conserva el Compose del repositorio para editar y reconstruir la app. Requiere Docker/Compose ya accesibles e Internet para la primera construcción. No ofrece las garantías de mantenimiento del asistente.
+
+Desde la raíz del checkout `desarrollo`:
 
 ```bash
-cd /home/agus/proyectos/LaMontaña/desarrollo
-./infra/iniciar-local.sh
+./infra/iniciar-desde-fuentes.sh
 ```
 
-El script verifica Docker, prepara la carpeta de imágenes web y crea `.env` si falta con una contraseña técnica aleatoria de PostgreSQL y agrega `SETUP_TOKEN` si no existe. Es un token para la primera instalación, no la contraseña del administrador. No publicar `.env` ni sus valores. Las imágenes se construyen y los servicios se inician con `docker compose up --build --detach --wait`.
+El script prepara `.env`, credenciales técnicas y la carpeta `datos/imagenes-web/entrada`, y ejecuta `docker compose up --build --detach --wait`. No publicar `.env`. El técnico no necesita usar esta vía para instalar los paquetes nativos.
 
-| Servicio | Dirección predeterminada |
+| Servicio del Compose de fuentes | Dirección predeterminada |
 |---|---|
 | Aplicación | http://localhost:3000 |
-| Estado público del backend | http://localhost:8080/api/sistema/estado |
-| Salud con conexión a base | http://localhost:8080/actuator/health/readiness |
-| Buzón local Mailpit | http://localhost:8025 |
-| PostgreSQL | localhost:5432; base/usuario técnicos `lamontana` |
+| Backend / salud | http://localhost:8080/actuator/health/readiness |
+| Mailpit | http://localhost:8025 |
+| PostgreSQL | localhost:5432 |
 
-Para cambiar puertos, agregar `FRONTEND_PORT`, `BACKEND_PORT`, `POSTGRES_PORT` o `MAILPIT_PORT` a `.env`; ver `.env.example`. No cambiar `DB_PASSWORD` si la base ya se inicializó: modificar el entorno no cambia la contraseña que conserva PostgreSQL.
+Los puertos del asistente se calculan y muestran por instalación; esta tabla solo corresponde al Compose de fuentes. Para este último, ver `.env.example` (`FRONTEND_PORT`, `BACKEND_PORT`, `POSTGRES_PORT`, `MAILPIT_PORT`). No cambiar `DB_PASSWORD` después de inicializar PostgreSQL sin un procedimiento de cambio de contraseña.
 
 ```bash
 docker compose ps
@@ -40,13 +56,11 @@ docker compose stop
 docker compose up --detach --wait
 ```
 
-Base, originales/vistas previas, correo, firmas antivirus e imágenes web utilizan los volúmenes `postgres_data`, `archivos_data`, `mail_data`, `antivirus_data` e `imagenes_web_data`. `docker compose down` los conserva; `docker compose down --volumes` elimina sus datos y no forma parte del arranque habitual. Para una copia recuperable hay que conservar la base, los archivos privados y la biblioteca web conjuntamente.
-
-El acceso a Docker se verificó el 23/09/2026 después de agregar `agus` al grupo `docker` con autorización del usuario. Docker Engine 29.8.1 y Docker Compose 5.5.1 responden correctamente. Las sesiones que todavía conservan los grupos anteriores pueden ejecutar los comandos con `sg docker -c '…'`; desde este directorio, el arranque se puede invocar con `sg docker -c './infra/iniciar-local.sh'`. Cerrar la sesión de Linux y volver a entrar permite reconocer el grupo directamente.
-
-Certificación local del 23/09/2026: `infra/iniciar-local.sh` construyó e inició los cinco servicios saludables en el proyecto aislado `lamontana-certificacion`, con puertos 23000/28080/25432/28025. Tras `docker compose down` (sin eliminar volúmenes) y repetir el script, 89 tablas de dominio y 12 archivos conservaron sus huellas; sesiones de propietario/cliente, precios, historial y PDF permanecieron accesibles. El control de salud del antivirus usa `clamdscan` con su configuración y socket explícitos: el chequeo heredado contra `localhost` no detectaba al daemon disponible. Los datos de esta certificación no se cargan en el proyecto normal.
+Los volúmenes conservan base, archivos, correo, firmas e imágenes web. No usar `docker compose down --volumes` para detener la app: elimina datos. ClamAV y los otros servicios necesitan memoria suficiente; el tamaño del instalador no representa el consumo de ejecución.
 
 ## Primera instalación y acceso
+
+Con el asistente, el propietario y SOPORTE ya se crean durante la instalación. Para el Compose de fuentes, que conserva su alta manual:
 
 1. Abrir `.env` localmente y copiar `SETUP_TOKEN` al formulario `/instalacion`. Ingresar nombre, apellido, correo y contraseña propios, de 12 a 128 caracteres. No hay un administrador predeterminado. Un token manual debe tener al menos 32 caracteres.
 2. Entrar por `/acceso`. La primera alta se cierra definitivamente; reiniciar o conservar el token no permite crear otro propietario.
@@ -131,13 +145,13 @@ El historial permite filtros, paginación, detalle y comparación. **Usar como b
 
 Abrí **Configurador de página web** desde el menú del propietario. El recorrido es identidad → funcionamiento local/carpeta → biblioteca → fichas → contenido/vista previa → revisión/publicación. Se puede guardar un borrador incompleto y retomarlo; guardar e importar nunca publican. La vista previa requiere sesión de propietario. **Publicar página web** exige revisar y confirmar el contenido; registra autor, fecha y versión sin cambiar precios, pedidos ni configuración operativa. Un conflicto de pestañas conserva los campos y permite consultar la versión guardada antes de decidir cómo continuar.
 
-El arranque prepara `datos/imagenes-web/entrada/` dentro del proyecto, fuera de Git. Copiá ahí tus JPEG, PNG o WebP y elegí **Actualizar carpeta**. El panel muestra su ruta absoluta y permite entrar en subcarpetas. **Importar a biblioteca** conserva una copia; **Importar y usar** además prepara su asociación a logotipo, portada o ficha. Completá los textos alternativos, guardá y publicá expresamente cuando esté listo. Las fichas son presentación de productos/servicios; no agregan carrito ni un circuito de compra nuevo.
+El Compose de fuentes prepara `datos/imagenes-web/entrada/` dentro del proyecto, fuera de Git. El asistente utiliza la carpeta `entrada/` del directorio de instalación seleccionado. Copiá ahí tus JPEG, PNG o WebP y elegí **Actualizar carpeta**. El panel muestra su ruta absoluta y permite entrar en subcarpetas. **Importar a biblioteca** conserva una copia; **Importar y usar** además prepara su asociación a logotipo, portada o ficha. Completá los textos alternativos, guardá y publicá expresamente cuando esté listo. Las fichas son presentación de productos/servicios; no agregan carrito ni un circuito de compra nuevo.
 
 Cada imagen admite hasta 10 MiB y 25 millones de píxeles. Se valida el contenido real, se decodifica y se generan PNG sin metadatos y miniaturas de hasta 480 px. WebP utiliza el lector local TwelveMonkeys ImageIO 3.14.0. La entrada se monta de sólo lectura; se rechazan rutas fuera de ella, enlaces simbólicos, archivos especiales y contenido inválido. Los errores se muestran por archivo y no eliminan importaciones anteriores. Los PDF de clientes siguen separados y privados.
 
 Reimportar el mismo contenido reutiliza la copia. Reemplazar un original genera otro recurso; renombrarlo o quitarlo no rompe la copia importada. Quitar una asociación sólo cambia el borrador: las copias se conservan para las versiones que las referencian. No hay una acción de borrado de biblioteca en esta demo. La publicación verifica la integridad de sus imágenes y conserva el sitio anterior si falla. Una respuesta incierta permite repetir la misma operación sin duplicar importaciones o publicaciones.
 
-Para otra carpeta, definir `WEB_SOURCE_DIR=/ruta/absoluta` en `.env` o en el entorno y ejecutar otra vez `infra/iniciar-local.sh` para recrear el montaje. Debe tener permisos ordinarios de lectura y acceso para el usuario del contenedor; no usar `chmod 777`. El formulario sólo elige subcarpetas de esa entrada, no monta otras carpetas del host. La biblioteca se conserva en `imagenes_web_data` y no depende de la carpeta original.
+Para otra carpeta, definir `WEB_SOURCE_DIR=/ruta/absoluta` en `.env` o en el entorno y ejecutar otra vez `infra/iniciar-desde-fuentes.sh` para recrear el montaje. Debe tener permisos ordinarios de lectura y acceso para el usuario del contenedor; no usar `chmod 777`. El formulario sólo elige subcarpetas de esa entrada, no monta otras carpetas del host. La biblioteca se conserva en `imagenes_web_data` y no depende de la carpeta original.
 
 La landing está en `http://localhost:3000/web` o `http://127.0.0.1:3000/web`, ajustando el puerto si corresponde. Usá el mismo host durante cada sesión porque las cookies de localhost y 127.0.0.1 son distintas. No requiere IP pública, CDN, fuentes remotas ni Internet durante el uso local de la web ya instalada. Los formularios de dominio/proxy/servidor remoto son informativos, grises y deshabilitados con «implementacion en desarrollo»; no guardan credenciales ni ejecutan despliegues.
 
