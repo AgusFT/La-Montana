@@ -45,7 +45,7 @@ final class Equipo {
         var compose=dockerPosible?run(docker("compose","version","--short")):pendienteWsl;rows.add(row("compose",compose.ok()?(versionMinima(compose.salida().strip(),2,20)?"DISPONIBLE":"INCOMPATIBLE"):"PENDIENTE",compose.salida().strip()));
         if(daemon.ok()){
             var recursos=run(docker("info","--format","CPU={{.NCPU}}; RAM Docker={{.MemTotal}} bytes; plataforma={{.OperatingSystem}}"));rows.add(row("recursos","DIAGNOSTICO",recursos.salida()));
-            var anterior=run(docker("ps","-a","--filter","label=com.docker.compose.project=lamontana","--format","{{.Names}} | {{.Label \"com.docker.compose.project.working_dir\"}}"));
+            var anterior=run(docker("ps","-a","--filter","label=com.docker.compose.project=lamontana","--format","{{.Names}} | {{.Label `com.docker.compose.project.working_dir`}}"));
             if(anterior.ok()&&!anterior.salida().isBlank())rows.add(row("instalacionAnterior","REQUIERE_IDENTIFICACION","Se detectó una instalación del script anterior. No se adopta ni sobrescribe automáticamente: "+anterior.salida()));
         }
         try{paquete.verificar();rows.add(row("paquete",Boolean.parseBoolean(paquete.manifiesto.getProperty("offline.complete","false"))?"VERIFICADO":"SOLO_APP","Versión "+paquete.version()+"; integridad comprobada. "+(Boolean.parseBoolean(paquete.manifiesto.getProperty("offline.complete","false"))?"Dependencias incluidas.":"Paquete para pruebas con dependencias previamente instaladas; todavía no es un instalador offline completo.")));}catch(Exception e){rows.add(row("paquete","INCOMPLETO",e.getMessage()));}

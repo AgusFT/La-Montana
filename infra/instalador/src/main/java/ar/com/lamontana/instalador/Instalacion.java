@@ -122,7 +122,7 @@ final class Instalacion {
         var ids=equipo.run(compose("--profile","standard","ps","-q"));if(!ids.ok())return false;
         var vistos=new HashSet<String>();
         for(String id:ids.salida().lines().filter(v->v.matches("[a-f0-9]{12,64}")).toList()){
-            var r=equipo.run(equipo.docker("inspect","--format","{{index .Config.Labels \"com.docker.compose.service\"}}|{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}sin-control{{end}}",id));
+            var r=equipo.run(equipo.docker("inspect","--format","{{index .Config.Labels `com.docker.compose.service`}}|{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}sin-control{{end}}",id));
             String[] row=r.salida().strip().split("\\|");
             if(r.ok()&&row.length==3&&row[1].equals("running")&&(row[2].equals("healthy")||row[0].equals("proxy")&&row[2].equals("sin-control")))vistos.add(row[0]);
         }
