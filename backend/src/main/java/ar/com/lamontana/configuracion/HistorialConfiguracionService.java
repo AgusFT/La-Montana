@@ -114,7 +114,7 @@ public class HistorialConfiguracionService {
  }
  private Base base(Fila f,String correo){
   if(!Set.of("ACTIVA","HISTORICA").contains(f.estado()))return new Base(false,"Sólo las versiones activas o históricas pueden usarse como base.");
-  if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT r.codigo='ADMIN_ADMIN' AND r.activo AND u.estado='ACTIVO' AND (NOT u.es_soporte OR lamontana.soporte_habilitado(u.id_usuario)) FROM lamontana.usuario u JOIN lamontana.rol r USING(id_rol) WHERE correo=?",Boolean.class,correo)))return new Base(false,"La preparación de configuraciones requiere un administrador habilitado.");
+  if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT r.codigo='ADMIN_ADMIN' AND r.activo AND u.estado='ACTIVO' AND (u.es_administrador_propietario OR (u.es_soporte AND lamontana.soporte_habilitado(u.id_usuario))) FROM lamontana.usuario u JOIN lamontana.rol r USING(id_rol) WHERE correo=?",Boolean.class,correo)))return new Base(false,"La preparación de configuraciones requiere un administrador habilitado.");
   if(Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.configuracion_version WHERE estado IN ('EN_PREPARACION','PROGRAMADA'))",Boolean.class)))return new Base(false,"Ya hay un cambio pendiente. Continuá o cancelá el borrador; una programación requiere cancelación autorizada.");
   if(Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.intento_activacion_configuracion WHERE estado='INICIADO')",Boolean.class)))return new Base(false,"Hay una activación en curso. Consultá su resultado antes de continuar.");
   return new Base(true,"Se creará un nuevo borrador y deberás revisar nuevamente las fases 2 a 6.");
