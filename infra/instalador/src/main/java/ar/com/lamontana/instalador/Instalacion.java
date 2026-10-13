@@ -57,6 +57,18 @@ final class Instalacion {
     static String contrasena(Map<String,String> d,String key){String value=d.getOrDefault(key,"");if(value.isBlank()||value.length()>4096||value.indexOf(0)>=0)throw new IllegalArgumentException("Completá la contraseña.");return value;}
     void cargarImagenes() throws Exception {var result=Util.ejecutar(equipo.docker("load","--input",equipo.rutaLinux(paquete.archivo("images.tar.gz"))),null,Duration.ofMinutes(20),null);if(!result.ok())throw new IOException("No se pudieron cargar las imágenes incluidas.");
         for(String service:List.of("postgres","backend","frontend","antivirus","mailpit","proxy")){String name=paquete.manifiesto.getProperty("image."+service,"");String expected=paquete.manifiesto.getProperty("image."+service+".id","");var r=equipo.run(equipo.docker("image","inspect",name,"--format","{{.Id}}"));if(!expected.matches("sha256:[a-f0-9]{64}")||!r.ok()||!r.salida().strip().equals(expected))throw new IOException("La imagen de "+service+" no corresponde al paquete.");}}
+    void mantener(String operacion,Path destino) throws Exception {
+        if(!Set.of("actualizar","reparar").contains(operacion)||!existe())throw new IllegalArgumentException("Operación de mantenimiento inválida.");
+        paquete.verificar();Paquete.validarOperacion(operacion,estado.getProperty("version"),paquete.version());
+        try(var channel=FileChannel.open(raiz.resolve(".instalador.lock"),StandardOpenOption.CREATE,StandardOpenOption.WRITE);var lock=channel.tryLock()){
+            if(lock==null)throw new IOException("Otra ejecución está trabajando en esta app.");
+            // La copia usa el inventario anterior, antes de cargar o modificar la versión nueva.
+            Path copia;try{copia=Respaldo.crear(this,destino);}catch(Exception e){estado.setProperty("estado","RESPALDO_FALLIDO");persistir();throw e;}estado.setProperty("ultimo.respaldo",copia.toString());estado.setProperty("estado","MANTENIMIENTO_EN_CURSO");persistir();
+            try{cargarImagenes();escribirConfiguracion();ejecutar("up","-d","--wait","--wait-timeout","600","--pull","never","postgres","antivirus","backend","frontend");if(modo().equals("DESARROLLO"))ejecutar("up","-d","--pull","never","mailpit");
+                estado.setProperty("version",paquete.version());estado.setProperty("estado",modo().equals("DESARROLLO")?"LISTA":"PUBLICACION_PENDIENTE");estado.remove("publico.confirmado");persistir();
+            }catch(Exception e){estado.setProperty("estado","MANTENIMIENTO_FALLIDO");persistir();throw e;}
+        }
+    }
     void escribirConfiguracion() throws Exception {
         Files.copy(paquete.archivo("release.properties"),raiz.resolve("version.properties"),StandardCopyOption.REPLACE_EXISTING);
         try(var in=getClass().getResourceAsStream("/despliegue/compose.yaml")){Files.copy(Objects.requireNonNull(in),raiz.resolve("compose.yaml"),StandardCopyOption.REPLACE_EXISTING);}

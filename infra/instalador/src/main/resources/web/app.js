@@ -17,3 +17,4 @@ document.querySelector("#instalar").onsubmit=e=>{e.preventDefault();const data=O
 document.querySelector("#probar-publico").onclick=e=>accion(e.target,async()=>{await api("publico/iniciar",{});await esperar();await resumen();});
 for(const [id,path] of [["confirmar-publico","publico/confirmar"],["enviar-correo","correo/enviar"],["confirmar-correo","correo/confirmar"]])document.querySelector(`#${id}`).onsubmit=e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target));accion(e.submitter,async()=>{await api(path,data);await esperar();await resumen();});};
 
+document.querySelector("#mantener").onsubmit=e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target));accion(e.submitter,async()=>{await api("mantener",data);await esperar();await resumen();});};
