@@ -149,7 +149,7 @@ Para Windows, ejecutar en Windows con JDK 17 y WiX 3.14 en PATH:
 
 No se construye el `.exe` de Windows con `jpackage` de Linux. El script agrega accesos directos y usa una identidad estable de actualización del asistente. La app y sus datos se mantienen en su carpeta separada.
 
-Los scripts limitan el heap de `javac` a 256 MiB, `jar` a 128 MiB y `jpackage` a 512 MiB; Ubuntu comprime el `.deb` con un solo hilo. Estos límites no incluyen todos los procesos hijos ni el sistema. En el laboratorio se ejecuta una sola carga pesada por vez y la VM tiene un límite adicional de memoria mediante el supervisor del host. No superponer VM, empaquetados y suites completas.
+Los scripts limitan el heap de `javac` a 256 MiB, `jar` a 128 MiB y `jpackage` a 512 MiB; Ubuntu comprime el `.deb` con un solo hilo y ubica tanto la entrada de `jpackage` como los temporales de `dpkg` dentro del directorio de salida. Elegir una salida en disco: `/tmp` puede ser `tmpfs` y copiar allí todo el paquete consumiría RAM. Estos límites no incluyen todos los procesos hijos ni el sistema. En el laboratorio se ejecuta una sola carga pesada por vez y la VM tiene un límite adicional de memoria mediante el supervisor del host. No superponer VM, empaquetados y suites completas.
 
 ### Actualización de dependencias incluidas
 
@@ -178,9 +178,39 @@ Resultados ya comprobados:
 - Paquete `.deb` completo de aproximadamente 770 MiB, por debajo de 2 GiB.
 - Windows 11: WSL2, Ubuntu 26.04, Docker Engine y Compose preparados desde recursos incluidos, incluidos reinicio y rutas con espacios. Instalación Desarrollo finalizada con cinco servicios saludables; propietario operativo y SOPORTE bloqueado.
 - Windows: reparación de la app 0.2.1 con respaldo bruto de 649.982.576 bytes, integridad verificada, salud final y credenciales conservadas.
+- Windows: actualización real 0.2.0 → 0.2.1 en una segunda carpeta aislada, respaldo previo de 649.897.288 bytes, cinco servicios saludables, credenciales conservadas y SOPORTE bloqueado sin permiso.
 - Windows: la app respondió después de cerrar el asistente durante 75 segundos y WSL conservó el mismo arranque. Las plantillas de etiquetas Docker usan literales compatibles con el paso de argumentos de `wsl.exe`.
 - Pruebas Java en Windows: permisos NTFS del usuario ejecutor, manifiestos de solo lectura, bloqueo concurrente, alta incompleta y rechazo de respaldos alterados/incompletos o dentro de la carpeta de la app.
+- El `.exe` final 0.2.2 actualizó el asistente 0.2.1 con código de salida 0. Se verificaron manifiesto, igualdad SHA-256 del JAR instalado y arranque con runtime privado; la app incluida conserva versión 0.2.1.
 - El `.deb` 0.2.1-1 fue instalado mediante APT por el usuario; se abrió su runtime privado y se verificaron dependencias y detección de la instalación existente.
 - Windows: el `.exe` instaló el asistente con runtime privado y acceso directo; desde ese acceso se instaló Firefox incluido y se abrió la interfaz. El recorrido dentro de Firefox queda pendiente de que el usuario acepte sus términos de primera ejecución; no se aceptaron automáticamente.
 
+En la VM, una interrupción previa dejó dañada una capa descomprimida del almacén Docker. Se conservaron los almacenes afectados aparte y se volvió a importar el paquete para continuar el laboratorio. `Reparar` no promete recuperar un sistema de archivos o almacén interno Docker/WSL dañado; si no puede inventariar, respaldar o comprobar salud, deja el mantenimiento pendiente con diagnóstico.
+
 La ejecución completa del backend detectó regresiones de permisos que se corrigieron y verificaron mediante las clases y casos afectados. Dos fallos funcionales también se reprodujeron sobre el commit inicial `d291bbef`: `ActivacionConfiguracionIntegrationTest#retiroVacioLimitesHorarioPermisosYActivacionNoInventanCupos` y `RevisionConfiguracionIntegrationTest#bloqueosVinculadosPreciosCapacidadesSucursalYAdvertencias`. Son anteriores al instalador; no se presenta la suite completa como verde.
+
+## Entrega local verificada — 2026-10-13
+
+Instalador **0.2.2**, aplicación **0.2.1**, x86-64. Los dos paquetes comparten imágenes y digests; contienen runtime Java privado y dependencias offline.
+
+| Plataforma | Archivo | Tamaño exacto | Verificación |
+|---|---|---:|---|
+| Ubuntu | `lamontana-instalador_0.2.2-1_amd64.deb` | 806.973.048 bytes | SHA-256, metadatos, JAR extraído y arranque del runtime privado |
+| Windows | `LaMontanaInstalador-0.2.2.exe` | 1.592.705.536 bytes | SHA-256 después de transferir, actualización nativa 0.2.1 → 0.2.2, JAR instalado y arranque |
+
+SHA-256 Ubuntu: `85f332aac099a2ac62316d849732a2713399110cf3569e2cfb52ff7f1b31c3d8`.
+
+SHA-256 Windows: `95ad6e3d89077fe41a9b0899509b20bae5f01becd63a47304bd1375cf67d8424`.
+
+La entrega queda fuera de Git, en `.local-tools/entrega-instalador-final/` del espacio de coordinación, con guía, inventario e índice de commits. Fuente Windows: `7c203a83`. Fuente Ubuntu: `63bd5d88`; el cambio posterior afecta únicamente los temporales del constructor Ubuntu. Se verificó `build.sh test-docker` sobre el código final en Ubuntu, además de las pruebas Java y Docker ejecutadas en Windows.
+
+El primer intento acotado de construir Ubuntu fue detenido por su límite de memoria porque `/tmp` era tmpfs. Se corrigió el constructor para usar el disco, incluidos los temporales de `dpkg`, y la construcción final terminó con límite de 1,5 GiB. No se superpusieron la VM y el empaquetado Ubuntu. Al cerrar, la VM quedó apagada y Docker Desktop y los cinco contenedores originales del host fueron restaurados y comprobados saludables.
+
+### Validación pendiente del usuario
+
+- Actualizar la instalación global Ubuntu del asistente 0.2.1 al `.deb` 0.2.2. La extracción y el runtime final ya fueron probados; la actualización mediante APT requiere sus permisos de administrador.
+- Completar su recorrido manual del asistente. Firefox de la VM exige aceptar los términos de primera ejecución; esa aceptación quedó pendiente.
+- Validar Standard, HTTPS/dominio/SMTP, confirmación desde datos móviles y disponibilidad tras reinicio sin sesión. Esta etapa está expresamente diferida; no se declara puesta en producción aprobada.
+- Antes de distribuir públicamente: cerrar la revisión de licencias y obligaciones de redistribución, y autorizar push/publicación. La entrega sigue siendo local y sin firma de editor.
+
+La implementación no agrega restauración de respaldos ni integra proveedores de negocio todavía inexistentes. Esos límites pertenecen al alcance aprobado. La validación aquí registrada no equivale a certificar todos los equipos cliente ni toda la matriz de fallas posibles.
