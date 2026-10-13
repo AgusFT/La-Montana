@@ -22,5 +22,5 @@ cp -R "$paquete" "$temporal/entrada/paquete"
  --license-file "$base/AVISOS-TERCEROS.txt"
 for file in "$salida/"*.deb; do
  (( $(stat -c %s "$file") < 2147483648 )) || { echo 'Supera 2 GiB; revisar distribución antes de publicar.' >&2; exit 65; }
- sha256sum "$file" > "$file.sha256"
+ (cd "$salida" && sha256sum -- "${file##*/}" > "${file##*/}.sha256")
 done
