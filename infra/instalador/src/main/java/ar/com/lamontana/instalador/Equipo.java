@@ -19,11 +19,10 @@ final class Equipo {
     List<Map<String,String>> diagnostico(){
         var rows=new ArrayList<Map<String,String>>();
         boolean supported;boolean dockerPosible=true;
-        if(windows){var win=run(List.of("powershell.exe","-NoProfile","-NonInteractive","-Command","[Environment]::OSVersion.Version.Build"));supported=win.ok()&&win.salida().strip().matches("[0-9]+")&&Integer.parseInt(win.salida().strip())>=22000;var wsl=run(List.of("wsl.exe","--list","--verbose"));String listado=wsl.salida().replace("\0","");boolean wsl2=wsl.ok()&&listado.lines().anyMatch(line->line.contains(DISTRO)&&line.strip().endsWith("2"));dockerPosible=wsl2;rows.add(row("wsl",wsl2?"WSL2_DISPONIBLE":"PENDIENTE",listado));
+        if(windows){supported=sistemaCompatible();var wsl=run(List.of("wsl.exe","--list","--verbose"));String listado=wsl.salida().replace("\0","");boolean wsl2=wsl.ok()&&listado.lines().anyMatch(line->line.contains(DISTRO)&&line.strip().endsWith("2"));dockerPosible=wsl2;rows.add(row("wsl",wsl2?"WSL2_DISPONIBLE":"PENDIENTE",listado));
             var virtual=run(List.of("powershell.exe","-NoProfile","-NonInteractive","-Command","Get-CimInstance Win32_Processor | Select-Object VirtualizationFirmwareEnabled,SecondLevelAddressTranslationExtensions | Format-List"));rows.add(row("virtualizacion","DIAGNOSTICO",virtual.salida()));
             var otro=run(List.of("docker.exe","info","--format","{{.OperatingSystem}}"));if(otro.ok())rows.add(row("dockerWindows","EXISTENTE",otro.salida()+". Se conserva; La Montaña utiliza Docker Engine dentro de "+DISTRO+"."));}
-        else{Properties os=new Properties();try{for(String line:Files.readAllLines(Path.of("/etc/os-release"))){String[] p=line.split("=",2);if(p.length==2)os.setProperty(p[0],p[1].replace("\"",""));}}catch(IOException ignored){}supported=os.getProperty("ID","").equals("ubuntu")&&os.getProperty("VERSION_ID","").equals("26.04");}
-        supported&=Set.of("amd64","x86_64").contains(System.getProperty("os.arch"));
+        else supported=sistemaCompatible();
         rows.add(row("sistema",supported?"COMPATIBLE":"NO_VALIDADO",System.getProperty("os.name")+" / "+System.getProperty("os.arch")));
         var pendienteWsl=new Util.Resultado(127,"Primero completá WSL2 y la distribución LaMontana-Ubuntu; después verificá Docker.");
         var cli=dockerPosible?run(docker("--version")):pendienteWsl;var daemon=dockerPosible?run(docker("info","--format","{{.ServerVersion}}")):pendienteWsl;
@@ -37,6 +36,17 @@ final class Equipo {
         }
         try{paquete.verificar();rows.add(row("paquete",Boolean.parseBoolean(paquete.manifiesto.getProperty("offline.complete","false"))?"VERIFICADO":"SOLO_APP","Versión "+paquete.version()+"; integridad comprobada. "+(Boolean.parseBoolean(paquete.manifiesto.getProperty("offline.complete","false"))?"Dependencias incluidas.":"Paquete para pruebas con dependencias previamente instaladas; todavía no es un instalador offline completo.")));}catch(Exception e){rows.add(row("paquete","INCOMPLETO",e.getMessage()));}
         return rows;
+    }
+    boolean sistemaCompatible(){
+        if(!Set.of("amd64","x86_64").contains(System.getProperty("os.arch")))return false;
+        if(windows){var r=run(List.of("powershell.exe","-NoProfile","-NonInteractive","-Command","[Environment]::OSVersion.Version.Build"));return r.ok()&&r.salida().strip().matches("[0-9]{5,6}")&&Integer.parseInt(r.salida().strip())>=22000;}
+        var os=new Properties();try{for(String line:Files.readAllLines(Path.of("/etc/os-release"))){String[] p=line.split("=",2);if(p.length==2)os.setProperty(p[0],p[1].replace("\"",""));}}catch(IOException e){return false;}
+        return os.getProperty("ID","").equals("ubuntu")&&os.getProperty("VERSION_ID","").equals("26.04");
+    }
+    void validarMotor()throws IOException{
+        if(!sistemaCompatible())throw new IOException("Esta versión requiere Ubuntu 26.04 o Windows 11 x64. No se modificó la app.");
+        var docker=run(docker("info","--format","{{.ServerVersion}}"));var compose=run(docker("compose","version","--short"));
+        if(!docker.ok()||!versionMinima(docker.salida().strip(),24,0)||!compose.ok()||!versionMinima(compose.salida().strip(),2,20))throw new IOException("Completá la verificación: se requiere Docker Engine accesible >= 24 y Compose >= 2.20 antes de instalar o mantener la app.");
     }
     static boolean versionMinima(String text,int major,int minor){var matcher=java.util.regex.Pattern.compile("^v?(\\d+)\\.(\\d+)(?:[. -].*)?$").matcher(text);if(!matcher.matches())return false;try{int a=Integer.parseInt(matcher.group(1)),b=Integer.parseInt(matcher.group(2));return a>major||a==major&&b>=minor;}catch(NumberFormatException e){return false;}}
     static Map<String,String> row(String id,String estado,String detalle){return Map.of("id",id,"estado",estado,"detalle",detalle);}
@@ -84,7 +94,7 @@ final class Equipo {
         }
         return dir;
     }
-    Path script(String name) throws IOException {Path dir=Files.createTempDirectory("lamontana-sistema-");Util.privado(dir,true);Path p=dir.resolve(name);try(var in=getClass().getResourceAsStream("/sistema/"+name)){Files.copy(Objects.requireNonNull(in),p);}Util.privado(p,false);return p;}
+    Path script(String name) throws IOException {Path dir=Files.createTempDirectory("lamontana-sistema-");Util.privado(dir,true);Path p=dir.resolve(name);try(var in=getClass().getResourceAsStream("/sistema/"+name)){try(var out=Files.newOutputStream(p)){if(name.endsWith(".ps1"))out.write(new byte[]{(byte)0xef,(byte)0xbb,(byte)0xbf});Objects.requireNonNull(in).transferTo(out);}}Util.privado(p,false);return p;}
     void elevar(Path script,List<String> args) throws Exception {
         List<String> cmd;
         if(windows){

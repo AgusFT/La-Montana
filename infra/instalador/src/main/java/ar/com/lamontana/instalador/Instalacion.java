@@ -33,7 +33,7 @@ final class Instalacion {
         m.put("pruebaPublica",rutaPrueba==null?"":rutaPrueba);m.put("arranqueConfigurado",estado.getProperty("arranque.configurado","false"));m.put("arranqueVerificado",estado.getProperty("arranque.verificado","false"));return m;
     }
     void instalar(Map<String,String> datos) throws Exception {
-        paquete.verificar();if(!Set.of("DESARROLLO","STANDARD").contains(Util.requerido(datos,"modo")))throw new IllegalArgumentException("Modo inválido.");
+        equipo.validarMotor();paquete.verificar();if(!Set.of("DESARROLLO","STANDARD").contains(Util.requerido(datos,"modo")))throw new IllegalArgumentException("Modo inválido.");
         Files.createDirectories(raiz);Util.privado(raiz,true);
         if(Files.getFileStore(raiz).getUsableSpace()<Files.size(paquete.archivo("images.tar.gz"))*4+512L*1024*1024)throw new IOException("Espacio insuficiente en el destino para preparar la app. Liberá espacio y verificá el almacenamiento de Docker.");
         try(var channel=FileChannel.open(raiz.resolve(".instalador.lock"),StandardOpenOption.CREATE,StandardOpenOption.WRITE);var lock=channel.tryLock()){
@@ -69,7 +69,7 @@ final class Instalacion {
         for(String service:List.of("postgres","backend","frontend","antivirus","mailpit","proxy")){String name=paquete.manifiesto.getProperty("image."+service,"");String expected=paquete.manifiesto.getProperty("image."+service+".id","");var r=equipo.run(equipo.docker("image","inspect",name,"--format","{{.Id}}"));if(!expected.matches("sha256:[a-f0-9]{64}")||!r.ok()||!r.salida().strip().equals(expected))throw new IOException("La imagen de "+service+" no corresponde al paquete.");}}
     void mantener(String operacion,Path destino) throws Exception {
         if(!Set.of("actualizar","reparar").contains(operacion)||!existe())throw new IllegalArgumentException("Operación de mantenimiento inválida.");
-        paquete.verificar();Paquete.validarOperacion(operacion,estado.getProperty("version"),paquete.version());
+        equipo.validarMotor();paquete.verificar();Paquete.validarOperacion(operacion,estado.getProperty("version"),paquete.version());
         try(var channel=FileChannel.open(raiz.resolve(".instalador.lock"),StandardOpenOption.CREATE,StandardOpenOption.WRITE);var lock=channel.tryLock()){
             if(lock==null)throw new IOException("Otra ejecución está trabajando en esta app.");
             estado=Util.properties(raiz.resolve("instalacion.properties"));Paquete.validarOperacion(operacion,estado.getProperty("version"),paquete.version());
