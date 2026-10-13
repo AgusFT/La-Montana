@@ -34,6 +34,7 @@ Documento inicial recomendado:
 
 Documentos de referencia:
 
+- [Instalador autohospedado y validación](marco-del-proyecto/instalador-autohospedado.md)
 - `marco-del-proyecto/motor-de-configuracion-del-sistema.md`
 - `deprecados/supabase/README.md`
 

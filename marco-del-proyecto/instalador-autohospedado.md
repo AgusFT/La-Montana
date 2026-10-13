@@ -1,0 +1,173 @@
+# Instalador autohospedado de La Montaña
+
+Estado: implementación local en curso; validación de Standard diferida expresamente por el usuario. Código en `desarrollo/infra/instalador/`. No se publicaron instaladores ni se realizó push.
+
+## Propósito y límites
+
+Un técnico de YG Soluciones trabaja presencialmente en la PC que alojará la app. El paquete nativo instala un asistente Java 17 con runtime privado. El asistente abre una interfaz en Firefox o Chrome, verifica dependencias, prepara la app y permite mantenimiento. El cliente no necesita instalar un JDK, Maven, Node ni compilar imágenes.
+
+Plataformas objetivo: Ubuntu 26.04 x86-64 con sesión gráfica y Windows 11 x64. El `.deb` utiliza bibliotecas del escritorio de Ubuntu, declaradas como dependencias del paquete. Una instalación mínima sin escritorio no equivale al entorno gráfico validado. El `.exe` prepara WSL2, una Ubuntu propia y Docker Engine; no exige Docker Desktop. La compatibilidad se declara por la evidencia de pruebas, no solo por haber generado un archivo.
+
+El instalador no ofrece acceso remoto al sistema operativo. SOPORTE opera únicamente dentro de la app, con autorización temporal del negocio. Trabajos sobre la PC requieren presencia física. El servicio de licencias, la recuperación de copias y el desarrollo de módulos comerciales todavía inexistentes quedan fuera de este alcance.
+
+## Modos e identidad
+
+| Decisión | Modo Desarrollo | Standard |
+|---|---|---|
+| Acceso | Solo esta PC por defecto; LAN explícita | Dominio público con HTTPS |
+| Correo | Mailpit local | SMTP real con TLS y prueba de recepción |
+| Datos nuevos | Pruebas | Base nueva, sin operaciones de Desarrollo |
+| Integraciones externas | Simulación identificada donde exista un proveedor implementado | Canal real; una falla nunca simula aprobación |
+| Sin Internet | Uso local de los flujos implementados | Preparación posible; publicación pendiente |
+
+`desarrollo` es también el nombre de una rama Git. La rama no determina el modo de una instalación: ambos modos usan las imágenes de la versión contenida en el paquete. No se presupone una rama `releases`.
+
+La instalación tiene UUID, proyecto Compose `lamontana-<12 caracteres>` y manifiesto local. La BD conserva identidad y modo mediante la migración V40; no admite convertir silenciosamente una BD Desarrollo en Standard. Una instalación Standard inicial exige un destino nuevo. Las actualizaciones Standard conservan sus propios datos.
+
+Los flujos actuales de correo se completan con Mailpit en Desarrollo. No existe todavía una integración MercadoPago/MODO que se deba simular: no se agregaron módulos de pago externos. Cuando se implementen, su adaptador de Desarrollo deberá mostrar el aviso de simulación, identificar operaciones de prueba y conservar validaciones de negocio, permisos e idempotencia. Standard nunca seleccionará un simulador por falta de conexión.
+
+## Instalación presencial
+
+1. Abrir el paquete correspondiente al sistema. En Ubuntu instalar el `.deb` con el gestor de paquetes y luego abrir **LaMontanaInstalador** desde el menú. En Windows ejecutar el `.exe` y abrir su acceso directo.
+2. Se abre el navegador en `127.0.0.1` con un puerto disponible. Si no se encuentra Firefox/Chrome, se ofrece instalar el Firefox incluido, descargarlo del origen fijado o volver a comprobar una instalación manual.
+3. Pulsar **Verificar dependencias**. Revisar sistema, arquitectura, Docker, Compose, recursos y paquete. Un Docker detenido o inaccesible no se interpreta como ausencia. No se reemplazan automáticamente otros entornos Docker.
+4. Para cada dependencia, elegir copia incluida, descarga oficial o instalación manual y nueva verificación. Los recursos incluidos/descargados se comparan con sus SHA-256 antes de ejecutar. Un reinicio solicitado por Windows requiere volver a abrir el asistente desde el comienzo.
+5. Elegir una carpeta exclusiva. En Desarrollo, conservar loopback o habilitar LAN indicando una IP local. Elegir un puerto libre. La interfaz del instalador permanece limitada a loopback en ambos casos.
+6. Crear nombre, apellido, correo y contraseña propios para el propietario y SOPORTE. No hay credenciales universales. Se cargan las imágenes verificadas, se inician servicios y se realiza el alta protegida.
+7. Abrir la app cuando el asistente indique servicios saludables. Cerrar el asistente al terminar; sus procesos son independientes de los contenedores.
+
+La app requiere memoria adicional a la del sistema. ClamAV es el componente más exigente; el límite de su contenedor es 4 GiB, no una reserva exclusiva ni una medición del consumo habitual. En Windows también hay que considerar la memoria disponible dentro de WSL, además de la de Windows.
+
+### Windows
+
+Se utiliza exclusivamente la distribución `LaMontana-Ubuntu`, importada desde el recurso oficial incluido. La detección informa otras instalaciones Docker, pero las conserva. La distro pertenece a la cuenta Windows del técnico; importarla desde otra identidad administrativa crearía un entorno diferente. Las operaciones internas de Docker utilizan `wsl.exe` con el usuario root de esa distribución, sin exigir una terminal Bash al técnico.
+
+La instalación de WSL y las funciones de virtualización puede solicitar elevación y reinicio. El asistente vuelve a detectar el estado después del reinicio. No modifica automáticamente la configuración global de red/memoria de otras distribuciones. LAN y el servicio Standard usan la ruta NAT/virtioproxy comprobada por los auxiliares; una configuración incompatible requiere diagnóstico presencial.
+
+### Ubuntu
+
+Los auxiliares elevan únicamente las operaciones necesarias mediante el mecanismo nativo de permisos. El servidor HTTP del asistente conserva los permisos del usuario. La instalación incluida de Docker utiliza paquetes `.deb` con sus dependencias transitivas, sin descargas implícitas; puede requerir una nueva sesión para reconocer pertenencia al grupo Docker.
+
+La preferencia de un desarrollador de iniciar Docker manualmente es personal. No cambia el comportamiento esperado del instalador ni el servicio de los clientes.
+
+## Standard: implementación y aceptación pendiente
+
+Por decisión del usuario del 2026-10-12 no se ejecutan todavía las pruebas de publicación, SMTP real ni disponibilidad Standard. Lo siguiente describe el flujo implementado y su validación pendiente; no acredita un despliegue de producción comprobado.
+
+El asistente permite configurar dominio y SMTP real, detener el proxy mientras se cambia configuración y preparar Caddy con almacenamiento persistente para certificados. El técnico ajusta DNS y router siguiendo el diagnóstico. La app no automatiza esos equipos externos.
+
+La comprobación pública genera una dirección aleatoria y un código temporal de diez minutos. El técnico abre esa dirección en un celular con Wi-Fi apagado, utilizando datos móviles, e ingresa el código. La PC también verifica HTTPS y la respuesta del dominio. La dirección temporal se retira al confirmar, vencer o cerrar; una interrupción se detecta al reabrir. Los endpoints de instalación/alta se excluyen del proxy público.
+
+El SMTP se verifica mediante un mensaje real y su código de recepción. La publicación permanece pendiente si falta dominio, HTTPS, prueba externa, correo, cuentas, salud o comprobación de arranque.
+
+En Ubuntu, el arranque Standard utiliza systemd y Docker Engine del sistema. Un contexto Docker ligado a una sesión gráfica no acredita arranque sin iniciar sesión. En Windows, una tarea programada conserva mediante Windows las credenciales de la misma cuenta que posee la distribución y arranca antes del inicio de sesión. Un cambio de contraseña de esa cuenta obliga a revisar su registro. No se configura inicio de sesión automático.
+
+El auxiliar Windows mantiene WSL activo y actualiza el reenvío cuando cambia su IP NAT. Conserva la propiedad de las reglas y rechaza apropiarse de reenvíos ajenos. Los permisos LAN se limitan a la subred y perfiles correspondientes. No se desactiva el firewall.
+
+La configuración de arranque no equivale a comprobarlo: el asistente exige observar un reinicio posterior, una marca del servicio y contenedores saludables. Se usan políticas Docker `unless-stopped`, comprobaciones de salud y rotación de logs de 10 MiB × 3. La renovación real de certificados y la disponibilidad después de fallas siguen pendientes de aceptación Standard.
+
+## Actualizar, reparar y respaldar
+
+- **Actualizar** instala exactamente la versión de app del paquete abierto. No consulta una versión nueva automáticamente.
+- **Reparar** exige un paquete de la misma versión. Conserva modo, datos y configuración.
+- Una versión antigua rechaza el descenso automático. Se comparan componentes numéricos de versión.
+- El paquete nativo instala solo el asistente y sus recursos. No actualiza datos de la app al instalarse: esa operación se realiza posteriormente desde el flujo de mantenimiento.
+
+Antes del mantenimiento se inventarían imágenes, volúmenes y archivos propios. Se verifica que el destino de respaldo sea local, esté fuera de la instalación, tenga espacio y no sea una unidad de red. Se comprueban etiquetas de propiedad de los volúmenes; no se copia el almacén global de Docker ni recursos de otras aplicaciones.
+
+Se registra el estado de respaldo, se detienen los servicios de La Montaña y se comprueba que no continúen ejecutándose. Se copian datos, archivos, configuración e imágenes; se genera un ZIP con inventario y SHA-256. Antes de declararlo completo se vuelve a leer y verificar cada entrada. La copia puede contener credenciales y datos del negocio: su directorio y archivo tienen permisos restringidos.
+
+Un fallo de copia impide continuar. Si la app ya se detuvo, puede quedar detenida: se informa la causa y no se finge una recuperación. Si falla después de comenzar el mantenimiento, se conserva respaldo y estado parcial. La publicación de una app parcial no se habilita automáticamente.
+
+**Esta copia bruta no cuenta con restauración implementada ni verificada.** No hay rollback automático. Tampoco protege contra la pérdida física del disco donde se guarda. El futuro sistema de recuperación y los respaldos periódicos pertenecen a la app y requerirán revisar esta integración.
+
+### Instalaciones anteriores e interrupciones
+
+El manifiesto permite reconocer versiones creadas por el asistente. Los contenedores del script histórico, con proyecto `lamontana`, se muestran como instalación anterior que requiere identificación. No se deduce una versión a partir de etiquetas mutables ni se adopta una BD sin manifiesto. Se conservan intactos y requieren revisión presencial; una nueva instalación debe usar otra carpeta y puertos libres.
+
+Después de un corte se vuelve a recorrer el asistente. Las dependencias ya instaladas se detectan; no se borran datos para empezar de nuevo. Las altas consultan el estado real y no recrean cuentas ni cambian contraseñas existentes. Estados de respaldo/mantenimiento incompletos se conservan y se diagnostican. Una migración interrumpida no se declara resuelta solo por reabrir el instalador.
+
+## SOPORTE conforme al DER
+
+La migración V41 agrega la cuenta única `usuario.es_soporte`, las autorizaciones temporales y la auditoría. El alta crea propietario y SOPORTE con las contraseñas ingresadas presencialmente. SOPORTE comienza bloqueado.
+
+Un administrador del negocio autoriza indicando motivo y vencimiento, con máximo de 24 horas, o revoca desde el panel de soporte. Se registran autorizante, período y revocación. El servidor valida vigencia en login y en cada petición; las acciones programadas vuelven a verificar al ejecutarse. Revocar o vencer impide continuar mediante sesiones previamente abiertas.
+
+SOPORTE autorizado obtiene las facultades administrativas del DER. No se amplían por ello las operaciones reservadas al propietario para otros administradores: cinco guardas de configuración distinguen expresamente propietario de soporte autorizado. El instalador no incorpora acceso a terminal, archivos arbitrarios ni control remoto de la PC del cliente.
+
+## Archivos y componentes
+
+```text
+infra/instalador/
+  src/main/java/           servidor local, plataforma, despliegue y respaldo
+  src/main/resources/web/ interfaz HTML/CSS/JavaScript
+  src/main/resources/sistema/  auxiliares acotados de Ubuntu y Windows
+  src/main/resources/despliegue/compose.yaml
+  dependencias/           versiones, URLs y hashes; constructor de paquetes Docker
+  antivirus/              imagen con firmas iniciales para trabajar offline
+  build.sh                compilación y pruebas del asistente
+  crear-paquete.sh         imágenes e inventario de una versión de app
+  preparar-paquete.py      recursos completos para cada plataforma
+  empaquetar-ubuntu.sh     .deb con runtime privado
+  empaquetar-windows.ps1   .exe mediante JDK 17 y WiX 3.14
+```
+
+El directorio elegido para la app contiene `instalacion.properties`, `version.properties`, `secretos.properties`, `.env`, `compose.yaml`, `entrada/` y `proxy/`. Los volúmenes Docker contienen la BD y los datos persistentes. El respaldo se elige en otro directorio. Un bloqueo de archivo evita escrituras concurrentes de asistentes distintos.
+
+El HTTP del asistente usa token aleatorio en el fragmento de la URL, eliminado por la interfaz del historial visible. Valida Host, Origin, autorización, tamaño y formato de formularios; sirve una lista cerrada de recursos y aplica CSP. Las operaciones disponibles son acotadas: no existe un endpoint para ejecutar comandos proporcionados por el navegador. Los secretos se guardan con permisos restrictivos y se evitan en argumentos visibles o logs.
+
+## Construcción para desarrollo y entregas
+
+Estas herramientas las utiliza YG Soluciones al construir una versión; no son requisitos del cliente. Las salidas grandes y los secretos se guardan fuera del checkout y no se agregan a Git.
+
+Desde la raíz de la rama `desarrollo`, con JDK 17 en `JAVA_HOME`:
+
+```bash
+./infra/instalador/build.sh test
+./infra/instalador/build.sh test-docker
+./infra/instalador/crear-paquete.sh 0.2.1 /ruta/firmas-oficiales /ruta/app-0.2.1
+python3 infra/instalador/preparar-paquete.py ubuntu /ruta/app-0.2.1 /ruta/dependencias /ruta/paquete-ubuntu
+python3 infra/instalador/preparar-paquete.py windows /ruta/app-0.2.1 /ruta/dependencias /ruta/paquete-windows
+./infra/instalador/empaquetar-ubuntu.sh /ruta/paquete-ubuntu /ruta/salida-ubuntu
+```
+
+`crear-paquete.sh` construye backend, frontend y ClamAV con firmas oficiales; incorpora PostgreSQL, Mailpit y Caddy. El destino debe ser nuevo. Ambas plataformas parten del mismo paquete de imágenes, con los mismos digests. El Compose instalado utiliza los identificadores de contenido, no etiquetas mutables.
+
+`preparar-paquete.py` exige los nombres y hashes de `dependencias/versiones.properties`. No convierte un paquete parcial en completo cuando falta un recurso. Python es una herramienta de construcción; el runtime instalado es Java.
+
+Para Windows, ejecutar en Windows con JDK 17 y WiX 3.14 en PATH:
+
+```powershell
+.\infra\instalador\empaquetar-windows.ps1 -Paquete C:\Paquetes\windows -Salida C:\Salidas\version
+```
+
+No se construye el `.exe` de Windows con `jpackage` de Linux. El script agrega accesos directos y usa una identidad estable de actualización del asistente. La app y sus datos se mantienen en su carpeta separada.
+
+### Actualización de dependencias incluidas
+
+1. Elegir versiones oficiales y revisar notas de compatibilidad, licencias y requisitos de redistribución.
+2. Descargar Firefox, WSL y Ubuntu desde los orígenes oficiales indicados por el lock; verificar los hashes publicados por el proveedor cuando existan.
+3. Usar `dependencias/Dockerfile` para resolver Docker, Compose y dependencias transitivas de Ubuntu 26.04. Incluir paquetes presentes en la imagen constructora: un destino limpio podría no tenerlos.
+4. Inventariar cada `.deb` con URL oficial y SHA-256 en `docker-descargas.properties`. El archivo comprimido y su hash deben corresponder a ese conjunto; un tar reconstruido puede tener otro hash por sus metadatos.
+5. Actualizar los locks deliberadamente, reconstruir ambos paquetes y repetir una instalación sin red. La ruta de descarga de Docker usa ese mismo inventario fijado.
+6. Medir los instaladores completos, incluido runtime. Los scripts rechazan archivos de 2 GiB o más. No reducir el alcance offline sin revisar la decisión de distribución.
+
+Los avisos incluidos identifican componentes y fuentes oficiales. Antes de una publicación pública se debe cerrar la revisión de textos de licencia y obligaciones de redistribución/fuentes. Los SHA-256 acreditan integridad respecto del inventario; no equivalen a una firma del editor. Los binarios de prueba locales no se presentan como firmados.
+
+GitHub Releases público será el origen de distribución cuando el usuario autorice publicar. La futura web de YG Soluciones podrá enlazarlo. En esta entrega no se crean Releases, no se suben binarios y no se hace push.
+
+## Evidencia y pendientes
+
+La evidencia detallada local se conserva en el área auxiliar de coordinación; contiene datos de laboratorio que no se distribuyen. El registro resumido y la matriz de aceptación se completan durante la verificación final. Standard queda expresamente pendiente.
+
+Resultados ya comprobados:
+
+- Instalación Desarrollo aislada en Ubuntu, cinco servicios saludables y creación de cuentas.
+- Reparación de la misma versión con copia bruta obligatoria e inventario verificado.
+- Actualización 0.2.0 → 0.2.1 con copia previa, salud final, credenciales del propietario conservadas y SOPORTE bloqueado sin autorización.
+- Regresión real de Compose para contraseñas con barras, comillas, dólar, espacios y Unicode.
+- Autorización HTTP del asistente, rechazo de origen ajeno y bloqueo entre dos asistentes sobre una misma instalación.
+- Paquete `.deb` completo de aproximadamente 770 MiB, por debajo de 2 GiB.
+- Sintaxis de auxiliares PowerShell comprobada dentro de Windows 11; construcción y aceptación Windows en curso.
+
+La ejecución completa del backend detectó regresiones de permisos que se corrigieron y verificaron mediante las clases y casos afectados. Dos fallos funcionales también se reprodujeron sobre el commit inicial `d291bbef`: `ActivacionConfiguracionIntegrationTest#retiroVacioLimitesHorarioPermisosYActivacionNoInventanCupos` y `RevisionConfiguracionIntegrationTest#bloqueosVinculadosPreciosCapacidadesSucursalYAdvertencias`. Son anteriores al instalador; no se presenta la suite completa como verde.
