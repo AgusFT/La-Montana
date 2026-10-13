@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Acotar la compresión evita picos de RAM en equipos de construcción modestos.
+export DPKG_DEB_THREADS_MAX=1
 base=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 paquete=$(realpath -- "${1:?Carpeta de paquete completo}")
 salida=$(realpath -m -- "${2:?Carpeta nueva de instaladores}")
@@ -14,7 +16,7 @@ trap 'rm -rf -- "$temporal"' EXIT
 mkdir -p "$temporal/entrada" "$salida"
 cp "$base/target/instalador.jar" "$temporal/entrada/"
 cp -R "$paquete" "$temporal/entrada/paquete"
-"${JAVA_HOME:?Indicar JDK 17}/bin/jpackage" --type deb --name LaMontanaInstalador --app-version "$version" \
+"${JAVA_HOME:?Indicar JDK 17}/bin/jpackage" -J-Xmx512m --type deb --name LaMontanaInstalador --app-version "$version" \
  --vendor 'YG Soluciones' --description 'Instalación y mantenimiento local de La Montaña' \
  --input "$temporal/entrada" --main-jar instalador.jar --main-class ar.com.lamontana.instalador.Main \
  --add-modules java.desktop,java.net.http,jdk.httpserver,jdk.crypto.ec \
