@@ -23,8 +23,8 @@ final class Respaldo {
         if(!encontrados.containsAll(Set.of("postgres_data","archivos_data","imagenes_web_data","antivirus_data"))||app.modo().equals("DESARROLLO")&&!encontrados.contains("mail_data"))throw new IOException("Faltan volúmenes obligatorios; no se puede completar el respaldo.");
         try(var tree=Files.walk(app.raiz)){for(Path p:tree.toList()){if(Files.isSymbolicLink(p))throw new IOException("El directorio contiene enlaces simbólicos; requiere inventario manual antes de respaldar.");if(Files.isRegularFile(p))bytes=Math.addExact(bytes,Files.size(p));}}
         if(Files.getFileStore(destino).getUsableSpace()<Math.multiplyExact(bytes,2))throw new IOException("Espacio insuficiente para staging y respaldo; se requieren aproximadamente "+(bytes*2/1024/1024)+" MiB libres.");
-        app.ejecutar("--profile","standard","stop","--timeout","60");
         app.estado.setProperty("estado","RESPALDO_EN_CURSO");app.persistir();
+        app.ejecutar("--profile","standard","stop","--timeout","60");
         var running=app.equipo.run(app.compose("--profile","standard","ps","--status","running","-q"));if(!running.ok()||!running.salida().isBlank())throw new IOException("Todavía hay servicios en ejecución; no se copia la base en caliente.");
         Path stage=Files.createTempDirectory(destino,".lamontana-respaldo-");Util.privado(stage,true);String stamp=DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(ZoneOffset.UTC).format(Instant.now());Path archive=destino.resolve(app.proyecto()+"-"+stamp+"-"+Util.secreto().substring(0,8)+".zip"),partial=Path.of(archive+".partial");
         try{
