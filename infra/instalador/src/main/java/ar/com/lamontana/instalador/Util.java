@@ -31,8 +31,22 @@ final class Util {
     }
     static String requerido(Map<String,String> v,String key){String s=v.getOrDefault(key,"").strip();if(s.isEmpty()||s.length()>4096||s.indexOf('\0')>=0)throw new IllegalArgumentException("Completá el campo "+key+".");return s;}
     static void privado(Path path,boolean directory) throws IOException {if(Files.getFileStore(path).supportsFileAttributeView("posix"))Files.setPosixFilePermissions(path,PosixFilePermissions.fromString(directory?"rwx------":"rw-------"));
-        else {var view=Files.getFileAttributeView(path,java.nio.file.attribute.AclFileAttributeView.class);if(view==null)throw new IOException("El destino no permite restringir el acceso a credenciales.");var rule=java.nio.file.attribute.AclEntry.newBuilder().setType(java.nio.file.attribute.AclEntryType.ALLOW).setPrincipal(view.getOwner()).setPermissions(java.util.EnumSet.allOf(java.nio.file.attribute.AclEntryPermission.class));if(directory)rule.setFlags(java.nio.file.attribute.AclEntryFlag.DIRECTORY_INHERIT,java.nio.file.attribute.AclEntryFlag.FILE_INHERIT);view.setAcl(java.util.List.of(rule.build()));}}
+        else {var view=Files.getFileAttributeView(path,java.nio.file.attribute.AclFileAttributeView.class);if(view==null)throw new IOException("El destino no permite restringir el acceso a credenciales.");var usuario=usuarioWindows();view.setOwner(usuario);var rule=java.nio.file.attribute.AclEntry.newBuilder().setType(java.nio.file.attribute.AclEntryType.ALLOW).setPrincipal(usuario).setPermissions(java.util.EnumSet.allOf(java.nio.file.attribute.AclEntryPermission.class));if(directory)rule.setFlags(java.nio.file.attribute.AclEntryFlag.DIRECTORY_INHERIT,java.nio.file.attribute.AclEntryFlag.FILE_INHERIT);view.setAcl(java.util.List.of(rule.build()));}}
+    static java.nio.file.attribute.UserPrincipal usuarioWindows() throws IOException {
+        // Una ejecución elevada puede crear archivos cuyo dueño inicial es Administradores.
+        // Los secretos deben seguir perteneciendo a la cuenta que podrá reabrir el asistente sin elevarlo.
+        String dominio=System.getenv("USERDOMAIN");
+        String cuenta=(dominio==null||dominio.isBlank()?"":dominio+"\\")+System.getProperty("user.name");
+        return FileSystems.getDefault().getUserPrincipalLookupService().lookupPrincipalByName(cuenta);
+    }
     static Properties properties(Path path) throws IOException {var p=new Properties();if(Files.isRegularFile(path))try(var in=Files.newBufferedReader(path)){p.load(in);}return p;}
+    static void copiarManifiesto(Path origen,Path destino) throws IOException {
+        boolean windows=System.getProperty("os.name").startsWith("Windows");
+        // Un paquete copiado de CD/ISO puede conservar ReadOnly; el manifiesto instalado es reemplazable.
+        if(windows&&Files.exists(destino))Files.setAttribute(destino,"dos:readonly",false);
+        Files.copy(origen,destino,StandardCopyOption.REPLACE_EXISTING);
+        if(windows)Files.setAttribute(destino,"dos:readonly",false);
+    }
     static void guardar(Path path,Properties p) throws IOException {
         Files.createDirectories(path.toAbsolutePath().getParent());Path tmp=Files.createTempFile(path.toAbsolutePath().getParent(),".escritura-",".tmp");privado(tmp,false);
         try {try(var out=Files.newBufferedWriter(tmp)){p.store(out,"La Montana");}try(var channel=java.nio.channels.FileChannel.open(tmp,StandardOpenOption.WRITE)){channel.force(true);}Files.move(tmp,path,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}finally{Files.deleteIfExists(tmp);}

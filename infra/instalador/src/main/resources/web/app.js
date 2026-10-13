@@ -12,7 +12,7 @@ function mostrarModo(){const modo=document.querySelector("#modo").value;for(cons
 async function resumen(){
  const v=await api("instalacion");const root=document.querySelector("#resumen");root.replaceChildren();
  document.querySelector("#publicacion").hidden=!v.existe||v.modo!=="STANDARD";
- document.querySelector("#mantenimiento").hidden=!v.existe;
+ document.querySelector("#mantenimiento").hidden=!v.existe||["PREPARADA","CUENTAS_PENDIENTES"].includes(v.estado);
  document.querySelector("#nueva").hidden=v.existe&&!["PREPARADA","CUENTAS_PENDIENTES"].includes(v.estado);
  if(v.existe){
   texto(root,"h3",`${v.modo==="STANDARD"?"Standard":"Modo Desarrollo"} · ${v.version}`);

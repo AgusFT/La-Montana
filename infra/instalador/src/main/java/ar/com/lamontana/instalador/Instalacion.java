@@ -70,10 +70,12 @@ final class Instalacion {
         for(String service:List.of("postgres","backend","frontend","antivirus","mailpit","proxy")){String name=paquete.manifiesto.getProperty("image."+service,"");String expected=paquete.manifiesto.getProperty("image."+service+".id","");var r=equipo.run(equipo.docker("image","inspect",name,"--format","{{.Id}}"));if(!expected.matches("sha256:[a-f0-9]{64}")||!r.ok()||!r.salida().strip().equals(expected))throw new IOException("La imagen de "+service+" no corresponde al paquete.");}}
     void mantener(String operacion,Path destino) throws Exception {
         if(!Set.of("actualizar","reparar").contains(operacion)||!existe())throw new IllegalArgumentException("Operación de mantenimiento inválida.");
+        validarAltaCompleta();
         equipo.validarMotor();paquete.verificar();Paquete.validarOperacion(operacion,estado.getProperty("version"),paquete.version());
         try(var channel=FileChannel.open(raiz.resolve(".instalador.lock"),StandardOpenOption.CREATE,StandardOpenOption.WRITE);var lock=channel.tryLock()){
             if(lock==null)throw new IOException("Otra ejecución está trabajando en esta app.");
             estado=Util.properties(raiz.resolve("instalacion.properties"));Paquete.validarOperacion(operacion,estado.getProperty("version"),paquete.version());
+            validarAltaCompleta();
             // La copia usa el inventario anterior, antes de cargar o modificar la versión nueva.
             Path copia;try{copia=Respaldo.crear(this,destino);}catch(Exception e){estado.setProperty("estado","RESPALDO_FALLIDO");persistir();throw e;}estado.setProperty("ultimo.respaldo",copia.toString());estado.setProperty("estado","MANTENIMIENTO_EN_CURSO");persistir();
             try{cargarImagenes();escribirConfiguracion();ejecutar("up","-d","--wait","--wait-timeout","600","--pull","never","postgres","antivirus","backend","frontend");if(modo().equals("DESARROLLO"))ejecutar("up","-d","--wait","--wait-timeout","120","--pull","never","mailpit");
@@ -81,8 +83,11 @@ final class Instalacion {
             }catch(Exception e){estado.setProperty("estado","MANTENIMIENTO_FALLIDO");persistir();throw e;}
         }
     }
+    void validarAltaCompleta() throws IOException {
+        if(!Boolean.parseBoolean(estado.getProperty("cuentas.completas","false")))throw new IOException("La instalación inicial quedó incompleta. Retomá la creación de cuentas antes de Reparar o Actualizar.");
+    }
     void escribirConfiguracion() throws Exception {
-        Files.copy(paquete.archivo("release.properties"),raiz.resolve("version.properties"),StandardCopyOption.REPLACE_EXISTING);
+        Util.copiarManifiesto(paquete.archivo("release.properties"),raiz.resolve("version.properties"));
         try(var in=getClass().getResourceAsStream("/despliegue/compose.yaml")){Files.copy(Objects.requireNonNull(in),raiz.resolve("compose.yaml"),StandardCopyOption.REPLACE_EXISTING);}
         escribirVariables();
     }

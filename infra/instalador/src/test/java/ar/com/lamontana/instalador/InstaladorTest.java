@@ -12,8 +12,26 @@ public class InstaladorTest {
         assert Util.form("nombre=La+Monta%C3%B1a").get("nombre").equals("La Montaña");
         falla(()->Util.form("x=1&x=2"));
         Path dir=Files.createTempDirectory("instalador-test-");
+        Path original=dir.resolve("release.properties"),copia=dir.resolve("version.properties");
+        Files.writeString(original,"version=1\n");
+        if(System.getProperty("os.name").startsWith("Windows"))Files.setAttribute(original,"dos:readonly",true);
+        Util.copiarManifiesto(original,copia);
+        if(System.getProperty("os.name").startsWith("Windows"))Files.setAttribute(copia,"dos:readonly",true);
+        Util.copiarManifiesto(original,copia);
+        assert Files.readString(copia).equals("version=1\n");
+        if(System.getProperty("os.name").startsWith("Windows"))Files.setAttribute(original,"dos:readonly",false);
+        Files.delete(original);Files.delete(copia);
+        if(System.getProperty("os.name").startsWith("Windows")){
+            Util.privado(dir,true);
+            var acl=Files.getFileAttributeView(dir,java.nio.file.attribute.AclFileAttributeView.class);
+            assert acl.getOwner().equals(Util.usuarioWindows());
+            assert acl.getAcl().size()==1&&acl.getAcl().get(0).principal().equals(Util.usuarioWindows());
+        }
         var app=new Instalacion(dir,new Equipo(new Paquete(dir)));
         var segunda=new Instalacion(dir,new Equipo(new Paquete(dir)));
+        app.estado.setProperty("id",UUID.randomUUID().toString());
+        try{app.mantener("reparar",dir.resolve("respaldo"));throw new AssertionError("No debe saltarse el alta después de una interrupción");}
+        catch(java.io.IOException esperada){assert esperada.getMessage().contains("creación de cuentas");}
         app.modificar(()->{
             try{segunda.modificar(()->{throw new AssertionError("No debe entrar en una instalación bloqueada");});throw new AssertionError("Debió bloquear al segundo asistente");}
             catch(java.io.IOException esperada){assert esperada.getMessage().contains("Otra ejecución");}
