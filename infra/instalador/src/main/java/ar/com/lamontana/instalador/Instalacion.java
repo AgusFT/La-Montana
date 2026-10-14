@@ -30,6 +30,11 @@ final class Instalacion {
     Map<String,Object> resumen() throws Exception {
         var m=new LinkedHashMap<String,Object>();m.put("existe",existe());m.put("directorio",raiz.toString());
         if(existe()){m.put("version",estado.getProperty("version"));m.put("modo",modo());m.put("estado",estado.getProperty("estado","PENDIENTE"));m.put("url",modo().equals("STANDARD")?(estado.getProperty("dominio","").isEmpty()?"":"https://"+estado.getProperty("dominio")):"http://"+estado.getProperty("bind","127.0.0.1")+":"+estado.getProperty("puerto"));m.put("servicios",equipo.run(compose("ps","--all","--format","table")).salida());m.put("disponible",saludable(modo().equals("STANDARD")));m.put("publicoConfirmadoEn",estado.getProperty("publico.confirmado",""));m.put("smtpConfirmadoEn",estado.getProperty("smtp.confirmado",""));}
+        if(existe()){
+            m.put("puerto",estado.getProperty("puerto",""));m.put("bind",estado.getProperty("bind",""));
+            var correo=Util.properties(raiz.resolve("secretos.properties"));
+            m.put("publicacionConfigurada",modo().equals("STANDARD")&&!estado.getProperty("dominio","").isBlank()&&!correo.getProperty("SMTP_HOST","").isBlank()&&!correo.getProperty("SMTP_PASSWORD","").isBlank());
+        }
         if(modo().equals("DESARROLLO"))m.put("urlMailpit","http://127.0.0.1:"+estado.getProperty("mailpit"));
         m.put("pruebaPublica",rutaPrueba==null?"":rutaPrueba);m.put("arranqueConfigurado",estado.getProperty("arranque.configurado","false"));m.put("arranqueVerificado",estado.getProperty("arranque.verificado","false"));return m;
     }

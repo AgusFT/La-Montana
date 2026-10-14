@@ -43,14 +43,14 @@ final class Asistente implements AutoCloseable {
                 if(path.equals("/api/dependencias")&&x.getRequestMethod().equals("GET")){respuesta(x,200,Map.of("dependencias",equipo.diagnostico()));return;}
                 if(path.equals("/api/trabajo")&&x.getRequestMethod().equals("GET")){respuesta(x,200,trabajo);return;}
                 if(path.equals("/api/dependencia")&&x.getRequestMethod().equals("POST")){var v=formulario(x);iniciarTrabajo(()->equipo.dependencia(Util.requerido(v,"accion"),Util.requerido(v,"via")));respuesta(x,202,trabajo);return;}
-                if(path.equals("/api/estado")&&x.getRequestMethod().equals("GET")){respuesta(x,200,Map.of("version",paquete.version(),"sistema",System.getProperty("os.name"),"mensaje","Asistente local listo para verificar dependencias."));return;}
+                if(path.equals("/api/estado")&&x.getRequestMethod().equals("GET")){respuesta(x,200,Map.of("version",paquete.version(),"versionInstalador",paquete.manifiesto.getProperty("installer.version","sin-paquete"),"sistema",System.getProperty("os.name"),"mensaje","Asistente local listo para verificar dependencias."));return;}
                 if(path.equals("/api/cerrar")&&x.getRequestMethod().equals("POST")){if("EJECUTANDO".equals(trabajo.get("estado")))throw new IllegalArgumentException("Esperá a que termine la operación antes de cerrar.");respuesta(x,200,Map.of("mensaje","Asistente cerrado. La app continúa funcionando."));new Thread(this::close).start();return;}
                 respuesta(x,404,Map.of("error","Operación desconocida."));return;
             }
             if(!x.getRequestMethod().equals("GET")){respuesta(x,405,Map.of("error","Método no permitido."));return;}
-            String resource=switch(path){case "/"->"index.html";case "/app.js"->"app.js";case "/style.css"->"style.css";default->null;};
+            String resource=switch(path){case "/"->"index.html";case "/app.js"->"app.js";case "/style.css"->"style.css";case "/yg-soluciones.svg"->"yg-soluciones.svg";default->null;};
             if(resource==null){respuesta(x,404,Map.of("error","Recurso no encontrado."));return;}
-            try(var in=getClass().getResourceAsStream("/web/"+resource)){byte[] body=Objects.requireNonNull(in).readAllBytes();cabeceras(x,resource.endsWith(".js")?"text/javascript":resource.endsWith(".css")?"text/css":"text/html");x.sendResponseHeaders(200,body.length);x.getResponseBody().write(body);}
+            try(var in=getClass().getResourceAsStream("/web/"+resource)){byte[] body=Objects.requireNonNull(in).readAllBytes();cabeceras(x,resource.endsWith(".js")?"text/javascript":resource.endsWith(".css")?"text/css":resource.endsWith(".svg")?"image/svg+xml":"text/html");x.sendResponseHeaders(200,body.length);x.getResponseBody().write(body);}
         }catch(IllegalArgumentException e){respuesta(x,400,Map.of("error",e.getMessage()));}catch(Exception e){respuesta(x,500,Map.of("error","No se pudo completar la operación. Revisá los recursos y permisos locales."));}finally{x.close();}
     }
     Instalacion seleccionada(){if(instalacion==null)throw new IllegalArgumentException("Seleccioná una carpeta.");return instalacion;}

@@ -41,13 +41,18 @@ public class InstaladorTest {
             catch(java.io.IOException esperada){assert esperada.getMessage().contains("Otra ejecución");}
         });
         app.cerrar();segunda.cerrar();Files.delete(dir.resolve(".instalador.lock"));
+        Files.writeString(original,"app.version=0.2.1\ninstaller.version=0.2.3\n");
         try(var s=new Asistente(new Paquete(dir))){s.start();var c=HttpClient.newHttpClient();String base=s.origen();
             assert c.send(HttpRequest.newBuilder(URI.create(base+"/")).build(),HttpResponse.BodyHandlers.ofString()).statusCode()==200;
             assert c.send(HttpRequest.newBuilder(URI.create(base+"/api/estado")).build(),HttpResponse.BodyHandlers.ofString()).statusCode()==401;
             assert c.send(HttpRequest.newBuilder(URI.create(base+"/api/estado")).header("Authorization","Bearer "+s.token()).header("Origin","https://ajeno.invalid").build(),HttpResponse.BodyHandlers.ofString()).statusCode()==403;
-            assert c.send(HttpRequest.newBuilder(URI.create(base+"/api/estado")).header("Authorization","Bearer "+s.token()).build(),HttpResponse.BodyHandlers.ofString()).statusCode()==200;
+            var metadata=c.send(HttpRequest.newBuilder(URI.create(base+"/api/estado")).header("Authorization","Bearer "+s.token()).build(),HttpResponse.BodyHandlers.ofString());
+            assert metadata.statusCode()==200&&metadata.body().contains("\"version\":\"0.2.1\"")&&metadata.body().contains("\"versionInstalador\":\"0.2.3\"");
+            var logo=c.send(HttpRequest.newBuilder(URI.create(base+"/yg-soluciones.svg")).build(),HttpResponse.BodyHandlers.ofString());
+            assert logo.statusCode()==200&&logo.headers().firstValue("Content-Type").orElse("").startsWith("image/svg+xml");
+            assert c.send(HttpRequest.newBuilder(URI.create(base+"/release.properties")).build(),HttpResponse.BodyHandlers.ofString()).statusCode()==404;
             assert c.send(HttpRequest.newBuilder(URI.create(base+"/api/cerrar")).header("Authorization","Bearer "+s.token()).POST(HttpRequest.BodyPublishers.noBody()).build(),HttpResponse.BodyHandlers.ofString()).statusCode()==403;
-        }finally{Files.delete(dir);}
+        }finally{Files.delete(original);Files.delete(dir);}
         System.out.println("OK: versiones, formularios y límites de acceso HTTP.");
     }
     static void verificarRespaldos(Path dir)throws Exception{
