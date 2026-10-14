@@ -38,6 +38,8 @@ public final class CarpetasTest {
                 assert resultados.stream().filter(r->r.get("tipo").equals("IDENTIFICADA")).allMatch(r->r.get("detalle").toString().contains("misma identidad")):s;
                 assert resultados.stream().noneMatch(r->r.get("directorio").toString().contains("no-recorrer")):s;
                 assert antes.equals(inventario(root)):"Buscar modificó el árbol";
+                c.buscar(List.of(enorme,root),Carpetas.AMPLIADA,false);esperar(c);
+                assert resultados(c.estado()).size()==6:"Repitió una carpeta inconsistente al revisar otra raíz";
                 c.buscar(List.of(root),new Carpetas.Limites(6,2,1000,100),false);esperar(c);assert c.estado().get("parcial").equals(true):c.estado();
                 c.buscar(List.of(root),new Carpetas.Limites(6,20000,10000,1),false);esperar(c);assert resultados(c.estado()).size()==1:c.estado();
                 c.buscar(List.of(fuera),Carpetas.AMPLIADA,false);esperar(c);assert resultados(c.estado()).isEmpty():c.estado();

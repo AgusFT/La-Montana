@@ -137,9 +137,12 @@ final class Carpetas implements AutoCloseable {
                             if(!vistas.add(dir.toRealPath()))return FileVisitResult.SKIP_SUBTREE;
                             return identificar(dir,false,null)?FileVisitResult.SKIP_SUBTREE:FileVisitResult.CONTINUE;
                         }
-                        @Override public FileVisitResult visitFile(Path file,BasicFileAttributes attrs){
+                        @Override public FileVisitResult visitFile(Path file,BasicFileAttributes attrs)throws IOException{
                             if(parar())return FileVisitResult.TERMINATE;entradas++;
-                            if(attrs.isDirectory()){identificar(file,false,null);omitir("Límite de profundidad");}else if(attrs.isSymbolicLink()||attrs.isOther())omitir("Enlaces o ubicaciones excluidas");
+                            if(attrs.isDirectory()){
+                                if(montajes.contains(file)||!Files.getFileStore(file).equals(disco))omitir("Otros montajes");
+                                else{identificar(file,false,null);omitir("Límite de profundidad");}
+                            }else if(attrs.isSymbolicLink()||attrs.isOther())omitir("Enlaces o ubicaciones excluidas");
                             publicar("EJECUTANDO");return FileVisitResult.CONTINUE;
                         }
                         @Override public FileVisitResult visitFileFailed(Path file,IOException error){omitir("Carpetas o archivos sin acceso");return parar()?FileVisitResult.TERMINATE:FileVisitResult.CONTINUE;}
@@ -156,9 +159,10 @@ final class Carpetas implements AutoCloseable {
         }
         boolean identificar(Path dir,boolean antiguo,String proyectoDocker){
             if(parar())return false;
+            Path real=dir.toAbsolutePath().normalize();
             try{
                 if(enlace(dir)||excluida(dir))return false;
-                Path real=dir.toRealPath();if(halladas.contains(real))return true;
+                real=dir.toRealPath();if(halladas.contains(real))return true;
                 Path ficha=dir.resolve("instalacion.properties");
                 if(Files.exists(ficha,LinkOption.NOFOLLOW_LINKS)){
                     Properties p=leerFicha(ficha);String id=p.getProperty("id",""),proyecto=p.getProperty("proyecto",""),version=p.getProperty("version",""),modo=p.getProperty("modo","");
@@ -171,7 +175,7 @@ final class Carpetas implements AutoCloseable {
                 if(antiguo||Files.isRegularFile(dir.resolve("compose.yaml"),LinkOption.NOFOLLOW_LINKS)&&Files.isRegularFile(dir.resolve("infra/iniciar-local.sh"),LinkOption.NOFOLLOW_LINKS)){
                     resultados.add(resultado(dir.toString(),"SCRIPT_ANTERIOR",false,antiguo?"Referencia del script anterior registrada por Docker. No se adopta automáticamente.":"Carpeta del script anterior; su ejecución no está confirmada. No se adopta automáticamente."));halladas.add(real);return true;
                 }
-            }catch(Exception e){if(resultados.size()<limites.resultados()){var r=resultado(dir.toString(),"INCONSISTENTE",false,"No se pudieron leer metadatos válidos y acotados de esta carpeta.");resultados.add(r);}omitir("Metadatos no legibles");}
+            }catch(Exception e){if(resultados.size()<limites.resultados()&&halladas.add(real)){var r=resultado(dir.toString(),"INCONSISTENTE",false,"No se pudieron leer metadatos válidos y acotados de esta carpeta.");resultados.add(r);}omitir("Metadatos no legibles");return true;}
             return false;
         }
         void referenciasDocker(){
@@ -209,7 +213,7 @@ final class Carpetas implements AutoCloseable {
     }
     static boolean enlace(Path p)throws IOException{
         var a=Files.readAttributes(p,BasicFileAttributes.class,LinkOption.NOFOLLOW_LINKS);
-        return a.isSymbolicLink()||a.isOther()||!p.toAbsolutePath().normalize().equals(p.toRealPath());
+        return a.isSymbolicLink()||a.isOther()||!p.toRealPath(LinkOption.NOFOLLOW_LINKS).equals(p.toRealPath());
     }
     static boolean excluida(Path p){
         String name=p.getFileName()==null?"":p.getFileName().toString().toLowerCase(Locale.ROOT);
