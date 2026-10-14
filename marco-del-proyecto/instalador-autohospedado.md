@@ -273,3 +273,17 @@ El usuario confirmó que, al iniciar Docker Desktop, la verificación de depende
 - Windows: pruebas Java con aserciones y selector `FolderBrowserDialog` real, aceptación y cancelación con ruta de espacios/acentos. La prueba de nombres cortos encontró un falso positivo entre alias 8.3 y enlaces; se corrigió comparando las rutas reales con y sin seguimiento de enlaces. La unión NTFS sigue excluida. UI Automation expuso los botones como paneles, por lo que el ensayo activó los controles Win32 reales mediante `BM_CLICK`.
 
 La actualización pendiente de Windows demoró el arranque del laboratorio; se dejó completar y se recuperó su tarea local de comunicación. No se aceptaron los términos iniciales de Firefox de la VM. La aceptación manual del usuario y Standard siguen pendientes; no hay push ni publicación.
+
+
+### Paquete Windows 0.2.6
+
+El ejecutable final se construyó con fuente `ef1fedcd`, app 0.2.1 y todos los recursos comparados con sus SHA-256. La actualización nativa 0.2.4 → 0.2.6 terminó con salida 0. Se verificaron el JAR instalado, las versiones de asistente/app, la ruta recomendada y el selector nativo real desde el runtime privado. No se ejecutaron operaciones de la aplicación ni pruebas Standard. Tamaño: 1.592.738.304 bytes; SHA-256 `12d4dcdb4e1569aab676f808f58cc991626e00f454e0787e0fd9c920aeb814c5`.
+
+
+### Paquete Ubuntu 0.2.6 y entrega local
+
+El `.deb` final, reconstruido después de las correcciones Windows, usa la misma fuente `ef1fedcd` y conserva app 0.2.1 e imágenes. Pasaron nuevamente Java/HTTP en Linux, metadatos amd64/0.2.6-1, checksum, comparación del JAR y auxiliar con la fuente final, runtime privado, Firefox con búsqueda real de lectura y selector GTK real desde ese runtime (aceptar, cancelar y bloqueo concurrente). Tamaño: 812.986.880 bytes; SHA-256 `0ac13cf0273de2f561848c096f099e1612ed98923cb788babc9eafab8a3c4978`.
+
+Ambos paquetes quedan en `.local-tools/entrega-instalador-v4/`, con guía, inventario y archivos de checksum. La VM y el receptor temporal están detenidos; Docker Desktop se restauró con cero contenedores previamente activos. Se preservan las entregas anteriores y el primer candidato Ubuntu de laboratorio. No hubo push ni publicación.
+
+Se pidió al usuario instalar el `.deb` final mediante APT. Respondió que lo ejecutaría y compartiría el resultado; esa respuesta todavía no confirma instalación ni apertura. Quedan pendientes la apertura posterior a APT de 0.2.6 y el recorrido manual de las pantallas nuevas. Standard continúa diferido expresamente.
