@@ -28,13 +28,23 @@ Los flujos actuales de correo se completan con Mailpit en Desarrollo. No existe 
 
 ## Instalación presencial
 
-1. Abrir el paquete correspondiente al sistema. En Ubuntu instalar el `.deb` con el gestor de paquetes y luego abrir **LaMontanaInstalador** desde el menú. En Windows ejecutar el `.exe` y abrir su acceso directo.
+1. Abrir el paquete correspondiente al sistema. En Ubuntu instalar el `.deb` con APT: después de una instalación o actualización manual exitosa, el asistente se abre en la sesión gráfica local del usuario. Si la apertura no corresponde o falla, abrir **LaMontanaInstalador** desde el menú. En Windows ejecutar el `.exe` y abrir su acceso directo.
 2. Se abre el navegador en `127.0.0.1` con un puerto disponible. Si no se encuentra Firefox/Chrome, se ofrece instalar el Firefox incluido, descargarlo del origen fijado o volver a comprobar una instalación manual.
-3. Pulsar **Verificar dependencias**. Revisar sistema, arquitectura, Docker, Compose, recursos y paquete. Un Docker detenido o inaccesible no se interpreta como ausencia. No se reemplazan automáticamente otros entornos Docker.
+3. Pulsar **Verificar el equipo**. Revisar sistema, arquitectura, Docker, Compose, recursos y paquete. Un Docker detenido o inaccesible no se interpreta como ausencia. No se reemplazan automáticamente otros entornos Docker.
 4. Para cada dependencia, elegir copia incluida, descarga oficial o instalación manual y nueva verificación. Los recursos incluidos/descargados se comparan con sus SHA-256 antes de ejecutar. Un reinicio solicitado por Windows requiere volver a abrir el asistente desde el comienzo.
 5. Elegir una carpeta exclusiva. En Desarrollo, conservar loopback o habilitar LAN indicando una IP local. Elegir un puerto libre. La interfaz del instalador permanece limitada a loopback en ambos casos.
 6. Crear nombre, apellido, correo y contraseña propios para el propietario y SOPORTE. No hay credenciales universales. Se cargan las imágenes verificadas, se inician servicios y se realiza el alta protegida.
 7. Abrir la app cuando el asistente indique servicios saludables. Cerrar el asistente al terminar; sus procesos son independientes de los contenedores.
+
+### Recorrido visual — Ubuntu 0.2.5 y Windows 0.2.4
+
+La cabecera muestra el logo SVG original de YG-Soluciones, el título de instalación de la aplicación web La Montaña y las versiones del instalador y de la app por separado. El mapa horizontal se ubica arriba del contenido y centrado; indica pasos actuales, completados y pendientes; solo se muestra un panel a la vez. **Anterior**, **Siguiente** y el mapa permiten volver a pasos habilitados sin ejecutar acciones. Avanzar valida los campos y las comprobaciones requeridas; cambiar datos invalida las verificaciones que dependen de ellos.
+
+El recorrido nuevo separa equipo, destino, modo/acceso, propietario, SOPORTE, revisión/ejecución y resultado. Una instalación existente utiliza el recorrido de mantenimiento, con versiones compatibles y respaldo obligatorio; una instalación incompleta conserva su diagnóstico. Instalar o mantener requiere una acción expresa, que bloquea duplicados y navegación incompatible hasta terminar. El resumen no muestra contraseñas; estas se eliminan tras enviarlas o abandonar el recorrido y no se guardan en almacenamiento del navegador.
+
+La autorización de la interfaz permanece en memoria y su fragmento se retira de la URL. Recargar el navegador descarta esa autorización: se debe volver a abrir desde el acceso local para iniciar una detección nueva. No se recuperan formularios, contraseñas ni operaciones automáticamente. La prueba automatizada de reapertura usa esa entrada autenticada; no acredita continuidad de autorización al pulsar F5.
+
+Los iconos de información explican los conceptos mediante una ayuda ampliada disponible con puntero, foco de teclado y clic/toque; Escape permite cerrarla. La disposición se adapta a ventanas estrechas. Las pantallas Standard conservan su flujo, pero inspeccionarlas con respuestas simuladas no acredita su aceptación real.
 
 La app requiere memoria adicional a la del sistema. ClamAV es el componente más exigente; el límite de su contenedor es 4 GiB, no una reserva exclusiva ni una medición del consumo habitual. En Windows también hay que considerar la memoria disponible dentro de WSL, además de la de Windows.
 
@@ -49,6 +59,8 @@ La instalación de WSL y las funciones de virtualización puede solicitar elevac
 ### Ubuntu
 
 Los auxiliares elevan únicamente las operaciones necesarias mediante el mecanismo nativo de permisos. El servidor HTTP del asistente conserva los permisos del usuario. La instalación incluida de Docker utiliza paquetes `.deb` con sus dependencias transitivas, sin descargas implícitas; puede requerir una nueva sesión para reconocer pertenencia al grupo Docker.
+
+Desde 0.2.3, el `postinst` programa una tarea transitoria y acotada. La tarea espera a que termine APT y se liberen sus bloqueos, comprueba la transacción exitosa y vuelve a comprobar la misma sesión gráfica local. Inicia el lanzador como ese usuario, nunca como root. Solo se aplica a ejecuciones manuales mediante APT iniciadas con sudo en una terminal local identificable. Se omite sin escritorio, por SSH, en ejecución desatendida o ante una identidad/sesión ambigua. No añade un servicio permanente ni apertura en futuros arranques; un fallo auxiliar conserva el paquete instalado y el acceso del menú.
 
 La preferencia de un desarrollador de iniciar Docker manualmente es personal. No cambia el comportamiento esperado del instalador ni el servicio de los clientes.
 
@@ -208,9 +220,32 @@ El primer intento acotado de construir Ubuntu fue detenido por su límite de mem
 
 ### Validación pendiente del usuario
 
-- Actualizar la instalación global Ubuntu del asistente 0.2.1 al `.deb` 0.2.2. La extracción y el runtime final ya fueron probados; la actualización mediante APT requiere sus permisos de administrador.
+- La actualización global Ubuntu a 0.2.2-1 y su apertura desde el menú fueron confirmadas por el usuario el 2026-10-14. También confirmó la actualización 0.2.2-1 → 0.2.3-1 y la apertura automática real al finalizar APT. La siguiente entrega 0.2.4 incorpora su ajuste de mapa horizontal; el usuario aprobó la disposición horizontal. Detectó falta de apertura automática porque seguía activa la instancia anterior; se corrigió para deduplicar por transacción, pendiente de comprobar con APT en 0.2.5-1. Continúa pendiente completar el recorrido manual.
 - Completar su recorrido manual del asistente. Firefox de la VM exige aceptar los términos de primera ejecución; esa aceptación quedó pendiente.
 - Validar Standard, HTTPS/dominio/SMTP, confirmación desde datos móviles y disponibilidad tras reinicio sin sesión. Esta etapa está expresamente diferida; no se declara puesta en producción aprobada.
 - Antes de distribuir públicamente: cerrar la revisión de licencias y obligaciones de redistribución, y autorizar push/publicación. La entrega sigue siendo local y sin firma de editor.
 
 La implementación no agrega restauración de respaldos ni integra proveedores de negocio todavía inexistentes. Esos límites pertenecen al alcance aprobado. La validación aquí registrada no equivale a certificar todos los equipos cliente ni toda la matriz de fallas posibles.
+
+## Validación de v3 — 2026-10-14
+
+- Código: interfaz por pasos y versiones explícitas en `bf7e83e1`, apertura Ubuntu en `dae2b2ba`, mapa horizontal superior centrado solicitado por el usuario en `5fa2296a`. La revisión visual corresponde al instalador 0.2.4; la app sigue siendo 0.2.1.
+- Navegación automatizada en Chrome real: dependencia bloqueante, validaciones de campos, Anterior/Siguiente/mapa, invalidación al modificar datos, mantenimiento, errores y reintento, bloqueo de envíos duplicados, borrado de contraseñas y ausencia de almacenamiento persistente. Se inspeccionaron escritorio, ventana de 683 × 500 píxeles CSS y móvil de 390 píxeles; la ventana reducida no acredita por sí sola zoom real del navegador. Standard solo usó respuestas simuladas.
+- Firefox real con servidor Java: versiones, mapa horizontal por encima del contenido, paso único, ayuda con foco, Escape y bloqueo de avance sin verificar el equipo. En ventanas angostas el mapa mantiene la fila y permite desplazamiento horizontal; la ayuda se reposiciona al desplazarse la pantalla.
+- Pruebas Java y auxiliares de apertura: acceso HTTP, versiones, recurso SVG permitido, rechazo de recursos ajenos, historial APT fallido/incompleto/antiguo/de otro usuario, transacción fallida posterior a una exitosa y sesiones ambiguas/remotas/desatendidas.
+- El usuario ejecutó el ensayo aislado con paquetes pequeños 1.0 y 1.1. Ambas aperturas registraron `uid=1000`, incluida la actualización. El ensayo no abrió navegador ni modificó la app; dejó instalado el auxiliar `lamontana-apertura-prueba` 1.1, que puede retirarse con APT.
+- El usuario actualizó luego el paquete real 0.2.2-1 → 0.2.3-1 y confirmó que el navegador abrió el asistente al finalizar APT. El PDF aportado muestra la interfaz, el logo y ambas versiones. Después solicitó el mapa horizontal incorporado en 0.2.4. Esta evidencia no acredita aún su recorrido manual completo.
+
+La validación manual de 0.2.4 confirmó el mapa horizontal, pero descubrió que una instancia previa activa impedía toda apertura automática posterior. La corrección para Ubuntu usa una unidad transitoria por evento APT: no detiene asistentes anteriores y no duplica un mismo evento. Pasó pruebas simuladas y una prueba real de servicios bajo UID 1000 con la instancia anterior activa. Se distribuye como 0.2.5-1 en Ubuntu; Windows conserva 0.2.4, pues comparte la interfaz y no utiliza el auxiliar APT. La actualización real del `.deb` corregido queda pendiente del usuario.
+
+### Paquetes de la entrega v3
+
+La entrega se conserva en `.local-tools/entrega-instalador-v3/`, fuera de Git. Ubuntu 0.2.5 incorpora la corrección de apertura por evento APT; Windows 0.2.4 contiene la misma interfaz horizontal y no utiliza el auxiliar Ubuntu. Ambas plataformas conservan la aplicación 0.2.1 y sus mismos digests de imágenes.
+
+El empaquetado y la VM se ejecutan por separado, bajo límites de memoria. Windows demoró por actualizaciones del sistema en segundo plano; se cerró únicamente el Firefox del laboratorio y se elevó temporalmente la prioridad de los procesos del constructor. No se aceptaron sus términos iniciales ni se interrumpieron las actualizaciones de Windows. Para Ubuntu 0.2.5 se conserva el formato zstd del `.deb` y se usa nivel de compresión 3, sin cambiar los archivos instalados.
+
+Windows: `LaMontanaInstalador-0.2.4.exe`, 1.592.717.824 bytes, SHA-256 `90b4932bfd91d33c39de0d9814d3bcb1153b25303d4099747fff69aec7bcaf5c`. Fuente de producto `5fa2296a`. Pasaron las pruebas Java con aserciones habilitadas y la actualización nativa 0.2.2 → 0.2.4, con salida 0. Se comprobó la igualdad del JAR instalado con el construido, las versiones 0.2.4/0.2.1, el arranque del runtime privado y la entrega del HTML, CSS y SVG final. No se ejecutaron operaciones de la aplicación.
+
+El ejecutable Windows fue transferido a la entrega local y su SHA-256 se verificó también en Ubuntu. La VM terminó su apagado normal antes de iniciar el empaquetado Ubuntu; no se superpusieron ambas cargas. Docker Desktop del anfitrión permaneció inactivo.
+
+Ubuntu: `lamontana-instalador_0.2.5-1_amd64.deb`, 812.962.108 bytes, SHA-256 `fb0c76c8465ee4da965fc84fa5e5d3edd67b64616f45b5830f99fa04cb87f02d`. Fuente de producto `4c44e799`, que incluye la corrección `8a53e0fe`. Se verificaron metadatos amd64/0.2.5-1, checksum, `postinst`, igualdad del JAR y auxiliar con el código final, y runtime privado con versiones 0.2.5/0.2.1, logo y mapa horizontal. La comprobación cerró su propio servidor. Queda pendiente la actualización real mediante APT por el usuario, manteniendo una instancia anterior abierta para comprobar la regresión.
