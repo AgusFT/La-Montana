@@ -95,11 +95,16 @@ esperar(){
  [[ $(stat -c %u "/run/user/$uid") == "$uid" && -S /run/user/$uid/bus && -x $lanzador ]] || { aviso 'el escritorio no está disponible';return 0; }
  IFS=: read -r nombre passwd actual gid resto home resto < <(getent passwd "$uid")
  [[ -n $nombre && $actual == "$uid" && $home == /* ]] || return 0
+ lanzar_en_sesion "$nombre" "$uid" "$home" "$evento"
+}
+lanzar_en_sesion(){
+ local nombre=$1 uid=$2 home=$3 evento=$4 unidad="lamontana-asistente-$4"
+ # La deduplicación corresponde a esta transacción, no a actualizaciones previas.
  # Todo lo siguiente se ejecuta como el usuario. El gestor de su sesión aporta
  # DISPLAY/WAYLAND_DISPLAY y demás entorno gráfico; no se abre un navegador root.
  local entorno=(runuser -u "$nombre" -- env -i "HOME=$home" "USER=$nombre" "LOGNAME=$nombre" PATH=/usr/bin:/bin "XDG_RUNTIME_DIR=/run/user/$uid" "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus")
- if "${entorno[@]}" systemctl --user is-active --quiet lamontana-asistente.service; then return 0; fi
- "${entorno[@]}" systemd-run --user --quiet --collect --unit=lamontana-asistente --property=MemoryMax=512M -- "$lanzador" || aviso 'no se pudo abrir el asistente'
+ if "${entorno[@]}" systemctl --user is-active --quiet "$unidad.service"; then return 0; fi
+ "${entorno[@]}" systemd-run --user --quiet --collect --unit="$unidad" --property=MemoryMax=512M -- "$lanzador" || aviso 'no se pudo abrir el asistente'
 }
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
  [[ $EUID == 0 ]] || { aviso 'la apertura posterior a APT requiere el gestor de paquetes';exit 0; }

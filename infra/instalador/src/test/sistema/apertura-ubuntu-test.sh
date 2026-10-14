@@ -46,3 +46,27 @@ SSH_CONNECTION='prueba' programar
 proceso $$
 [[ ${proc[19]} =~ ^[0-9]+$ ]]
 printf '%s\n' 'OK: apertura omite transacciones fallidas, incompletas, ajenas y sesiones remotas/ambiguas.'
+
+# Una instancia de una actualización anterior no bloquea una transacción nueva.
+# Reintentar el mismo evento conserva una sola apertura. No lanza nada real.
+activas=(lamontana-asistente.service)
+aperturas=()
+runuser(){
+ local argumento unidad= existente
+ for argumento in "$@"; do
+  case $argumento in
+   lamontana-asistente-*.service)
+    for existente in "${activas[@]}"; do [[ $existente == "$argumento" ]] && return 0; done
+    return 3;;
+   --unit=*) unidad=${argumento#--unit=};;
+  esac
+ done
+ [[ -n $unidad ]] || return 99
+ activas+=("$unidad.service");aperturas+=("$unidad")
+}
+lanzar_en_sesion prueba 1000 /home/prueba 101-200-1000
+lanzar_en_sesion prueba 1000 /home/prueba 101-200-1000
+lanzar_en_sesion prueba 1000 /home/prueba 102-300-1000
+[[ ${#aperturas[@]} == 2 ]]
+[[ ${aperturas[0]} == lamontana-asistente-101-200-1000 && ${aperturas[1]} == lamontana-asistente-102-300-1000 ]]
+printf '%s\n' 'OK: una actualización abre su asistente aunque exista una instancia anterior; el mismo evento no se duplica.'
