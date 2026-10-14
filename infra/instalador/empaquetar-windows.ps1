@@ -20,7 +20,7 @@ try{
  New-Item -ItemType Directory "$temp\entrada" -Force | Out-Null
  Copy-Item "$build\instalador.jar" "$temp\entrada"
  Copy-Item $Paquete "$temp\entrada\paquete" -Recurse
- & "$env:JAVA_HOME\bin\jpackage.exe" -J-Xmx512m --type exe --name LaMontanaInstalador --app-version $version --vendor 'YG Soluciones' --description 'Instalación y mantenimiento de La Montaña' --input "$temp\entrada" --main-jar instalador.jar --main-class ar.com.lamontana.instalador.Main --add-modules java.desktop,java.net.http,jdk.httpserver,jdk.crypto.ec --dest $Salida --win-per-user-install --win-dir-chooser --win-menu --win-shortcut --win-upgrade-uuid '770ca61f-4a85-4ff4-90d3-bd2511748818' --license-file "$PSScriptRoot\AVISOS-TERCEROS.txt"
+ & "$env:JAVA_HOME\bin\jpackage.exe" -J-Xmx512m --type exe --name LaMontanaInstalador --app-version $version --vendor 'YG Soluciones' --description 'Instalación y mantenimiento de La Montaña' --input "$temp\entrada" --main-jar instalador.jar --main-class ar.com.lamontana.instalador.Main --java-options "-Xmx256m" --add-modules java.desktop,java.net.http,jdk.httpserver,jdk.crypto.ec --dest $Salida --win-per-user-install --win-dir-chooser --win-menu --win-shortcut --win-upgrade-uuid '770ca61f-4a85-4ff4-90d3-bd2511748818' --license-file "$PSScriptRoot\AVISOS-TERCEROS.txt"
  if($LASTEXITCODE -ne 0){throw 'Falló jpackage.'}
  Get-ChildItem $Salida -Filter *.exe | ForEach-Object {
   if($_.Length -ge 2GB){throw 'El ejecutable supera 2 GiB: revisar distribución antes de publicar.'}

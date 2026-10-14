@@ -18,10 +18,11 @@ export TMPDIR="$temporal"
 trap 'rm -rf -- "$temporal"' EXIT
 mkdir -p "$temporal/entrada" "$salida"
 cp "$base/target/instalador.jar" "$temporal/entrada/"
+cp "$base/empaquetado/ubuntu/apertura-ubuntu.sh" "$temporal/entrada/"
 cp -R "$paquete" "$temporal/entrada/paquete"
 "${JAVA_HOME:?Indicar JDK 17}/bin/jpackage" -J-Xmx512m --type deb --name LaMontanaInstalador --app-version "$version" \
  --vendor 'YG Soluciones' --description 'Instalación y mantenimiento local de La Montaña' \
- --input "$temporal/entrada" --main-jar instalador.jar --main-class ar.com.lamontana.instalador.Main \
+ --input "$temporal/entrada" --main-jar instalador.jar --main-class ar.com.lamontana.instalador.Main --java-options '-Xmx256m' --resource-dir "$base/empaquetado/ubuntu" \
  --add-modules java.desktop,java.net.http,jdk.httpserver,jdk.crypto.ec \
  --dest "$salida" --temp "$temporal/jpackage" --linux-package-name lamontana-instalador --linux-shortcut --linux-menu-group Utility \
  --license-file "$base/AVISOS-TERCEROS.txt"
