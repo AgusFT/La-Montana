@@ -32,11 +32,11 @@ Los flujos actuales de correo se completan con Mailpit en Desarrollo. No existe 
 2. Se abre el navegador en `127.0.0.1` con un puerto disponible. Si no se encuentra Firefox/Chrome, se ofrece instalar el Firefox incluido, descargarlo del origen fijado o volver a comprobar una instalación manual.
 3. Pulsar **Verificar el equipo**. Revisar sistema, arquitectura, Docker, Compose, recursos y paquete. Un Docker detenido o inaccesible no se interpreta como ausencia. No se reemplazan automáticamente otros entornos Docker.
 4. Para cada dependencia, elegir copia incluida, descarga oficial o instalación manual y nueva verificación. Los recursos incluidos/descargados se comparan con sus SHA-256 antes de ejecutar. Un reinicio solicitado por Windows requiere volver a abrir el asistente desde el comienzo.
-5. Elegir una carpeta exclusiva. En Desarrollo, conservar loopback o habilitar LAN indicando una IP local. Elegir un puerto libre. La interfaz del instalador permanece limitada a loopback en ambos casos.
+5. Elegir una carpeta exclusiva: se propone `LaMontana` dentro de la carpeta personal, editable o seleccionable con **Examinar…**. Pulsar **Comprobar carpeta** antes de continuar. En Desarrollo, conservar loopback o habilitar LAN indicando una IP local. Elegir un puerto libre. La interfaz del instalador permanece limitada a loopback en ambos casos.
 6. Crear nombre, apellido, correo y contraseña propios para el propietario y SOPORTE. No hay credenciales universales. Se cargan las imágenes verificadas, se inician servicios y se realiza el alta protegida.
 7. Abrir la app cuando el asistente indique servicios saludables. Cerrar el asistente al terminar; sus procesos son independientes de los contenedores.
 
-### Recorrido visual — Ubuntu 0.2.5 y Windows 0.2.4
+### Recorrido visual — instalador 0.2.6
 
 La cabecera muestra el logo SVG original de YG-Soluciones, el título de instalación de la aplicación web La Montaña y las versiones del instalador y de la app por separado. El mapa horizontal se ubica arriba del contenido y centrado; indica pasos actuales, completados y pendientes; solo se muestra un panel a la vez. **Anterior**, **Siguiente** y el mapa permiten volver a pasos habilitados sin ejecutar acciones. Avanzar valida los campos y las comprobaciones requeridas; cambiar datos invalida las verificaciones que dependen de ellos.
 
@@ -45,6 +45,18 @@ El recorrido nuevo separa equipo, destino, modo/acceso, propietario, SOPORTE, re
 La autorización de la interfaz permanece en memoria y su fragmento se retira de la URL. Recargar el navegador descarta esa autorización: se debe volver a abrir desde el acceso local para iniciar una detección nueva. No se recuperan formularios, contraseñas ni operaciones automáticamente. La prueba automatizada de reapertura usa esa entrada autenticada; no acredita continuidad de autorización al pulsar F5.
 
 Los iconos de información explican los conceptos mediante una ayuda ampliada disponible con puntero, foco de teclado y clic/toque; Escape permite cerrarla. La disposición se adapta a ventanas estrechas. Las pantallas Standard conservan su flujo, pero inspeccionarlas con respuestas simuladas no acredita su aceptación real.
+
+Cuando la verificación confirma todas las dependencias necesarias, **Necesito resolver una dependencia** se colorea de verde y muestra el aviso de que no hace falta resolver ninguna. Los controles permanecen disponibles por decisión del usuario. Una nueva verificación fallida o incompleta retira ese aviso.
+
+### Carpeta y búsqueda de instalaciones
+
+La ruta propuesta es `user.home/LaMontana`, calculada para el usuario actual; abrir el asistente no crea esa carpeta. **Examinar…** abre el selector del sistema, acepta rutas con espacios y acentos y conserva la ruta anterior al cancelar. Se utiliza el selector existente de Ubuntu o Windows, con alternativa Java incluida cuando corresponde. Si no hay entorno gráfico, se informa el problema y sigue disponible escribir la ruta completa. Elegir o escribir una ruta exige después **Comprobar carpeta** e invalida la comprobación anterior.
+
+**Buscar instalaciones presentes en el sistema** consulta referencias de Docker y revisa ubicaciones habituales. **Buscar en otra carpeta o disco…** permite elegir una raíz adicional. La búsqueda solo lee metadatos acotados: no crea bloqueos, ejecuta Compose ni recupera pruebas públicas interrumpidas. En Windows no inicia una distribución WSL detenida para buscar; una referencia de Docker sin correspondencia local confirmada es informativa.
+
+Los resultados distinguen instalaciones identificadas, incompletas, metadatos inconsistentes y carpetas del script anterior. Las copias con la misma identidad se conservan como resultados separados y se advierten. **Usar esta carpeta** copia la ruta, sin instalar ni adoptar automáticamente. Las carpetas antiguas o inconsistentes requieren revisión y no se ofrecen como adopción automática.
+
+La búsqueda rápida tiene límites de profundidad 6, 20.000 entradas, 15 segundos y 100 resultados; la ampliada, 100.000 entradas, 60 segundos y 100 resultados. No sigue enlaces, uniones de Windows ni montajes internos, y omite cachés, repositorios Git internos, `node_modules`, sistemas virtuales y almacenes Docker. Las ubicaciones sin acceso y los límites se muestran en el alcance del resultado; no se afirma haber recorrido todo el sistema. **Cancelar** conserva los resultados ya encontrados. No se puede cambiar la instalación ni iniciar mantenimiento mientras trabaja el selector o la búsqueda.
 
 La app requiere memoria adicional a la del sistema. ClamAV es el componente más exigente; el límite de su contenedor es 4 GiB, no una reserva exclusiva ni una medición del consumo habitual. En Windows también hay que considerar la memoria disponible dentro de WSL, además de la de Windows.
 
@@ -249,3 +261,15 @@ Windows: `LaMontanaInstalador-0.2.4.exe`, 1.592.717.824 bytes, SHA-256 `90b4932b
 El ejecutable Windows fue transferido a la entrega local y su SHA-256 se verificó también en Ubuntu. La VM terminó su apagado normal antes de iniciar el empaquetado Ubuntu; no se superpusieron ambas cargas. Docker Desktop del anfitrión permaneció inactivo.
 
 Ubuntu: `lamontana-instalador_0.2.5-1_amd64.deb`, 812.962.108 bytes, SHA-256 `fb0c76c8465ee4da965fc84fa5e5d3edd67b64616f45b5830f99fa04cb87f02d`. Fuente de producto `4c44e799`, que incluye la corrección `8a53e0fe`. Se verificaron metadatos amd64/0.2.5-1, checksum, `postinst`, igualdad del JAR y auxiliar con el código final, y runtime privado con versiones 0.2.5/0.2.1, logo y mapa horizontal. La comprobación cerró su propio servidor. El usuario completó la actualización real mediante APT desde 0.2.4-1 y confirmó la apertura automática. Su PDF muestra el primer paso, Instalador 0.2.5 y aplicación incluida 0.2.1. La verificación del equipo y el recorrido manual completo siguen pendientes; Standard permanece diferido.
+
+
+## Validación de v4 — 2026-10-14
+
+El usuario confirmó que, al iniciar Docker Desktop, la verificación de dependencias de Ubuntu 0.2.5 fue correcta. Solicitó el estado verde manteniendo los controles, la ruta recomendada dentro de la carpeta personal, un selector gráfico y búsqueda rápida ampliable. Esas decisiones se implementaron en `3b9a892b`; `ef1fedcd` corrige rutas abreviadas de Windows, resultados repetidos ante metadatos ilegibles y la exclusión de montajes en el límite de profundidad.
+
+- Java y HTTP: clasificación de instalaciones/copias/incompletas/antiguas, manifiestos inválidos o excesivos, límites, cancelación, cierre, rechazo concurrente y autorización/origen. El inventario de los candidatos permanece intacto, incluida una marca de prueba pública interrumpida; no se leen secretos ni se crean bloqueos. Windows pasa además con rutas temporales abreviadas y una unión NTFS real excluida.
+- Interfaz: recorrido automatizado Chrome con datos simulados, aviso verde con controles, retirada del éxito ante fallo, ruta propuesta, selector/cancelación, ampliación, selección explícita e invalidación de la comprobación previa. La navegación Standard se limita a respuestas simuladas y no cuenta como aceptación real.
+- Ubuntu: Firefox real contra el runtime privado del candidato 0.2.6 verificó dependencias, búsqueda de lectura, clasificación del script anterior y diseño de ventana estrecha. Selector GTK real con ruta de espacios/acentos, cancelar desde el diálogo y desde la API, y rechazo de una búsqueda concurrente. Sin escritorio se informa el error y se libera la tarea. Las pruebas existentes de apertura por evento APT siguen pasando.
+- Windows: pruebas Java con aserciones y selector `FolderBrowserDialog` real, aceptación y cancelación con ruta de espacios/acentos. La prueba de nombres cortos encontró un falso positivo entre alias 8.3 y enlaces; se corrigió comparando las rutas reales con y sin seguimiento de enlaces. La unión NTFS sigue excluida. UI Automation expuso los botones como paneles, por lo que el ensayo activó los controles Win32 reales mediante `BM_CLICK`.
+
+La actualización pendiente de Windows demoró el arranque del laboratorio; se dejó completar y se recuperó su tarea local de comunicación. No se aceptaron los términos iniciales de Firefox de la VM. La aceptación manual del usuario y Standard siguen pendientes; no hay push ni publicación.
