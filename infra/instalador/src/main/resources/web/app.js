@@ -3,6 +3,7 @@ const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const token=location.hash.slice(1);history.replaceState(null,"",location.pathname);
 const titulos={equipo:"Verificar equipo",destino:"Elegir instalación",opciones:"Modo y acceso",propietario:"Propietario",soporte:"Soporte",operacion:"Elegir operación",respaldo:"Respaldo",revision:"Revisar y ejecutar",red:"Acceso de red","standard-config":"Dominio y correo","standard-arranque":"Arranque automático","standard-publico":"Acceso público","standard-correo":"Probar correo",resultado:"Resultado"};
 const completos=new Set();let actual="equipo",app=null,carpeta="",versionApp="",sistema="",flujo="nueva",ejecutado=false,ocupado=false,cerrado=false;
+let directorioEditado=false;
 const nuevos=["opciones","propietario","soporte","revision"];
 function incompleta(){return app?.existe&&["PREPARADA","CUENTAS_PENDIENTES"].includes(app.estado);}
 function modo(){return app?.existe?app.modo:$("#modo").value;}
@@ -21,7 +22,7 @@ function mensaje(texto,error=false){$("#estado").textContent=texto;$("#estado").
 function texto(root,tag,value,cls){const n=document.createElement(tag);n.textContent=value;if(cls)n.className=cls;root.append(n);return n;}
 function datos(id){return Object.fromEntries(new FormData($("#"+id)));}
 function limpiarClaves(){$$('input[type="password"]').forEach(n=>n.value="");}
-function invalidar(id){const r=ruta(),i=r.indexOf(id);r.slice(i).forEach(p=>completos.delete(p));render();}
+function invalidar(id){const r=ruta(),i=r.indexOf(id);r.slice(i).forEach(p=>completos.delete(p));if(id==="equipo")estadoDependencias(false);render();}
 async function api(path,datos){const r=await fetch(`/api/${path}`,{method:datos?"POST":"GET",headers:{Authorization:`Bearer ${token}`},body:datos?new URLSearchParams(datos):undefined,credentials:"omit"});const value=await r.json();if(!r.ok)throw new Error(value.error);return value;}
 async function accion(fn){
  if(ocupado||cerrado)return;ocupado=true;mensaje("Comprobando…");$("#progreso").hidden=false;
@@ -52,6 +53,7 @@ function render(){
  if(ejecutado)for(const id of nuevos.filter(x=>x!=="revision"))$$(`#${id} input,#${id} select`).forEach(n=>n.disabled=true);
  if(actual==="revision")revision();
  if(actual==="operacion")$("#comparacion").textContent=`App instalada: ${app?.version||"—"}. App incluida: ${versionApp}. La versión del asistente es independiente.`;
+ for(const b of $$("#busqueda-resultados button"))b.disabled=ocupado||cerrado;
  if(cerrado)$$('button,input,select').forEach(n=>n.disabled=true);
 }
 function ir(id){if(ocupado||cerrado||!accesible(id))return;actual=id;cerrarAyuda();$("#error-paso").hidden=true;render();$(`[data-paso="${id}"] h2`).focus();}
@@ -102,12 +104,13 @@ function revision(){
 }
 const nombres={sistema:"Sistema operativo",docker:"Docker Engine",compose:"Docker Compose",paquete:"Archivos del instalador",wsl:"WSL2 y Ubuntu",recursos:"Recursos disponibles",virtualizacion:"Virtualización",dockerWindows:"Docker existente",instalacionAnterior:"Instalación anterior"};
 function diagnosticoValido(d){const estados={sistema:["COMPATIBLE"],docker:["DISPONIBLE"],compose:["DISPONIBLE"],paquete:["VERIFICADO","SOLO_APP"],wsl:["WSL2_DISPONIBLE"]};return !estados[d.id]||estados[d.id].includes(d.estado);}
+function estadoDependencias(ok){$(".resolver").classList.toggle("verificada",ok);$("#dependencias-ok").hidden=!ok;$("#dependencias-aviso").hidden=!ok;}
 async function verificar(){
  invalidar("equipo");const v=await api("dependencias"),root=$("#dependencias");root.replaceChildren();
  for(const d of v.dependencias){const row=document.createElement("div");row.className="dependencia"+(diagnosticoValido(d)?"":" pendiente");texto(row,"span",diagnosticoValido(d)?"✓":"!","simbolo");const det=document.createElement("details");const sum=texto(det,"summary",nombres[d.id]||d.id);texto(sum,"small",d.estado.replaceAll("_"," ").toLowerCase());texto(det,"pre",d.detalle);row.append(det);root.append(row);}
  const required=["sistema","docker","compose","paquete",...(sistema.startsWith("Windows")?["wsl"]:[])];
  const ok=required.every(id=>v.dependencias.some(d=>d.id===id&&diagnosticoValido(d)));
- if(ok)completos.add("equipo");mensaje(ok?"Equipo verificado. Podés continuar.":"Hay componentes pendientes. Abrí su detalle para resolverlos.",!ok);
+ estadoDependencias(ok);if(ok)completos.add("equipo");mensaje(ok?"Equipo verificado. Podés continuar.":"Hay componentes pendientes. Abrí su detalle para resolverlos.",!ok);
 }
 function enlace(root,label,url){try{const u=new URL(url);if(!["http:","https:"].includes(u.protocol))return;const a=texto(root,"a",label);a.href=u.href;a.target="_blank";a.rel="noreferrer";}catch{}}
 function mostrarResumen(root){
@@ -129,7 +132,44 @@ $("#seleccionar").onclick=()=>accion(async()=>{
  if(app.existe){$("#modo").value=app.modo;$("#puerto").value=app.puerto||3000;$("#lan").checked=!!app.bind&&app.bind!=="127.0.0.1";$("#ipLan").value=app.bind||"";}
  mostrarModo();completos.add("destino");await refrescar();mensaje("Carpeta examinada. Revisá lo detectado y continuá.");
 });
-$("#directorio").oninput=()=>{if(carpeta){invalidar("destino");carpeta="";app=null;ejecutado=false;flujo="nueva";limpiarClaves();for(const id of nuevos.filter(x=>x!=="revision"))$$(`#${id} input,#${id} select`).forEach(n=>n.disabled=false);mostrarModo();render();}};
+$("#directorio").oninput=()=>{directorioEditado=true;if(carpeta||app){invalidar("destino");carpeta="";app=null;ejecutado=false;flujo="nueva";limpiarClaves();$("#resumen").replaceChildren();for(const id of nuevos.filter(x=>x!=="revision"))$$("#"+id+" input,#"+id+" select").forEach(n=>n.disabled=false);mostrarModo();render();}};
+function elegirDirectorio(dir){$("#directorio").value=dir;$("#directorio").dispatchEvent(new Event("input",{bubbles:true}));mensaje("Carpeta elegida. Pulsá «Comprobar carpeta» para revisar su contenido.");}
+function mostrarBusqueda(v){
+ const info=$("#busqueda-estado");info.hidden=false;
+ info.textContent=v.mensaje+(v.entradas!==undefined?" Entradas revisadas: "+v.entradas+".":"")+(v.parcial?" La búsqueda fue parcial; podés ampliarla a otra carpeta o disco.":"");
+ const root=$("#busqueda-resultados");root.replaceChildren();
+ if(v.estado==="EJECUTANDO")return;
+ for(const r of v.resultados||[]){
+  const item=document.createElement("article");item.className="instalacion-encontrada";
+  const tipos={IDENTIFICADA:"Instalación identificada",INCOMPLETA:"Instalación incompleta",INCONSISTENTE:"Carpeta que requiere revisión",SCRIPT_ANTERIOR:"Instalación del script anterior",REFERENCIA:"Referencia de Docker"};
+  texto(item,"h3",tipos[r.tipo]||"Carpeta encontrada");texto(item,"p",r.directorio,"ruta-encontrada");
+  if(r.version)texto(item,"p","Aplicación "+r.version+" · "+(r.modo==="STANDARD"?"Standard":"Desarrollo"));
+  texto(item,"p",r.detalle);
+  if(r.elegible){const b=texto(item,"button","Usar esta carpeta","secundario");b.type="button";b.disabled=ocupado;b.onclick=()=>{elegirDirectorio(r.directorio);$("#directorio").focus();};}
+  root.append(item);
+ }
+ if(v.revisadas?.length||Object.keys(v.omisiones||{}).length){
+  const d=document.createElement("details");texto(d,"summary","Ubicaciones revisadas y alcance");
+  if(v.revisadas?.length){const lista=document.createElement("ul");for(const p of v.revisadas)texto(lista,"li",p);d.append(lista);}
+  for(const [motivo,cantidad] of Object.entries(v.omisiones||{}))texto(d,"p",motivo+": "+cantidad);
+  root.append(d);
+ }
+}
+async function tareaCarpetas(path,data){
+ await api("carpetas/"+path,data);const cancelar=$("#cancelar-carpetas");cancelar.hidden=false;cancelar.disabled=false;
+ try{for(;;){
+  const v=await api("carpetas/estado");
+  if(v.tipo==="BUSQUEDA")mostrarBusqueda(v);mensaje(v.mensaje||"Comprobando carpetas…");
+  if(v.estado==="ERROR")throw new Error(v.mensaje);
+  if(v.estado!=="EJECUTANDO")return v;
+  await new Promise(r=>setTimeout(r,250));
+ }}finally{if(document.activeElement===cancelar)setTimeout(()=>$("#buscar-instalaciones").focus({preventScroll:true}),0);cancelar.hidden=true;cancelar.disabled=false;}
+}
+$("#examinar-carpeta").onclick=()=>accion(async()=>{const v=await tareaCarpetas("examinar",{directorio:$("#directorio").value});if(v.estado==="COMPLETADO")elegirDirectorio(v.directorio);});
+$("#buscar-instalaciones").onclick=()=>accion(()=>tareaCarpetas("buscar",{}));
+$("#ampliar-busqueda").onclick=()=>accion(async()=>{const v=await tareaCarpetas("examinar",{directorio:$("#directorio").value});if(v.estado==="COMPLETADO")await tareaCarpetas("buscar",{raiz:v.directorio});});
+$("#cancelar-carpetas").onclick=async()=>{const b=$("#cancelar-carpetas");b.disabled=true;try{await api("carpetas/cancelar",{});}catch(e){mensaje(e.message,true);b.disabled=false;}};
+
 for(const id of ["opciones","propietario","soporte","operacion","respaldo"])$("#"+id).addEventListener("input",()=>{if(id==="opciones")mostrarModo();invalidar(id);});
 for(const f of $$("form[novalidate]"))f.onsubmit=e=>{e.preventDefault();siguiente();};
 $("#modo").onchange=()=>{mostrarModo();invalidar("opciones");};$("#lan").onchange=()=>{mostrarModo();invalidar("opciones");};
@@ -186,4 +226,4 @@ for(const lugar of $$('[data-ayuda]')){const b=document.createElement("button");
 $("#ayuda-ampliada").onmouseenter=()=>clearTimeout(temporizador);$("#ayuda-ampliada").onmouseleave=diferirCierre;
 document.addEventListener("keydown",e=>{if(e.key==="Escape")cerrarAyuda();});document.addEventListener("click",e=>{if(ayudaActiva&&!e.target.closest(".ayuda,#ayuda-ampliada"))cerrarAyuda();});window.addEventListener("resize",posicionarAyuda);window.addEventListener("scroll",posicionarAyuda);
 mostrarModo();render();
-api("estado").then(v=>{versionApp=v.version;sistema=v.sistema;$("#versiones").textContent=`${sistema} · Instalador ${v.versionInstalador} · Aplicación incluida ${v.version}`;for(const n of $$('[data-windows]'))n.hidden=!sistema.startsWith("Windows");mensaje("Listo para comenzar. La revisión del equipo es el primer paso.");}).catch(e=>mensaje(e.message,true));
+api("estado").then(v=>{versionApp=v.version;sistema=v.sistema;$("#versiones").textContent=`${sistema} · Instalador ${v.versionInstalador} · Aplicación incluida ${v.version}`;for(const n of $$('[data-windows]'))n.hidden=!sistema.startsWith("Windows");if(v.directorioRecomendado){$("#ruta-recomendada").textContent="Ruta recomendada: "+v.directorioRecomendado;if(!directorioEditado&&!$("#directorio").value)$("#directorio").value=v.directorioRecomendado;}mensaje("Listo para comenzar. La revisión del equipo es el primer paso.");}).catch(e=>mensaje(e.message,true));
