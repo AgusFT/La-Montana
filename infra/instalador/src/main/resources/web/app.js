@@ -38,6 +38,10 @@ function mostrarModo(){
  $("#descripcion-modo").textContent=valor==="DESARROLLO"?"Pruebas en esta PC, correos en Mailpit y simulaciones identificadas. No publica la aplicación en Internet.":"Alojamiento público con datos nuevos, HTTPS y correo real. Si falta conexión, las comprobaciones quedan pendientes.";
  if(app?.existe)$("#modo").disabled=true;
 }
+function mostrarSoporte(){
+ const crear=$("#crear-soporte").checked;$("#datos-soporte").hidden=!crear;
+ for(const n of $$("#datos-soporte input")){n.disabled=!crear||ejecutado;if(!crear){n.value="";n.setCustomValidity("");n.removeAttribute("aria-invalid");}}
+}
 function render(){
  const r=ruta();if(!r.includes(actual))actual=r.find(p=>!completos.has(p))||"resultado";
  $$('[data-paso]').forEach(n=>n.hidden=n.dataset.paso!==actual);
@@ -93,9 +97,9 @@ function revision(){
  agregar("Carpeta",carpeta);agregar("Aplicación incluida",versionApp);agregar("Modo",modo()==="STANDARD"?"Standard":"Desarrollo");
  if(flujo==="nueva"){
   agregar("Operación",incompleta()?"Completar instalación inicial":"Instalar y crear cuentas");
-  agregar("Propietario",datos("propietario")["propietario.correo"]||"Datos enviados");agregar("SOPORTE",datos("soporte")["soporte.correo"]||"Datos enviados");
+  agregar("Propietario",datos("propietario")["propietario.correo"]||"Datos enviados");agregar("SOPORTE",$("#crear-soporte").checked?(datos("soporte")["soporte.correo"]||"Datos enviados"):"No se creará una cuenta de soporte; podés crearla después desde la app");
   $("#ejecutar").textContent=ejecutado?"Instalación completada":"Instalar y crear cuentas";
-  $("#revision-aviso").textContent="Se preparará la aplicación y se crearán las cuentas pendientes. El acceso de SOPORTE queda bloqueado hasta su autorización desde la app.";
+  $("#revision-aviso").textContent=$("#crear-soporte").checked?"Se preparará la aplicación y se crearán las cuentas pendientes. El acceso de SOPORTE queda bloqueado hasta su autorización desde la app.":"Se preparará la aplicación con el propietario. No hace falta una cuenta de soporte para usar La Montaña.";
  }else{
   agregar("Operación",$("#operacion-elegida").value==="reparar"?"Reparar":"Actualizar");agregar("Respaldo",datos("respaldo").respaldo||"—");
   $("#ejecutar").textContent=ejecutado?"Mantenimiento completado":"Respaldar y ejecutar mantenimiento";
@@ -130,9 +134,9 @@ $("#seleccionar").onclick=()=>accion(async()=>{
  for(const id of nuevos.filter(x=>x!=="revision"))$$(`#${id} input,#${id} select`).forEach(n=>n.disabled=false);
  $("#opcion-acceso").hidden=!app.existe||!(app.modo==="STANDARD"||app.bind&&app.bind!=="127.0.0.1");
  if(app.existe){$("#modo").value=app.modo;$("#puerto").value=app.puerto||3000;$("#lan").checked=!!app.bind&&app.bind!=="127.0.0.1";$("#ipLan").value=app.bind||"";}
- mostrarModo();completos.add("destino");await refrescar();mensaje("Carpeta examinada. Revisá lo detectado y continuá.");
+ mostrarModo();mostrarSoporte();completos.add("destino");await refrescar();mensaje("Carpeta examinada. Revisá lo detectado y continuá.");
 });
-$("#directorio").oninput=()=>{directorioEditado=true;if(carpeta||app){invalidar("destino");carpeta="";app=null;ejecutado=false;flujo="nueva";limpiarClaves();$("#resumen").replaceChildren();for(const id of nuevos.filter(x=>x!=="revision"))$$("#"+id+" input,#"+id+" select").forEach(n=>n.disabled=false);mostrarModo();render();}};
+$("#directorio").oninput=()=>{directorioEditado=true;if(carpeta||app){invalidar("destino");carpeta="";app=null;ejecutado=false;flujo="nueva";limpiarClaves();$("#resumen").replaceChildren();for(const id of nuevos.filter(x=>x!=="revision"))$$("#"+id+" input,#"+id+" select").forEach(n=>n.disabled=false);mostrarModo();mostrarSoporte();render();}};
 function elegirDirectorio(dir){$("#directorio").value=dir;$("#directorio").dispatchEvent(new Event("input",{bubbles:true}));mensaje("Carpeta elegida. Pulsá «Comprobar carpeta» para revisar su contenido.");}
 function mostrarBusqueda(v){
  const info=$("#busqueda-estado");info.hidden=false;
@@ -170,7 +174,7 @@ $("#buscar-instalaciones").onclick=()=>accion(()=>tareaCarpetas("buscar",{}));
 $("#ampliar-busqueda").onclick=()=>accion(async()=>{const v=await tareaCarpetas("examinar",{directorio:$("#directorio").value});if(v.estado==="COMPLETADO")await tareaCarpetas("buscar",{raiz:v.directorio});});
 $("#cancelar-carpetas").onclick=async()=>{const b=$("#cancelar-carpetas");b.disabled=true;try{await api("carpetas/cancelar",{});}catch(e){mensaje(e.message,true);b.disabled=false;}};
 
-for(const id of ["opciones","propietario","soporte","operacion","respaldo"])$("#"+id).addEventListener("input",()=>{if(id==="opciones")mostrarModo();invalidar(id);});
+for(const id of ["opciones","propietario","soporte","operacion","respaldo"])$("#"+id).addEventListener("input",()=>{if(id==="opciones")mostrarModo();if(id==="soporte")mostrarSoporte();invalidar(id);});
 for(const f of $$("form[novalidate]"))f.onsubmit=e=>{e.preventDefault();siguiente();};
 $("#modo").onchange=()=>{mostrarModo();invalidar("opciones");};$("#lan").onchange=()=>{mostrarModo();invalidar("opciones");};
 $("#operacion-elegida").onchange=()=>{ejecutado=false;invalidar("operacion");};
@@ -206,7 +210,7 @@ const ayudas={
  lan:["Red local (LAN)","Permite que otros equipos de la misma red accedan a La Montaña. Requiere la IP local de esta PC y configurar su firewall en un paso posterior. No publica la app en Internet."],
  ip:["Dirección IP local","Identifica a esta PC dentro de tu red, por ejemplo 192.168.1.10. Debe pertenecer a una interfaz de esta computadora. Si cambia, el acceso puede dejar de funcionar hasta revisar la configuración."],
  propietario:["Propietario","Es la cuenta responsable del negocio. Usá un correo propio y una contraseña segura; esos datos se usarán para ingresar a La Montaña. Navegar por estos pasos todavía no crea la cuenta."],
- soporte:["SOPORTE de YG-Soluciones","Es una cuenta reservada para asistencia dentro de la app. Queda bloqueada inicialmente. Un administrador puede autorizarla por hasta 24 horas y revocarla; sus acciones se auditan. No concede control remoto de esta PC."],
+ soporte:["SOPORTE de YG-Soluciones","Es una cuenta opcional y reservada para asistencia dentro de la app. Podés crearla ahora o después en Administración → Asistencia de YG Soluciones, confirmando la contraseña de un administrador del negocio. Queda bloqueada inicialmente. Un administrador puede autorizarla por hasta 24 horas y revocarla; sus acciones se auditan. No concede control remoto de esta PC."],
  mantenimiento:["Reparar o actualizar","Reparar repone componentes de la misma versión. Actualizar usa la versión de app incluida en este paquete, que debe ser posterior. Ambas operaciones conservan datos y exigen respaldo previo; no rebajan versiones."],
  respaldo:["Respaldo bruto","Es una copia de datos, archivos, configuración e imágenes con los servicios detenidos. Incluye credenciales: guardala en una carpeta privada fuera de la app. Se comprueba su integridad, pero esta versión aún no incorpora un procedimiento de restauración."],
  red:["Firewall y acceso","El firewall controla las conexiones que entran a la computadora. Esta acción habilita únicamente los puertos del acceso elegido; en Windows también prepara su reenvío a WSL2. No cambia tu router ni la configuración DNS."],

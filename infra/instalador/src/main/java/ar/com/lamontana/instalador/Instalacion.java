@@ -64,10 +64,17 @@ final class Instalacion {
             // Se detecta el resultado real del alta; nunca se cambian contraseñas al reabrir el asistente.
             String actual=api("GET","/api/instalador/estado",null);
             if(!actual.contains("\"cuentasCompletas\":true")){
-                var propietario=cuenta(datos,"propietario");var soporte=cuenta(datos,"soporte");api("POST","/api/instalador/cuentas",Map.of("propietario",propietario,"soporte",soporte));
+                api("POST","/api/instalador/cuentas",cuentas(datos));
             }
             estado.setProperty("cuentas.completas","true");estado.setProperty("estado",modo().equals("DESARROLLO")?"LISTA":"PUBLICACION_PENDIENTE");persistir();
         }
+    }
+    static Map<String,Object> cuentas(Map<String,String> datos){
+        String crear=datos.getOrDefault("crearSoporte","");
+        if(!Set.of("","si").contains(crear))throw new IllegalArgumentException("Elección de soporte inválida.");
+        var cuentas=new LinkedHashMap<String,Object>();cuentas.put("propietario",cuenta(datos,"propietario"));
+        if(crear.equals("si"))cuentas.put("soporte",cuenta(datos,"soporte"));
+        return cuentas;
     }
     static Map<String,String> cuenta(Map<String,String> d,String prefix){var c=new LinkedHashMap<String,String>();for(String f:List.of("nombre","apellido","correo","contrasena"))c.put(f,f.equals("contrasena")?contrasena(d,prefix+"."+f):Util.requerido(d,prefix+"."+f));return c;}
     static String contrasena(Map<String,String> d,String key){String value=d.getOrDefault(key,"");if(value.isBlank()||value.length()>4096||value.indexOf(0)>=0)throw new IllegalArgumentException("Completá la contraseña.");return value;}

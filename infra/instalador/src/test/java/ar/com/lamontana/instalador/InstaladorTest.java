@@ -11,6 +11,13 @@ public class InstaladorTest {
         falla(()->Equipo.windowsArgument("x\ny"));
         assert Util.form("nombre=La+Monta%C3%B1a").get("nombre").equals("La Montaña");
         falla(()->Util.form("x=1&x=2"));
+        var datos=new HashMap<String,String>();
+        for(String prefijo:List.of("propietario","soporte"))for(String campo:List.of("nombre","apellido","correo","contrasena"))datos.put(prefijo+"."+campo,"valor-de-prueba");
+        assert Instalacion.cuentas(datos).keySet().equals(Set.of("propietario"));
+        datos.put("crearSoporte","si");assert Instalacion.cuentas(datos).keySet().equals(Set.of("propietario","soporte"));
+        datos.remove("soporte.contrasena");falla(()->Instalacion.cuentas(datos));
+        datos.put("crearSoporte","");assert !Instalacion.cuentas(datos).containsKey("soporte");
+        datos.put("crearSoporte","invalido");falla(()->Instalacion.cuentas(datos));
         Path dir=Files.createTempDirectory("instalador-test-");
         Path original=dir.resolve("release.properties"),copia=dir.resolve("version.properties");
         Files.writeString(original,"version=1\n");
