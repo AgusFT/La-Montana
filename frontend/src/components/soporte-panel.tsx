@@ -12,6 +12,7 @@ export function SoportePanel(){
     const f=e.currentTarget,d=new FormData(f),accion=d.get("accion"),crear=accion==="crear",revocar=accion==="revocar";
     const cuerpo=crear?{nombre:d.get("nombre"),apellido:d.get("apellido"),correo:d.get("correo"),contrasena:d.get("contrasenaNueva"),contrasenaActual:d.get("contrasena")}:{contrasena:d.get("contrasena"),...(revocar?{}:{motivo:d.get("motivo"),horas:Number(d.get("horas"))})};
     pendiente.current=true;setBusy(true);setMensaje("");
+    f.querySelectorAll<HTMLInputElement>('input[type="password"]').forEach(n=>n.value="");
     try{
       await secureMutation(`/api/admin/soporte${crear?"":revocar?"/revocar":"/autorizar"}`,JSON.stringify(cuerpo),"application/json");
       f.reset();await cargar();
