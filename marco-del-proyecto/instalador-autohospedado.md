@@ -33,14 +33,14 @@ Los flujos actuales de correo se completan con Mailpit en Desarrollo. No existe 
 3. Pulsar **Verificar el equipo**. Revisar sistema, arquitectura, Docker, Compose, recursos y paquete. Un Docker detenido o inaccesible no se interpreta como ausencia. No se reemplazan automáticamente otros entornos Docker.
 4. Para cada dependencia, elegir copia incluida, descarga oficial o instalación manual y nueva verificación. Los recursos incluidos/descargados se comparan con sus SHA-256 antes de ejecutar. Un reinicio solicitado por Windows requiere volver a abrir el asistente desde el comienzo.
 5. Elegir una carpeta exclusiva: se propone `LaMontana` dentro de la carpeta personal, editable o seleccionable con **Examinar…**. Pulsar **Comprobar carpeta** antes de continuar. En Desarrollo, conservar loopback o habilitar LAN indicando una IP local. Elegir un puerto libre. La interfaz del instalador permanece limitada a loopback en ambos casos.
-6. Crear nombre, apellido, correo y contraseña propios para el propietario y SOPORTE. No hay credenciales universales. Se cargan las imágenes verificadas, se inician servicios y se realiza el alta protegida.
+6. Completar nombre, apellido, correo y contraseña del propietario. El paso 5 ofrece **Crear la cuenta de soporte ahora**, desmarcado por defecto: es opcional y sus datos solo se exigen al marcarlo. También puede crearse después desde la app. Revisar y confirmar la instalación para cargar imágenes, iniciar servicios y realizar el alta protegida; no hay credenciales universales.
 7. Abrir la app cuando el asistente indique servicios saludables. Cerrar el asistente al terminar; sus procesos son independientes de los contenedores.
 
-### Recorrido visual — instalador 0.2.6
+### Recorrido visual — instalador 0.2.7
 
 La cabecera muestra el logo SVG original de YG-Soluciones, el título de instalación de la aplicación web La Montaña y las versiones del instalador y de la app por separado. El mapa horizontal se ubica arriba del contenido y centrado; indica pasos actuales, completados y pendientes; solo se muestra un panel a la vez. **Anterior**, **Siguiente** y el mapa permiten volver a pasos habilitados sin ejecutar acciones. Avanzar valida los campos y las comprobaciones requeridas; cambiar datos invalida las verificaciones que dependen de ellos.
 
-El recorrido nuevo separa equipo, destino, modo/acceso, propietario, SOPORTE, revisión/ejecución y resultado. Una instalación existente utiliza el recorrido de mantenimiento, con versiones compatibles y respaldo obligatorio; una instalación incompleta conserva su diagnóstico. Instalar o mantener requiere una acción expresa, que bloquea duplicados y navegación incompatible hasta terminar. El resumen no muestra contraseñas; estas se eliminan tras enviarlas o abandonar el recorrido y no se guardan en almacenamiento del navegador.
+El recorrido nuevo separa equipo, destino, modo/acceso, propietario, SOPORTE opcional, revisión/ejecución y resultado. Una instalación existente utiliza el recorrido de mantenimiento, con versiones compatibles y respaldo obligatorio; una instalación incompleta conserva su diagnóstico. Instalar o mantener requiere una acción expresa, que bloquea duplicados y navegación incompatible hasta terminar. El resumen no muestra contraseñas; estas se eliminan tras enviarlas o abandonar el recorrido y no se guardan en almacenamiento del navegador.
 
 La autorización de la interfaz permanece en memoria y su fragmento se retira de la URL. Recargar el navegador descarta esa autorización: se debe volver a abrir desde el acceso local para iniciar una detección nueva. No se recuperan formularios, contraseñas ni operaciones automáticamente. La prueba automatizada de reapertura usa esa entrada autenticada; no acredita continuidad de autorización al pulsar F5.
 
@@ -113,11 +113,15 @@ El manifiesto permite reconocer versiones creadas por el asistente. Los contened
 
 Después de un corte se vuelve a recorrer el asistente. Las dependencias ya instaladas se detectan; no se borran datos para empezar de nuevo. Las altas consultan el estado real y no recrean cuentas ni cambian contraseñas existentes. Estados de respaldo/mantenimiento incompletos se conservan y se diagnostican. Una migración interrumpida no se declara resuelta solo por reabrir el instalador.
 
-Si el corte ocurre antes de completar las cuentas iniciales, debe retomarse el alta. Reparar o Actualizar no pueden omitir ese paso ni declarar lista una instalación sin propietario y SOPORTE.
+Si el corte ocurre antes de completar el alta obligatoria del propietario, debe retomarse el alta. Reparar o Actualizar no pueden omitir ese paso. Desde app 0.2.2, la ausencia de SOPORTE por elección del usuario no representa un alta incompleta y no bloquea mantenimiento. El alta local consulta el estado real antes de reintentar; una cuenta omitida se crea posteriormente desde la app con autorización del administrador, sin reutilizar el token local de instalación.
 
 ## SOPORTE conforme al DER
 
-La migración V41 agrega la cuenta única `usuario.es_soporte`, las autorizaciones temporales y la auditoría. El alta crea propietario y SOPORTE con las contraseñas ingresadas presencialmente. SOPORTE comienza bloqueado.
+La migración V41 agrega la cuenta única `usuario.es_soporte`, las autorizaciones temporales y la auditoría. Desde el instalador 0.2.7 con app 0.2.2, el propietario sigue siendo obligatorio y SOPORTE es opcional. La opción del paso 5 está desmarcada por defecto. Al activarla se validan los datos; al desactivarla se limpian y no se envían. El resumen indica la elección sin mostrar contraseñas. Crear una cuenta nunca autoriza su acceso.
+
+Si se omitió, cualquier administrador activo del negocio puede ingresar a **Administración → Asistencia de YG Soluciones** y crearla, indicando sus datos y confirmando su propia contraseña actual. La cuenta se crea bloqueada; después se puede autorizar por separado. El panel distingue «Sin cuenta de soporte» de «Soporte bloqueado». Si ya existe, muestra sus controles y no permite reemplazarla ni crear otra.
+
+El servidor comprueba rol, identidad, contraseña actual, sesión y CSRF antes del alta posterior. Conserva la unicidad de cuenta y correo ante solicitudes simultáneas y registra el administrador creador en auditoría. La creación local inicial de propietario y soporte elegido es transaccional; si falla una cuenta solicitada, no se convierte silenciosamente en una instalación sin soporte. Tras completar el propietario, el token de instalación no permite una creación posterior de SOPORTE. No se cambió la migración V41 ni se añadieron dependencias.
 
 Un administrador del negocio autoriza indicando motivo y vencimiento, con máximo de 24 horas, o revoca desde el panel de soporte. Se registran autorizante, período y revocación. El servidor valida vigencia en login y en cada petición; las acciones programadas vuelven a verificar al ejecutarse. Revocar o vencer impide continuar mediante sesiones previamente abiertas.
 
@@ -287,3 +291,7 @@ El `.deb` final, reconstruido después de las correcciones Windows, usa la misma
 Ambos paquetes quedan en `.local-tools/entrega-instalador-v4/`, con guía, inventario y archivos de checksum. La VM y el receptor temporal están detenidos; Docker Desktop se restauró con cero contenedores previamente activos. Se preservan las entregas anteriores y el primer candidato Ubuntu de laboratorio. No hubo push ni publicación.
 
 Se pidió al usuario instalar el `.deb` final mediante APT. Respondió que lo ejecutaría y compartiría el resultado; esa respuesta todavía no confirma instalación ni apertura. Quedan pendientes la apertura posterior a APT de 0.2.6 y el recorrido manual de las pantallas nuevas. Standard continúa diferido expresamente.
+
+## Validación en curso de v5 — 2026-10-14
+
+Se implementaron SOPORTE opcional y creación posterior desde la app. Pasaron las pruebas focalizadas Java/HTTP del instalador, el recorrido Chrome con datos simulados, la comprobación TypeScript y tres casos de integración del backend con PostgreSQL aislado (incluidos ambos tipos de administrador, denegaciones, duplicados, auditoría y autorización/revocación). Se construyeron backend/frontend 0.2.2; las pruebas del despliegue real y los paquetes 0.2.7 siguen en curso. La confirmación manual de apertura de 0.2.6 pertenece a la entrega anterior y no acredita todavía 0.2.7. Standard continúa pendiente.
