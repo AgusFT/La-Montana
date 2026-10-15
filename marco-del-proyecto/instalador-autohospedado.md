@@ -292,7 +292,7 @@ Ambos paquetes quedan en `.local-tools/entrega-instalador-v4/`, con guía, inven
 
 Se pidió al usuario instalar el `.deb` final mediante APT. Respondió que lo ejecutaría y compartiría el resultado; esa respuesta todavía no confirma instalación ni apertura. Quedan pendientes la apertura posterior a APT de 0.2.6 y el recorrido manual de las pantallas nuevas. Standard continúa diferido expresamente.
 
-## Validación en curso de v5 — 2026-10-14
+## Validación de v5 — 2026-10-14
 
 Se implementaron SOPORTE opcional y creación posterior desde la app en `b2926b13`, `28351f2f` y `08ccd7a5`. Pasaron las pruebas focalizadas Java/HTTP del instalador, el recorrido Chrome con datos simulados, la comprobación TypeScript y tres casos de integración del backend con PostgreSQL aislado (incluidos ambos tipos de administrador, denegaciones, duplicados, auditoría y autorización/revocación). Se construyeron backend/frontend 0.2.2 sin agregar dependencias ni modificar migraciones aplicadas.
 
@@ -300,4 +300,14 @@ En Ubuntu se completaron instalaciones Desarrollo 0.2.2 sin y con SOPORTE, repar
 
 El `.deb` final 0.2.7-1 incluye app 0.2.2: 812.978.580 bytes, SHA-256 `0a3ab3180b8cfacd5a514a83e948361668e2e87a4cc7aa3ba7691f6cf2863161`. Pasaron metadatos, checksum, comparación del JAR y auxiliar, arranque del runtime privado y recorrido Firefox del paso opcional y revisión, incluida ventana estrecha. Está en `.local-tools/entrega-instalador-v5/ubuntu/` del espacio de coordinación.
 
-El usuario confirmó con APT la actualización 0.2.6-1 → 0.2.7-1 y aportó un PDF con las versiones correctas. El fallo de Docker mostrado coincide con la detención temporal que hizo el agente para Windows. Se restauró Docker y el usuario eligió luego terminar Windows antes de retomar Ubuntu; la validación de Windows continúa por separado y se restaurará Docker Desktop al terminar. La apertura automática de 0.2.7 no fue confirmada expresamente; el recorrido manual sigue pendiente. Standard continúa diferido.
+El usuario confirmó con APT la actualización 0.2.6-1 → 0.2.7-1 y aportó un PDF con las versiones correctas. El fallo de Docker mostrado coincide con la detención temporal que hizo el agente para Windows. Se restauró Docker y el usuario eligió luego terminar Windows antes de retomar Ubuntu; el apartado siguiente registra su cierre y la restauración definitiva del anfitrión. La apertura automática de 0.2.7 no fue confirmada expresamente; el recorrido manual sigue pendiente. Standard continúa diferido.
+
+### Cierre técnico Windows y entrega v5
+
+El `.exe` final 0.2.7 incluye las mismas imágenes de app 0.2.2 y fuente `08ccd7a5`: 1.592.734.208 bytes, SHA-256 `8763057e6442f609c63cd519b1215b5e89df2b5281eefb727bbf3a618a8cfc37`. Pasaron las pruebas Java/HTTP con aserciones, los hashes de recursos offline y la actualización nativa 0.2.6 → 0.2.7 con salida 0. Se verificaron JAR, runtime privado, versiones, recursos de interfaz y selector Windows real con espacios/acentos y ruta recomendada. La transferencia al anfitrión confirmó hash y tamaño.
+
+Desde el runtime Windows instalado se completó un alta Desarrollo 0.2.2 sin SOPORTE, con propietario operativo y servicios saludables. La creación posterior mediante el frontend real aceptó la contraseña actual del administrador y dejó SOPORTE bloqueado. La comprobación se realizó por HTTP; la interfaz compartida se probó en Chrome/Firefox Ubuntu. No se declara completado el recorrido manual en Firefox Windows ni se aceptaron automáticamente sus términos iniciales.
+
+La VM y Docker Desktop se ejecutaron por separado. Se cerró Firefox del laboratorio y se ajustó solo la prioridad del constructor cuando competían por recursos, conservando el límite de memoria de 7 GiB. Los contenedores de prueba quedaron detenidos, Windows terminó su apagado normal y el receptor temporal se cerró. Docker Desktop del anfitrión quedó restaurado con cero contenedores previamente activos.
+
+La entrega local v5 contiene ambos paquetes, cada uno menor de 2 GiB, sus checksums, inventario y guía. La implementación y las pruebas técnicas están completas. Quedan la verificación manual de Ubuntu con Docker restaurado, el resto del recorrido del usuario y Standard expresamente diferido; no hubo push ni publicación.
