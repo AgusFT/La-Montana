@@ -35,6 +35,53 @@ class SoporteIntegrationTest {
             assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.usuario WHERE es_soporte",Integer.class)).isEqualTo(1);
         }
     }
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans={false,true})
+    void soporteOpcionalYAltaPosterior(boolean usarOtroAdministrador) throws Exception {
+        try(var pg=EmbeddedPostgres.builder().start();var app=new SpringApplicationBuilder(LaMontanaApplication.class).run("--server.port=0","--spring.datasource.url="+pg.getJdbcUrl("postgres","postgres"),"--spring.datasource.username=postgres","--spring.datasource.password=","--lamontana.instalacion.token="+TOKEN)){
+            port=Integer.parseInt(app.getEnvironment().getProperty("local.server.port"));var jdbc=app.getBean(JdbcTemplate.class);
+            var propietario=cuenta("admin@example.test");
+            assertThat(instalar(JSON.writeValueAsString(Map.of("propietario",propietario,"soporte",Map.of("correo","invalido"))),TOKEN).statusCode()).isEqualTo(400);
+            assertThat(instalar(JSON.writeValueAsString(Map.of("propietario",propietario,"soporte",propietario)),TOKEN).statusCode()).isEqualTo(409);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.usuario",Integer.class)).isZero();
+            assertThat(instalar(JSON.writeValueAsString(Map.of("propietario",propietario)),TOKEN).statusCode()).isEqualTo(200);
+            var estado=HttpClient.newHttpClient().send(HttpRequest.newBuilder(uri("/api/instalador/estado")).header("X-LaMontana-Instalacion",TOKEN).build(),HttpResponse.BodyHandlers.ofString());
+            assertThat(JSON.readTree(estado.body()).get("cuentasCompletas").asBoolean()).isTrue();
+            assertThat(JSON.readTree(estado.body()).get("soporteExiste").asBoolean()).isFalse();
+            // El token local no permite crear después una cuenta que se omitió.
+            assertThat(instalar(JSON.writeValueAsString(Map.of("propietario",propietario,"soporte",cuenta("soporte@example.test"))),TOKEN).statusCode()).isEqualTo(409);
+            for(String rol:List.of("ADMIN_ADMIN","EMPLEADO","CLIENTE"))jdbc.update("INSERT INTO lamontana.usuario(codigo_publico,id_rol,correo,hash_contrasena,nombre,apellido,estado) SELECT ?,(SELECT id_rol FROM lamontana.rol WHERE codigo=?),?,hash_contrasena,'Otra','Persona','ACTIVO' FROM lamontana.usuario WHERE correo='admin@example.test'",UUID.randomUUID(),rol,rol.toLowerCase(Locale.ROOT)+"@example.test");
+            var alta=new HashMap<>(cuenta("soporte@example.test"));alta.put("contrasenaActual",PASSWORD);
+            assertThat(post(cliente(),"/api/admin/soporte",alta).statusCode()).isEqualTo(401);
+            for(String rol:List.of("EMPLEADO","CLIENTE")){
+                var ajeno=cliente();assertThat(login(ajeno,rol.toLowerCase(Locale.ROOT)+"@example.test").statusCode()).isEqualTo(200);
+                assertThat(post(ajeno,"/api/admin/soporte",alta).statusCode()).isEqualTo(403);
+            }
+            String actor=usarOtroAdministrador?"admin_admin@example.test":"admin@example.test";
+            var admin=cliente();assertThat(login(admin,actor).statusCode()).isEqualTo(200);
+            assertThat(admin.send(HttpRequest.newBuilder(uri("/api/admin/soporte")).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(alta))).build(),HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(403);
+            alta.put("contrasenaActual","incorrecta");assertThat(post(admin,"/api/admin/soporte",alta).statusCode()).isEqualTo(400);alta.put("contrasenaActual",PASSWORD);
+            alta.put("correo"," ADMIN@example.test ".strip());assertThat(post(admin,"/api/admin/soporte",alta).statusCode()).isEqualTo(409);alta.put("correo","soporte@example.test");
+            alta.put("contrasena","corta");assertThat(post(admin,"/api/admin/soporte",alta).statusCode()).isEqualTo(400);alta.put("contrasena",PASSWORD);
+            jdbc.update("UPDATE lamontana.usuario SET debe_cambiar_contrasena=true WHERE correo=?",actor);
+            assertThat(post(admin,"/api/admin/soporte",alta).statusCode()).isEqualTo(403);
+            jdbc.update("UPDATE lamontana.usuario SET debe_cambiar_contrasena=false WHERE correo=?",actor);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.usuario WHERE es_soporte",Integer.class)).isZero();
+            var primera=java.util.concurrent.CompletableFuture.supplyAsync(()->{try{return post(admin,"/api/admin/soporte",alta).statusCode();}catch(Exception e){throw new RuntimeException(e);}});
+            var segunda=java.util.concurrent.CompletableFuture.supplyAsync(()->{try{return post(admin,"/api/admin/soporte",alta).statusCode();}catch(Exception e){throw new RuntimeException(e);}});
+            assertThat(List.of(primera.join(),segunda.join())).containsExactlyInAnyOrder(200,409);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.usuario WHERE es_soporte",Integer.class)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.autorizacion_soporte",Integer.class)).isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.evento_soporte e JOIN lamontana.usuario u USING(id_usuario) WHERE e.tipo='ALTA_DESDE_APP' AND u.correo=?",Integer.class,actor)).isEqualTo(1);
+            var soporte=cliente();assertThat(login(soporte,"soporte@example.test").statusCode()).isEqualTo(401);
+            assertThat(post(admin,"/api/admin/soporte/autorizar",Map.of("contrasena",PASSWORD,"motivo","Ayuda posterior","horas",1)).statusCode()).isEqualTo(200);
+            assertThat(login(soporte,"soporte@example.test").statusCode()).isEqualTo(200);
+            assertThat(post(soporte,"/api/admin/soporte",alta).statusCode()).isEqualTo(403);
+            assertThat(post(admin,"/api/admin/soporte/revocar",Map.of("contrasena",PASSWORD)).statusCode()).isEqualTo(200);
+            assertThat(get(soporte,"/api/admin/configuracion").statusCode()).isEqualTo(401);
+            assertThat(login(admin,actor).statusCode()).isEqualTo(200);
+        }
+    }
     Map<String,String> cuenta(String correo){return Map.of("nombre","Persona","apellido","Prueba","correo",correo,"contrasena",PASSWORD);}
     HttpClient cliente(){return HttpClient.newBuilder().cookieHandler(new CookieManager(null,CookiePolicy.ACCEPT_ALL)).build();}
     URI uri(String p){return URI.create("http://127.0.0.1:"+port+p);}

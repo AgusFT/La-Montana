@@ -56,7 +56,7 @@ public class SeguridadConfiguration {
                         .requestMatchers(HttpMethod.GET,"/api/instalador/estado").permitAll()
                         .requestMatchers(HttpMethod.POST,"/api/instalador/cuentas","/api/instalador/correo").permitAll()
                         .requestMatchers(HttpMethod.GET,"/api/admin/soporte").hasRole("ADMIN_ADMIN")
-                        .requestMatchers(HttpMethod.POST,"/api/admin/soporte/autorizar","/api/admin/soporte/revocar").hasRole("ADMIN_ADMIN")
+                        .requestMatchers(HttpMethod.POST,"/api/admin/soporte","/api/admin/soporte/autorizar","/api/admin/soporte/revocar").hasRole("ADMIN_ADMIN")
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/publico/pagina-web", "/api/publico/pagina-web/imagenes/*", "/api/publico/pagina-web/imagenes/*/miniatura", "/api/sistema/estado", "/api/sistema/entorno", "/actuator/health", "/actuator/health/**", "/api/setup/estado", "/api/auth/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/setup/propietario", "/api/auth/login", "/api/auth/registro", "/api/auth/recuperacion/solicitar", "/api/auth/recuperacion/confirmar").permitAll()
