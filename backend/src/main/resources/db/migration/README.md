@@ -1045,17 +1045,16 @@ Agrega el estado activo del servicio base. Las referencias de configuraciones y 
 
 **Funciones declaradas:** ninguna.
 
-## Actualización de bases entre V40 y V45
+## Migraciones V40 a V46
 
-Las bases nuevas siguen la numeración de la rama remota. Las instalaciones anteriores que registraron `V40__entorno_instalacion.sql` conservan su numeración. El backend elige el catálogo al iniciar y Flyway valida el historial antes de ejecutar las migraciones pendientes.
+Todos los modos de instalación aplican los SQL de este directorio en el mismo orden. Flyway valida el historial antes de aplicar una actualización.
 
-| Cambio | Base nueva o de origen remoto | Instalador anterior |
-|---|---|---|
-| Impresoras globales | V40 | V42 |
-| Casa matriz | V41 | V43 |
-| Pagos, archivos y retención | V42 | V44 |
-| Preparación de pedidos | V43 | V45 |
-| Identidad del entorno | V44 | V40 |
-| Soporte temporal | V45 | V41 |
-
-Maven toma los seis SQL originales de `src/main/migraciones/` y asigna los nombres indicados por `remoto.properties` e `instalador.properties`. En un checkout compilado anteriormente, `mvn clean test` regenera los catálogos y descarta las copias antiguas de `target/`. A partir de V46, agregar cada migración común una sola vez en `src/main/resources/db/migration/`.
+| Versión | Cambio |
+|---|---|
+| V40 | Impresoras globales con ubicación opcional |
+| V41 | Casa matriz versionada |
+| V42 | Pagos, archivos y retención |
+| V43 | Preparación privada y destino del cliente |
+| V44 | Identidad del entorno de instalación |
+| V45 | Asistencia temporal de YG Soluciones |
+| V46 | Aceptación de reprogramaciones por el cliente en el historial del pedido |

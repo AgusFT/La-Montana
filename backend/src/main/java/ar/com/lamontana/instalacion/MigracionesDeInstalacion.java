@@ -5,7 +5,7 @@ import org.springframework.boot.flyway.autoconfigure.FlywayConfigurationCustomiz
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-/** Conserva el catálogo que ya usó cada instalación al aplicar V40 por primera vez. */
+/** Verifica los nombres registrados además de las sumas que comprueba Flyway. */
 @Component
 public class MigracionesDeInstalacion implements FlywayConfigurationCustomizer {
     private record Aplicada(String version, String script, boolean correcta) {}
@@ -23,18 +23,13 @@ public class MigracionesDeInstalacion implements FlywayConfigurationCustomizer {
                 SELECT version, script, success FROM lamontana.flyway_schema_history
                 WHERE type <> 'SCHEMA' ORDER BY installed_rank
                 """, (rs, fila) -> new Aplicada(rs.getString(1), rs.getString(2), rs.getBoolean(3)));
-        boolean anterior = aplicadas.stream().anyMatch(m ->
-                "40".equals(m.version()) && "V40__entorno_instalacion.sql".equals(m.script()));
-        String ruta = anterior ? "db/instalador" : "db/migration";
         for (var m : aplicadas) {
             if (!m.correcta()) throw new IllegalStateException("Migración fallida en el historial: " + m.script());
             if (m.version() != null && (!m.script().startsWith("V" + m.version() + "__")
                     || m.script().contains("/") || m.script().contains("\\")
-                    || config.getClassLoader().getResource(ruta + "/" + m.script()) == null)) {
+                    || config.getClassLoader().getResource("db/migration/" + m.script()) == null)) {
                 throw new IllegalStateException("Historial de migraciones incompatible en V" + m.version() + ": " + m.script());
             }
         }
-        // Flyway comprueba los checksums de este catálogo bajo su bloqueo de migración.
-        if (anterior) config.locations("classpath:" + ruta);
     }
 }

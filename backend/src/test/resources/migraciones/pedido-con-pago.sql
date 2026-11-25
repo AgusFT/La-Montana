@@ -1,4 +1,4 @@
--- Datos de una base remota V43. Las claves foráneas y los triggers diferidos siguen activos.
+-- Datos comerciales de prueba compatibles desde V43. Las claves foráneas y los triggers diferidos siguen activos.
 SET LOCAL search_path TO lamontana, public;
 DO $$
 DECLARE

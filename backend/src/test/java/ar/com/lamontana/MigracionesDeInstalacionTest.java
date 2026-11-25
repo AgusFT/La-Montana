@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.*;
 
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -18,9 +17,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class MigracionesDeInstalacionTest {
     private static final String HISTORIAL = "SELECT * FROM lamontana.flyway_schema_history ORDER BY installed_rank";
 
-    private void preparar(DataSource ds, String catalogo, int version) {
+    private void preparar(DataSource ds, int version) {
         Flyway.configure().dataSource(ds).schemas("lamontana").defaultSchema("lamontana")
-                .locations("classpath:db/" + catalogo).target(String.valueOf(version)).load().migrate();
+                .target(String.valueOf(version)).load().migrate();
     }
 
     private void arrancar(EmbeddedPostgres pg) {
@@ -36,16 +35,19 @@ class MigracionesDeInstalacionTest {
     }
 
     @Test
-    void actualizaBasesDelRemotoYDelInstaladorConservandoDatosEHistorial() throws Exception {
-        try (var remoto = EmbeddedPostgres.builder().start(); var anterior = EmbeddedPostgres.builder().start()) {
-            preparar(remoto.getPostgresDatabase(), "migration", 43);
+    void actualizaDesdeV43YV45ConservandoPedidosPagosYSoporte() throws Exception {
+        try (var remoto = EmbeddedPostgres.builder().start(); var v45 = EmbeddedPostgres.builder().start()) {
+            preparar(remoto.getPostgresDatabase(), 43);
             var negocio = new JdbcTemplate(remoto.getPostgresDatabase());
             negocio.execute(new ClassPathResource("migraciones/pedido-con-pago.sql").getContentAsString(StandardCharsets.UTF_8));
             String consulta = """
                     SELECT to_jsonb(i) AS impresora, to_jsonb(p) AS pedido, to_jsonb(g) AS pago,
-                           to_jsonb(c) AS cotizacion, to_jsonb(r) AS reserva
+                           to_jsonb(c) AS cotizacion, to_jsonb(r) AS reserva,
+                           to_jsonb(h) AS historial, to_jsonb(f) AS evento_financiero
                     FROM lamontana.pedido p JOIN lamontana.cotizacion c USING(id_cotizacion)
                     JOIN lamontana.pago g USING(id_cotizacion) JOIN lamontana.reserva_entrega r USING(id_pedido)
+                    JOIN lamontana.historial_estado_pedido h USING(id_pedido)
+                    JOIN lamontana.evento_financiero f ON f.id_evento=g.id_evento
                     JOIN lamontana.impresora i ON i.id_sucursal=p.id_sucursal
                     """;
             var operacion = negocio.queryForMap(consulta);
@@ -56,13 +58,15 @@ class MigracionesDeInstalacionTest {
             assertThat(negocio.queryForObject("SELECT modo FROM lamontana.entorno_instalacion", String.class)).isEqualTo("DESARROLLO");
             assertThat(negocio.queryForObject("SELECT count(*) FROM lamontana.usuario WHERE es_soporte", Integer.class)).isZero();
 
-            preparar(anterior.getPostgresDatabase(), "instalador", 41);
-            var soporte = new JdbcTemplate(anterior.getPostgresDatabase());
+            preparar(v45.getPostgresDatabase(), 45);
+            var soporte = new JdbcTemplate(v45.getPostgresDatabase());
+            soporte.execute(new ClassPathResource("migraciones/pedido-con-pago.sql").getContentAsString(StandardCharsets.UTF_8));
+            var operacionV45 = soporte.queryForMap(consulta);
             soporte.execute("""
                     INSERT INTO lamontana.entorno_instalacion VALUES (true,gen_random_uuid(),'DESARROLLO',now());
                     INSERT INTO lamontana.usuario(codigo_publico,id_rol,correo,hash_contrasena,nombre,apellido,estado,es_soporte,es_administrador_propietario)
                       SELECT gen_random_uuid(),id_rol,correo,'hash-prueba','Cuenta','Test','ACTIVO',es_soporte,NOT es_soporte
-                      FROM lamontana.rol CROSS JOIN (VALUES ('soporte@example.test',true),('admin@example.test',false)) x(correo,es_soporte)
+                      FROM lamontana.rol CROSS JOIN (VALUES ('soporte@example.test',true),('propietario@example.test',false)) x(correo,es_soporte)
                       WHERE codigo='ADMIN_ADMIN';
                     INSERT INTO lamontana.autorizacion_soporte(id_usuario_soporte,id_usuario_habilitante,motivo,estado,fecha_inicio,fecha_fin)
                       SELECT s.id_usuario,a.id_usuario,'Actualización','VIGENTE',now(),now()+interval '1 hour'
@@ -80,48 +84,36 @@ class MigracionesDeInstalacionTest {
                     """;
             var cuentas = soporte.queryForMap(consultaSoporte);
             var historialAnterior = soporte.queryForList(HISTORIAL);
-            arrancar(anterior);
+            arrancar(v45);
             assertThat(soporte.queryForMap(consultaSoporte)).isEqualTo(cuentas);
             assertThat(soporte.queryForList(HISTORIAL).subList(0, historialAnterior.size())).isEqualTo(historialAnterior);
-            assertThat(esquema(soporte)).isEqualTo(esquema(negocio));
-            for (var pg : List.of(remoto, anterior)) {
+            assertThat(soporte.queryForMap(consulta)).isEqualTo(operacionV45);
+            for (var pg : java.util.List.of(remoto, v45)) {
                 var db = new JdbcTemplate(pg.getPostgresDatabase());
                 var completo = db.queryForList(HISTORIAL);
                 arrancar(pg);
                 assertThat(db.queryForList(HISTORIAL)).isEqualTo(completo);
+                assertThat(db.queryForMap(consulta)).isEqualTo(pg == remoto ? operacion : operacionV45);
             }
         }
     }
 
-    // Compara estructura y reglas de negocio sin depender de los OID de cada base.
-    private List<String> esquema(JdbcTemplate db) {
-        return db.queryForList("""
-                SELECT table_name||'.'||column_name||':'||udt_name||':'||is_nullable FROM information_schema.columns WHERE table_schema='lamontana'
-                UNION ALL SELECT conrelid::regclass||':'||conname||':'||pg_get_constraintdef(oid) FROM pg_constraint WHERE connamespace='lamontana'::regnamespace
-                UNION ALL SELECT pg_get_functiondef(oid) FROM pg_proc WHERE pronamespace='lamontana'::regnamespace
-                UNION ALL SELECT definition FROM pg_views WHERE schemaname='lamontana'
-                UNION ALL SELECT indexdef FROM pg_indexes WHERE schemaname='lamontana'
-                ORDER BY 1
-                """, String.class);
-    }
-
     @ParameterizedTest
-    @ValueSource(strings = {"migration:39", "migration:40", "instalador:40", "instalador:43"})
-    void completaPrefijosValidosSinCrearCuentaDeSoporte(String punto) throws Exception {
+    @ValueSource(ints = {39, 40, 43, 44})
+    void completaPrefijosValidosSinCrearCuentaDeSoporte(int version) throws Exception {
         try (var pg = EmbeddedPostgres.builder().start()) {
-            var partes = punto.split(":");
-            preparar(pg.getPostgresDatabase(), partes[0], Integer.parseInt(partes[1]));
+            preparar(pg.getPostgresDatabase(), version);
             arrancar(pg);
             var jdbc = new JdbcTemplate(pg.getPostgresDatabase());
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.flyway_schema_history WHERE version='45' AND success", Integer.class)).isOne();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.flyway_schema_history WHERE version='46' AND success", Integer.class)).isOne();
             assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.usuario WHERE es_soporte", Integer.class)).isZero();
         }
     }
 
     @Test
-    void conservaElModoStandardYLaIdentidadDelInstaladorAnterior() throws Exception {
+    void conservaElModoStandardYLaIdentidadDesdeV45() throws Exception {
         try (var pg = EmbeddedPostgres.builder().start()) {
-            preparar(pg.getPostgresDatabase(), "instalador", 41);
+            preparar(pg.getPostgresDatabase(), 45);
             var jdbc = new JdbcTemplate(pg.getPostgresDatabase());
             jdbc.update("INSERT INTO lamontana.entorno_instalacion VALUES (true,gen_random_uuid(),'STANDARD',now())");
             String consulta = "SELECT * FROM lamontana.entorno_instalacion";
@@ -134,13 +126,13 @@ class MigracionesDeInstalacionTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
             checksum=0                            | checksum mismatch
-            script='V41__casa_matriz_versionada.sql' | Historial de migraciones incompatible
+            script='V41__soporte_temporal.sql' | Historial de migraciones incompatible
             success=false                         | Migración fallida
             version='99'                          | Historial de migraciones incompatible
             """)
     void rechazaHistorialIncompatibleAntesDeMigrar(String alteracion, String diagnostico) throws Exception {
         try (var pg = EmbeddedPostgres.builder().start()) {
-            preparar(pg.getPostgresDatabase(), "instalador", 41);
+            preparar(pg.getPostgresDatabase(), 41);
             var jdbc = new JdbcTemplate(pg.getPostgresDatabase());
             jdbc.update("UPDATE lamontana.flyway_schema_history SET " + alteracion + " WHERE version='41'");
             var antes = jdbc.queryForList(HISTORIAL);
