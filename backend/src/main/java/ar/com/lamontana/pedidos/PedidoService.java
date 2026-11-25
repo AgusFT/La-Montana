@@ -92,16 +92,17 @@ public class PedidoService {
  private final EvaluadorFranjas franjas;
  private final ArchivosPrivados privados;
  private final OrganizacionService organizacion;
+ private final ar.com.lamontana.pagos.CobroPedidoService cobro;
  private final Clock clock=Clock.systemUTC();
  private final JsonMapper json=JsonMapper.builder().build();
- public PedidoService(JdbcTemplate jdbc,CotizacionService cotizaciones,OfertaOperativaService operativa,CatalogoService catalogo,EvaluadorFinanciero financiero,CoberturaPagos cobertura,EvaluadorFranjas franjas,ArchivosPrivados privados,OrganizacionService organizacion){this.jdbc=jdbc;this.cotizaciones=cotizaciones;this.operativa=operativa;this.catalogo=catalogo;this.financiero=financiero;this.cobertura=cobertura;this.franjas=franjas;this.privados=privados;this.organizacion=organizacion;}
+ public PedidoService(JdbcTemplate jdbc,CotizacionService cotizaciones,OfertaOperativaService operativa,CatalogoService catalogo,EvaluadorFinanciero financiero,CoberturaPagos cobertura,EvaluadorFranjas franjas,ArchivosPrivados privados,OrganizacionService organizacion,ar.com.lamontana.pagos.CobroPedidoService cobro){this.jdbc=jdbc;this.cotizaciones=cotizaciones;this.operativa=operativa;this.catalogo=catalogo;this.financiero=financiero;this.cobertura=cobertura;this.franjas=franjas;this.privados=privados;this.organizacion=organizacion;this.cobro=cobro;}
  public record Pdf(UUID item,UUID archivo,String nombre,String sha256,long bytes,int paginas,Instant aceptadaEn){}
  public record Franja(Modalidad modalidad,UUID destino,UUID origen,String nombre,String zonaHoraria,LocalDate fecha,String apertura,String cierre,Instant desde,Instant hasta,int cupoConfigurado,int plazasLibres,String costo){}
  public record Condiciones(CotizacionService.Condiciones cotizadas,EvaluadorFinanciero.Simulacion actuales,boolean revisionHumana){}
  public record Revision(UUID pedido,long version,UUID configuracion,long numeroConfiguracion,String huella,boolean habilitada,List<String> bloqueos,Condiciones condiciones,Franja franja,List<Pdf> archivos){}
- public record Evento(String estado,String motivo,Instant fecha){}
- public record Detalle(UUID codigoPublico,long numero,UUID cotizacion,String estado,Instant confirmadaEn,Instant aprobadaEn,UUID configuracion,long numeroConfiguracion,CotizacionService.Oferta oferta,Condiciones condiciones,Franja reserva,PedidoController.Contacto contacto,List<Pdf> archivos,List<Evento> historial,long version,String estadoReserva,Instant finalizadaEn,String estadoLogistico){}
- public record Resumen(UUID codigoPublico,long numero,String estado,Instant confirmadaEn,String sucursal,String total,Modalidad modalidad,String estadoLogistico){}
+ public record Evento(String estado,String motivo,Instant fecha,String accion){}
+ public record Detalle(UUID codigoPublico,long numero,UUID cotizacion,String estado,Instant confirmadaEn,Instant aprobadaEn,UUID configuracion,long numeroConfiguracion,CotizacionService.Oferta oferta,Condiciones condiciones,Franja reserva,PedidoController.Contacto contacto,List<Pdf> archivos,List<Evento> historial,long version,String estadoReserva,Instant finalizadaEn,String estadoLogistico,boolean retiroConTraslado,ar.com.lamontana.pagos.CobroPedidoService.Vista cobro){}
+ public record Resumen(UUID codigoPublico,long numero,String estado,Instant confirmadaEn,String sucursal,String total,Modalidad modalidad,String estadoLogistico,String destino,boolean retiroConTraslado){}
  public record Pagina(List<Resumen> elementos,long total,int pagina){}
  private record Actor(long id,String rol){}
 
@@ -111,7 +112,8 @@ public class PedidoService {
  private Revision evaluar(CotizacionService.Detalle q,Long excluirPedido){
   if(q.estado().equals("CONFIRMADA"))return new Revision(vinculado(q.codigoPublico()),q.version(),null,0,null,false,List.of(),null,null,List.of());
   if(!q.estado().equals("VIGENTE")||!clock.instant().isBefore(q.vigenteHasta()))throw conflicto("La cotización ya no está vigente. Conservá los pagos y solicitá una nueva oferta para continuar.");
-  catalogo.reconciliarProgramaciones();var c=operativa.leer();var b=c.configuracion();var o=q.oferta();var branch=o.sucursal().codigoPublico();
+  catalogo.reconciliarProgramaciones();var c=operativa.leer();var b=c.configuracion();
+  if(q.oferta().origenGlobal()&&(b==null||b.entrega().casaMatriz()==null||!b.entrega().casaMatriz().equals(q.oferta().sucursal().codigoPublico())))throw conflicto("Cambió la casa matriz. Actualizá entrega y condiciones antes de confirmar.");var o=q.oferta();var branch=o.sucursal().codigoPublico();
   if(b==null||c.sucursales().stream().noneMatch(s->s.codigoPublico().equals(branch)))throw conflicto("La sucursal no está disponible para confirmar este trabajo.");
   int minPreparacion=0;
   for(var item:o.items()){
@@ -120,13 +122,12 @@ public class PedidoService {
    minPreparacion=Math.max(minPreparacion,item.precio().minimoPreparacionMinutos());
    for(var servicio:c.catalogo().actual().servicios())if(servicio.servicio().equals(t.servicio())||t.terminaciones().contains(servicio.servicio()))minPreparacion=Math.max(minPreparacion,servicio.preparacionMinutos());
   }
-  Instant ahora=clock.instant();var estimacion=operativa.calcularEntrega(c,new SimularEntrega(b.version(),branch,o.modalidad(),ahora,o.punto(),o.direccion()==null?null:o.direccion().territorio()),minPreparacion);
-  var franja=disponible(o,b.entrega(),estimacion,ahora,c.sucursales().stream().filter(s->s.codigoPublico().equals(branch)).findFirst().orElseThrow(),excluirPedido);
+  Instant ahora=clock.instant();var estimacion=operativa.calcularEntrega(c,new SimularEntrega(b.version(),o.origenGlobal()&&o.modalidad()==Modalidad.RETIRO_SUCURSAL?o.entrega().destinoSucursal().sucursal():branch,o.modalidad(),ahora,o.punto(),o.direccion()==null?null:o.direccion().territorio()),minPreparacion);
+  var franja=disponible(o,b.entrega(),estimacion,ahora,c.sucursales().stream().filter(s->s.codigoPublico().equals(o.origenGlobal()&&o.modalidad()==Modalidad.RETIRO_SUCURSAL?o.entrega().destinoSucursal().sucursal():branch)).findFirst().orElseThrow(),excluirPedido);
   var fin=financiero.evaluar(b.modelo(),b.criterio(),b.pagos(),b.version(),new BigDecimal(o.total()),o.items().stream().mapToInt(x->x.precio().carillas()).sum());
   var condiciones=new Condiciones(o.condiciones(),fin,o.condiciones().revisionHumana()||fin.revisionHumana());
   var bloqueos=new ArrayList<String>();if(q.aceptadaEn()==null)bloqueos.add("Aceptá primero los importes y condiciones de la cotización.");
   var files=archivos(q.numero());for(var i:o.items())if(files.stream().noneMatch(f->f.item().equals(i.codigoPublico())))bloqueos.add("Falta un PDF inspeccionado y su vista previa aceptada: "+i.documento().nombre()+".");
-  if(o.condiciones().cargaRequiereAcreditacion()&&!cobertura.cubre(q.numero(),o.condiciones().pagoPrevioRequerido(),o.condiciones().senaRequerida(),o.condiciones().mediosAcreditacion())||fin.cargaRequiereAcreditacion()&&!cobertura.cubre(q.numero(),fin.pagoPrevioRequerido(),fin.senaRequerida(),fin.mediosAcreditacion()))bloqueos.add("Falta dinero acreditado y aplicado por los medios admitidos para esta variante de pago previo o seña.");
   // La disponibilidad numérica puede variar sin cambiar las condiciones aceptadas. El
   // instante de la consulta tampoco es parte del consentimiento: sí lo son fecha/franja y PDF.
   var terms=new Franja(franja.modalidad(),franja.destino(),franja.origen(),franja.nombre(),franja.zonaHoraria(),franja.fecha(),franja.apertura(),franja.cierre(),franja.desde(),franja.hasta(),franja.cupoConfigurado(),0,franja.costo());
@@ -135,8 +136,8 @@ public class PedidoService {
  }
  private Franja disponible(CotizacionService.Oferta o,EntregaRepositorio.Entrega e,EvaluadorCalendario.Simulacion estimacion,Instant ahora,OfertaOperativaService.Sucursal sucursalActual,Long excluirPedido){
   UUID branch=o.sucursal().codigoPublico(),dest;String zona,nombre;List<PuntoEntregaController.Franja> slots;
-  if(o.modalidad()==Modalidad.RETIRO_SUCURSAL){var h=e.horariosPorSucursal().stream().filter(x->x.sucursal().equals(branch)).findFirst().orElseThrow();dest=branch;zona=h.zonaHoraria();slots=h.franjasRetiro();nombre=sucursalActual.nombre()+" · "+sucursalActual.direccion();}
-  else if(o.modalidad()==Modalidad.RETIRO_PUNTO_ENTREGA){var p=e.puntos().stream().filter(x->x.codigoPublico().equals(o.punto())).findFirst().orElseThrow();dest=p.codigoPublico();zona=p.zonaHoraria();slots=p.sucursales().stream().filter(x->x.sucursal().equals(branch)).findFirst().orElseThrow().franjas();nombre=p.nombre()+" · "+p.calle()+" "+p.numero()+", "+p.localidad()+", "+p.provincia();}
+  if(o.modalidad()==Modalidad.RETIRO_SUCURSAL){UUID retiro=o.origenGlobal()?o.entrega().destinoSucursal().sucursal():branch;var h=e.horariosPorSucursal().stream().filter(x->x.sucursal().equals(retiro)).findFirst().orElseThrow();dest=retiro;zona=h.zonaHoraria();slots=h.franjasRetiro();nombre=sucursalActual.nombre()+" · "+sucursalActual.direccion();}
+  else if(o.modalidad()==Modalidad.RETIRO_PUNTO_ENTREGA){var p=e.puntos().stream().filter(x->x.codigoPublico().equals(o.punto())).findFirst().orElseThrow();dest=p.codigoPublico();zona=p.zonaHoraria();slots=p.sucursales().stream().filter(x->x.sucursal().equals(e.casaMatriz()==null?branch:e.casaMatriz())).findFirst().orElseThrow().franjas();nombre=p.nombre()+" · "+p.calle()+" "+p.numero()+", "+p.localidad()+", "+p.provincia();}
   else{var d=estimacion.destinoZona();var z=e.zonas().stream().filter(x->x.codigoPublico().equals(d.zona())).findFirst().orElseThrow();dest=z.codigoPublico();zona=z.zonaHoraria();slots=z.franjas();nombre=o.destino();}
   var v=franjas.siguiente(estimacion.disponibleDesde(),zona,slots,EvaluadorCalendario.limite(ahora,zona),w->ocupadas(o.modalidad(),dest,branch,w,excluirPedido)<w.cupoConfigurado());
   return new Franja(o.modalidad(),dest,branch,nombre,zona,v.fecha(),v.apertura(),v.cierre(),v.desde(),v.hasta(),v.cupoConfigurado(),v.cupoConfigurado()-ocupadas(o.modalidad(),dest,branch,v,excluirPedido),o.costoEntrega());
@@ -155,16 +156,20 @@ public class PedidoService {
   if(in.contacto()!=null){texto(in.contacto().receptor());texto(in.contacto().telefono());if((!in.contacto().telefono().matches("[+0-9 ()-]{6,40}")||in.contacto().telefono().chars().filter(Character::isDigit).count()<6))throw error(HttpStatus.BAD_REQUEST,"Ingresá un teléfono de contacto válido.");}
   for(var f:revision.archivos())try{privados.original(f.archivo(),f.sha256(),f.bytes());}catch(java.io.IOException ex){throw conflicto("No se pudo verificar la integridad de un PDF. Volvé a cargarlo y aceptar su vista previa antes de confirmar.");}
   Instant now=clock.instant();if(!now.isBefore(q.vigenteHasta()))throw conflicto("La cotización venció durante la revisión. Solicitá una nueva oferta; el dinero se conserva.");
-  UUID codigo=UUID.randomUUID();String estado=revision.condiciones().revisionHumana()?"PENDIENTE_REVISION":"APROBADO";
+  boolean anticipoCubierto=cobertura.cubre(q.numero(),revision.condiciones().cotizadas().pagoPrevioRequerido(),revision.condiciones().cotizadas().senaRequerida(),revision.condiciones().cotizadas().mediosAcreditacion())
+   &&cobertura.cubre(q.numero(),revision.condiciones().actuales().pagoPrevioRequerido(),revision.condiciones().actuales().senaRequerida(),revision.condiciones().actuales().mediosAcreditacion());
+  boolean aprobado=!revision.condiciones().revisionHumana()&&anticipoCubierto;
+  UUID codigo=UUID.randomUUID();String estado=aprobado?"APROBADO":"PENDIENTE_REVISION";
   long id=jdbc.queryForObject("""
    INSERT INTO lamontana.pedido(codigo_publico,id_cotizacion,id_usuario_creador,id_sucursal,id_configuracion_version,estado,modo_aprobacion,confirmada_en,aprobada_en,total,condiciones_finales,receptor,telefono)
    SELECT ?,c.id_cotizacion,c.id_usuario_creador,c.id_sucursal,(SELECT id_configuracion_version FROM lamontana.configuracion_version WHERE codigo_publico=?),?,?,?,?,?,?::jsonb,?,?
    FROM lamontana.cotizacion c WHERE c.codigo_publico=? RETURNING id_pedido
-   """,Long.class,codigo,revision.configuracion(),estado,revision.condiciones().revisionHumana()?"HUMANA":"AUTOMATICA",Timestamp.from(now),revision.condiciones().revisionHumana()?null:Timestamp.from(now),new BigDecimal(q.oferta().total()),json.writeValueAsString(revision.condiciones()),in.contacto()==null?null:in.contacto().receptor().strip(),in.contacto()==null?null:in.contacto().telefono().strip(),quote);
+   """,Long.class,codigo,revision.configuracion(),estado,revision.condiciones().revisionHumana()?"HUMANA":"AUTOMATICA",Timestamp.from(now),aprobado?Timestamp.from(now):null,new BigDecimal(q.oferta().total()),json.writeValueAsString(revision.condiciones()),in.contacto()==null?null:in.contacto().receptor().strip(),in.contacto()==null?null:in.contacto().telefono().strip(),quote);
   for(var f:revision.archivos())jdbc.update("INSERT INTO lamontana.pedido_item(id_pedido,id_cotizacion_item,id_archivo_almacenado,id_aceptacion_vista_previa) SELECT ?,ci.id_cotizacion_item,a.id_archivo_almacenado,v.id_aceptacion_vista_previa FROM lamontana.cotizacion_item ci,lamontana.archivo_almacenado a JOIN lamontana.aceptacion_vista_previa v USING(id_archivo_almacenado) WHERE ci.codigo_publico=? AND a.codigo_publico=?",id,f.item(),f.archivo());
   var f=revision.franja();jdbc.update("INSERT INTO lamontana.reserva_entrega(id_pedido,modalidad,destino_publico,origen_publico,nombre_destino,zona_horaria,fecha_local,apertura,cierre,franja_desde,franja_hasta,cupo_confirmado,costo) VALUES (?,?,?,?,?,?,?::date,?::time,?::time,?,?,?,?)",id,f.modalidad().name(),f.destino(),f.origen(),f.nombre(),f.zonaHoraria(),f.fecha().toString(),f.apertura(),f.cierre(),Timestamp.from(f.desde()),Timestamp.from(f.hasta()),f.cupoConfigurado(),new BigDecimal(f.costo()));
-  jdbc.update("INSERT INTO lamontana.historial_estado_pedido(id_pedido,id_actor,id_operacion,huella,estado_destino,motivo,fecha) VALUES (?,?,?,?,?,?,?)",id,a.id(),in.operacion(),command,estado,revision.condiciones().revisionHumana()?"Pedido confirmado por el cliente; pendiente de revisión humana.":"Pedido confirmado por el cliente; aprobado según las reglas configuradas y los controles técnicos. Producción todavía no iniciada.",Timestamp.from(now));
+  jdbc.update("INSERT INTO lamontana.historial_estado_pedido(id_pedido,id_actor,id_operacion,huella,estado_destino,motivo,fecha) VALUES (?,?,?,?,?,?,?)",id,a.id(),in.operacion(),command,estado,!anticipoCubierto?"Pedido creado con PDF privado validado; pendiente de acreditar y aplicar la condición económica antes de aprobar y producir.":revision.condiciones().revisionHumana()?"Pedido confirmado por el cliente; pendiente de revisión humana.":"Pedido confirmado; aprobado condicionalmente tras controles técnicos y económicos. Producción todavía no iniciada.",Timestamp.from(now));
   jdbc.update("UPDATE lamontana.cotizacion SET estado='CONFIRMADA',confirmada_en=?,id_configuracion_confirmacion=(SELECT id_configuracion_version FROM lamontana.configuracion_version WHERE codigo_publico=?),version=version+1 WHERE codigo_publico=?",Timestamp.from(now),revision.configuracion(),quote);
+  cobro.iniciar(id,revision.condiciones().actuales().politicaArchivos(),now);
   return detalle(codigo,correo,false);
  }
  private List<Pdf> archivos(long quote){return jdbc.query("""
@@ -180,17 +185,26 @@ public class PedidoService {
    if(interno&&!a.rol().equals("ADMIN_ADMIN"))organizacion.sucursalAutorizada(correo,r.getObject("sucursal",UUID.class));long id=r.getLong("id_pedido");
    var reserva=jdbc.queryForObject("SELECT * FROM lamontana.reserva_entrega WHERE id_pedido=? ORDER BY id_reserva_entrega DESC LIMIT 1",(rs,nr)->new Franja(Modalidad.valueOf(rs.getString("modalidad")),rs.getObject("destino_publico",UUID.class),rs.getObject("origen_publico",UUID.class),rs.getString("nombre_destino"),rs.getString("zona_horaria"),rs.getDate("fecha_local").toLocalDate(),rs.getTime("apertura").toLocalTime().toString(),rs.getTime("cierre").toLocalTime().toString(),rs.getTimestamp("franja_desde").toInstant(),rs.getTimestamp("franja_hasta").toInstant(),rs.getInt("cupo_confirmado"),0,rs.getBigDecimal("costo").toPlainString()),id);
    var files=jdbc.query("SELECT ci.codigo_publico,a.codigo_publico,a.nombre_original,a.sha256,a.cantidad_bytes,a.cantidad_paginas,v.fecha FROM lamontana.pedido_archivo_actual i JOIN lamontana.cotizacion_item ci USING(id_cotizacion_item) JOIN lamontana.archivo_almacenado a USING(id_archivo_almacenado) JOIN lamontana.aceptacion_vista_previa v USING(id_aceptacion_vista_previa) WHERE i.id_pedido=? ORDER BY ci.orden",(rs,nr)->new Pdf(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),rs.getString(3),rs.getString(4),rs.getLong(5),rs.getInt(6),rs.getTimestamp(7).toInstant()),id);
-   var history=jdbc.query("SELECT estado_destino,CASE WHEN version_pedido IS NULL THEN motivo ELSE mensaje_cliente END,fecha FROM lamontana.historial_estado_pedido WHERE id_pedido=? ORDER BY id_evento",(rs,nr)->new Evento(rs.getString(1),rs.getString(2),rs.getTimestamp(3).toInstant()),id);
-   return new Detalle(codigo,id,r.getObject("cotizacion",UUID.class),r.getString("estado"),r.getTimestamp("confirmada_en").toInstant(),r.getTimestamp("aprobada_en")==null?null:r.getTimestamp("aprobada_en").toInstant(),r.getObject("config",UUID.class),r.getLong("numero_version"),json.readValue(r.getString("oferta"),CotizacionService.Oferta.class),json.readValue(r.getString("condiciones_finales"),Condiciones.class),reserva,r.getString("receptor")==null?null:new PedidoController.Contacto(r.getString("receptor"),r.getString("telefono")),files,history,r.getLong("version"),jdbc.queryForObject("SELECT estado FROM lamontana.reserva_entrega WHERE id_pedido=? ORDER BY id_reserva_entrega DESC LIMIT 1",String.class,id),r.getTimestamp("finalizada_en")==null?null:r.getTimestamp("finalizada_en").toInstant(),jdbc.queryForObject("SELECT lamontana.estado_logistico(?)",String.class,id));
+   var history=jdbc.query("SELECT estado_destino,CASE WHEN version_pedido IS NULL THEN motivo ELSE mensaje_cliente END,fecha,accion FROM lamontana.historial_estado_pedido WHERE id_pedido=? ORDER BY id_evento",(rs,nr)->new Evento(rs.getString(1),rs.getString(2),rs.getTimestamp(3).toInstant(),rs.getString(4)),id);
+   return new Detalle(codigo,id,r.getObject("cotizacion",UUID.class),r.getString("estado"),r.getTimestamp("confirmada_en").toInstant(),r.getTimestamp("aprobada_en")==null?null:r.getTimestamp("aprobada_en").toInstant(),r.getObject("config",UUID.class),r.getLong("numero_version"),json.readValue(r.getString("oferta"),CotizacionService.Oferta.class),json.readValue(r.getString("condiciones_finales"),Condiciones.class),reserva,r.getString("receptor")==null?null:new PedidoController.Contacto(r.getString("receptor"),r.getString("telefono")),files,history,r.getLong("version"),jdbc.queryForObject("SELECT estado FROM lamontana.reserva_entrega WHERE id_pedido=? ORDER BY id_reserva_entrega DESC LIMIT 1",String.class,id),r.getTimestamp("finalizada_en")==null?null:r.getTimestamp("finalizada_en").toInstant(),jdbc.queryForObject("SELECT lamontana.estado_logistico(?)",String.class,id),Boolean.TRUE.equals(jdbc.queryForObject("SELECT lamontana.retiro_con_traslado(?)",Boolean.class,id)),cobro.vista(id,a.rol().equals("ADMIN_ADMIN")));
   },codigo,interno,a.id());if(rows.isEmpty())throw error(HttpStatus.NOT_FOUND,"El pedido no está disponible en tu cuenta.");return rows.get(0);
  }
  @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ) public Pagina listar(UUID branch,int pagina,String estado,String correo){
-  var a=actor(correo,branch!=null);if(branch!=null&&!a.rol().equals("ADMIN_ADMIN"))organizacion.sucursalAutorizada(correo,branch);if(pagina<0||pagina>100000)throw error(HttpStatus.BAD_REQUEST,"Página inválida.");
+  var a=actor(correo,branch!=null);if(branch!=null&&!a.rol().equals("ADMIN_ADMIN"))organizacion.sucursalAutorizada(correo,branch);
+  return pagina(branch==null?"p.id_usuario_creador=?":"s.codigo_publico=?",List.of(branch==null?a.id():branch),pagina,estado);
+ }
+ /** Bandeja única del propietario. El destino del cliente no determina su visibilidad. */
+ @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ) public Pagina listarGlobal(int pagina,String estado,String correo){
+  var a=actor(correo,true);if(!a.rol().equals("ADMIN_ADMIN"))throw error(HttpStatus.FORBIDDEN,"Sólo el administrador puede consultar todos los pedidos de la imprenta.");
+  return pagina("TRUE",List.of(),pagina,estado);
+ }
+ private Pagina pagina(String alcance,List<Object> parametros,int pagina,String estado){
+  if(pagina<0||pagina>100000)throw error(HttpStatus.BAD_REQUEST,"Página inválida.");
   if(estado!=null&&!Set.of("PENDIENTE_REVISION","CORRECCION_SOLICITADA","APROBADO","EN_PRODUCCION","LISTO_PARA_ENTREGA","ENTREGADO","CERRADO","RECHAZADO","CANCELADO").contains(estado))throw error(HttpStatus.BAD_REQUEST,"Estado de pedido inválido.");
-  String from=" FROM lamontana.pedido_actual p JOIN lamontana.sucursal s USING(id_sucursal) JOIN lamontana.cotizacion c USING(id_cotizacion) WHERE "+(branch==null?"p.id_usuario_creador=?":"s.codigo_publico=?");Object filtro=branch==null?a.id():branch;
-  from+=" AND (?::text IS NULL OR p.estado=?)";
-  long count=jdbc.queryForObject("SELECT count(*)"+from,Long.class,filtro,estado,estado);
-  var ids=jdbc.query("SELECT p.codigo_publico,p.id_pedido,p.estado,p.confirmada_en,s.nombre,p.total,c.oferta->>'modalidad' AS modalidad,lamontana.estado_logistico(p.id_pedido)"+from+" ORDER BY p.id_pedido DESC LIMIT 25 OFFSET ?",(r,n)->new Resumen(r.getObject(1,UUID.class),r.getLong(2),r.getString(3),r.getTimestamp(4).toInstant(),r.getString(5),r.getBigDecimal(6).toPlainString(),Modalidad.valueOf(r.getString(7)),r.getString(8)),filtro,estado,estado,(long)pagina*25);
+  String from=" FROM lamontana.pedido_actual p JOIN lamontana.sucursal s USING(id_sucursal) JOIN lamontana.cotizacion c USING(id_cotizacion) WHERE "+alcance+" AND (?::text IS NULL OR p.estado=?)";
+  var args=new ArrayList<Object>(parametros);args.add(estado);args.add(estado);
+  long count=jdbc.queryForObject("SELECT count(*)"+from,Long.class,args.toArray());args.add((long)pagina*25);
+  var ids=jdbc.query("SELECT p.codigo_publico,p.id_pedido,p.estado,p.confirmada_en,s.nombre,p.total,c.oferta->>'modalidad' AS modalidad,lamontana.estado_logistico(p.id_pedido),(SELECT r.nombre_destino FROM lamontana.reserva_entrega r WHERE r.id_pedido=p.id_pedido ORDER BY r.id_reserva_entrega DESC LIMIT 1),lamontana.retiro_con_traslado(p.id_pedido)"+from+" ORDER BY p.id_pedido DESC LIMIT 25 OFFSET ?",(r,n)->new Resumen(r.getObject(1,UUID.class),r.getLong(2),r.getString(3),r.getTimestamp(4).toInstant(),r.getString(5),r.getBigDecimal(6).toPlainString(),Modalidad.valueOf(r.getString(7)),r.getString(8),r.getString(9),r.getBoolean(10)),args.toArray());
   return new Pagina(ids,count,pagina);
  }
  private boolean esCorreccion(UUID quote){return jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.cotizacion_correccion cc JOIN lamontana.cotizacion c USING(id_cotizacion) WHERE c.codigo_publico=?)",Boolean.class,quote);}

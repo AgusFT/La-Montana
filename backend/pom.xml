@@ -103,6 +103,40 @@
   <build>
     <finalName>lamontana</finalName>
     <plugins>
+      <!-- Flyway identifica los cambios por nombre. Publicar los mismos SQL con la
+           numeración de cada historial, filtrando únicamente los nombres de archivo. -->
+      <plugin>
+        <artifactId>maven-resources-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>migraciones-remoto</id>
+            <phase>process-resources</phase>
+            <goals><goal>copy-resources</goal></goals>
+            <configuration>
+              <outputDirectory>${project.build.outputDirectory}/db/migration</outputDirectory>
+              <fileNameFiltering>true</fileNameFiltering>
+              <filters><filter>src/main/migraciones/remoto.properties</filter></filters>
+              <resources>
+                <resource><directory>src/main/migraciones</directory><includes><include>*.sql</include></includes></resource>
+              </resources>
+            </configuration>
+          </execution>
+          <execution>
+            <id>migraciones-instalador</id>
+            <phase>process-resources</phase>
+            <goals><goal>copy-resources</goal></goals>
+            <configuration>
+              <outputDirectory>${project.build.outputDirectory}/db/instalador</outputDirectory>
+              <fileNameFiltering>true</fileNameFiltering>
+              <filters><filter>src/main/migraciones/instalador.properties</filter></filters>
+              <resources>
+                <resource><directory>src/main/migraciones</directory><includes><include>*.sql</include></includes></resource>
+                <resource><directory>src/main/resources/db/migration</directory><includes><include>**/*.sql</include></includes></resource>
+              </resources>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>

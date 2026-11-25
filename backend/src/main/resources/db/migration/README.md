@@ -1044,3 +1044,18 @@ Agrega el estado activo del servicio base. Las referencias de configuraciones y 
 **Tabla modificada:** `lamontana.servicio`.
 
 **Funciones declaradas:** ninguna.
+
+## Actualización de bases entre V40 y V45
+
+Las bases nuevas siguen la numeración de la rama remota. Las instalaciones anteriores que registraron `V40__entorno_instalacion.sql` conservan su numeración. El backend elige el catálogo al iniciar y Flyway valida el historial antes de ejecutar las migraciones pendientes.
+
+| Cambio | Base nueva o de origen remoto | Instalador anterior |
+|---|---|---|
+| Impresoras globales | V40 | V42 |
+| Casa matriz | V41 | V43 |
+| Pagos, archivos y retención | V42 | V44 |
+| Preparación de pedidos | V43 | V45 |
+| Identidad del entorno | V44 | V40 |
+| Soporte temporal | V45 | V41 |
+
+Maven toma los seis SQL originales de `src/main/migraciones/` y asigna los nombres indicados por `remoto.properties` e `instalador.properties`. En un checkout compilado anteriormente, `mvn clean test` regenera los catálogos y descarta las copias antiguas de `target/`. A partir de V46, agregar cada migración común una sola vez en `src/main/resources/db/migration/`.

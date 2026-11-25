@@ -123,7 +123,7 @@ public class ProduccionService {
   var pdf=p.archivos().stream().filter(f->f.item().equals(in.item())).findFirst().orElseThrow();
   try{archivos.original(pdf.archivo(),pdf.sha256(),pdf.bytes());}catch(java.io.IOException ex){throw conflicto("No se pudo verificar el PDF confirmado. Recuperá su original privado antes de producir.");}
   RecursosRepositorio.Impresora impresora=null;
-  if(in.impresora()!=null)impresora=impresoras(p).stream().filter(i->i.codigoPublico().equals(in.impresora())&&compatible(i,item)).findFirst().orElseThrow(()->conflicto("La impresora declarada no admite este trabajo en la versión y sucursal del pedido."));
+  if(in.impresora()!=null)impresora=impresoras(p).stream().filter(i->i.codigoPublico().equals(in.impresora())&&compatible(i,item)).findFirst().orElseThrow(()->conflicto("La impresora declarada no admite este trabajo en la versión de la imprenta."));
   Instant ahora=Instant.now();UUID codigo=UUID.randomUUID();String tipo=anterior!=null&&anterior.vista().calidad()!=null?"REIMPRESION_CALIDAD":"NORMAL";
   long id=jdbc.queryForObject("""
    INSERT INTO lamontana.trabajo_impresion(codigo_publico,id_pedido,id_cotizacion_item,id_archivo_almacenado,id_aceptacion_vista_previa,id_trabajo_origen,id_impresora,id_configuracion_version,impresora_nombre,id_operador,operador_nombre,tipo,estado,motivo_excepcion,fecha_inicio)
@@ -154,7 +154,7 @@ public class ProduccionService {
   var c=in.checklist();Instant ahora=Instant.now();
   jdbc.update("INSERT INTO lamontana.control_calidad(id_trabajo_impresion,id_inspector,inspector_nombre,resultado,impresion_completa,calidad_correcta,alineacion_correcta,orden_correcto,terminaciones_correctas,observaciones,fecha) VALUES (?,?,?,?,?,?,?,?,?,?,?)",t.id(),actor.id(),actor.nombre(),in.resultado().name(),c.impresionCompleta(),c.calidadCorrecta(),c.alineacionCorrecta(),c.ordenCorrecto(),c.terminacionesCorrectas(),in.observaciones().strip(),Timestamp.from(ahora));
   boolean lista=jdbc.queryForObject("SELECT lamontana.calidad_pedido_aprobada(?)",Boolean.class,p.numero());
-  String publico=lista?(p.reserva().modalidad().name().equals("RETIRO_SUCURSAL")?"Todos los trabajos superaron calidad. El pedido está listo para entregar en la sucursal; resta verificar el saldo y registrar la entrega.":"Todos los trabajos superaron calidad. El pedido está listo para preparar su despacho; todavía no salió hacia el destino."):in.resultado()==Resultado.APROBADO?"Un trabajo superó el control de calidad. Faltan otros ítems para completar el pedido.":"La imprenta detectó una incidencia de calidad y debe repetir el trabajo antes de continuar.";
+  String publico=lista?(p.reserva().modalidad().name().equals("RETIRO_SUCURSAL")&&!p.retiroConTraslado()?"Todos los trabajos superaron calidad. El pedido está listo para entregar en la sucursal; resta verificar el saldo y registrar la entrega.":"Todos los trabajos superaron calidad. El pedido está listo para preparar su despacho; todavía no salió hacia el destino."):in.resultado()==Resultado.APROBADO?"Un trabajo superó el control de calidad. Faltan otros ítems para completar el pedido.":"La imprenta detectó una incidencia de calidad y debe repetir el trabajo antes de continuar.";
   evento(p,actor,in.operacion(),hash,t.id(),"CONTROLAR_CALIDAD","COMPLETADO","COMPLETADO",lista?"LISTO_PARA_ENTREGA":"EN_PRODUCCION",in.observaciones(),publico,ahora);
   return vista(pedidos.detalle(pedido,correo,true),correo);
  }
@@ -168,6 +168,7 @@ public class ProduccionService {
   if(!Set.of("APROBADO","EN_PRODUCCION").contains(p.estado()))out.add("Sólo se inicia producción después de la aprobación y antes de superar calidad.");
   if(!jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.sucursal WHERE codigo_publico=? AND estado='ACTIVA')",Boolean.class,p.oferta().sucursal().codigoPublico()))out.add("La sucursal está desactivada: no admite nuevos trabajos.");
   if(cobertura(p).stream().anyMatch(c->new BigDecimal(c.pendiente()).signum()>0))out.add("Falta anticipo acreditado y aplicado por los medios admitidos en las condiciones aceptadas. Un comprobante o dinero sin aplicar no habilita producción.");
+  if(Boolean.TRUE.equals(jdbc.queryForObject("SELECT lamontana.cobro_bloquea_produccion(?)",Boolean.class,p.numero())))out.add("El plazo económico o una intervención administrativa bloquea la producción. Los archivos no están autorizados.");
   return List.copyOf(out);
  }
  private String bloqueoItem(Trabajo t){if(t==null)return null;return switch(t.estado()){
@@ -175,7 +176,7 @@ public class ProduccionService {
   case "COMPLETADO"->t.calidad()==null?"Controlá la calidad del trabajo terminado.":t.calidad().resultado()==Resultado.APROBADO?"Este ítem ya superó calidad.":null;
   default->null;
  };}
- private List<RecursosRepositorio.Impresora> impresoras(PedidoService.Detalle p){long version=jdbc.queryForObject("SELECT id_configuracion_version FROM lamontana.pedido_actual WHERE id_pedido=?",Long.class,p.numero());return recursos.leer(version).impresoras().stream().filter(i->i.sucursal().equals(p.oferta().sucursal().codigoPublico())&&i.estado().equals("OPERATIVA")&&i.retiradaEn()==null).toList();}
+ private List<RecursosRepositorio.Impresora> impresoras(PedidoService.Detalle p){long version=jdbc.queryForObject("SELECT id_configuracion_version FROM lamontana.pedido_actual WHERE id_pedido=?",Long.class,p.numero());return recursos.leer(version).impresoras().stream().filter(i->i.estado().equals("OPERATIVA")&&i.retiradaEn()==null).toList();}
  private boolean compatible(RecursosRepositorio.Impresora i,CotizacionService.ItemCotizado item){var t=item.trabajo();return i.formatos().contains(t.formato())&&(!t.color().name().equals("COLOR")||i.admiteColor())&&(!t.dobleFaz()||i.admiteDobleFaz())&&item.precio().hojas()<=i.capacidadHojas();}
  private List<Registro> trabajos(long pedido,UUID item){return jdbc.query("""
   SELECT t.*,o.codigo_publico AS origen,a.codigo_publico AS archivo FROM lamontana.trabajo_impresion t

@@ -441,15 +441,29 @@ class ActivacionConfiguracionIntegrationTest {
     private String id,a,b,servicio,formato,papel,terminacion,comercial;
     private JsonNode borrador;
     @BeforeEach void iniciar()throws Exception {
-        archivos=Files.createTempDirectory("lamontana-entrega-");smtp=new CapturaSmtp();antivirus=new ClamavDePrueba();pg=EmbeddedPostgres.builder().start();arrancar();
+        archivos=Files.createTempDirectory("lamontana-entrega-");smtp=new CapturaSmtp();antivirus=new ClamavDePrueba();if(System.getProperty("lamontana.test.jdbc-url")==null)pg=EmbeddedPostgres.builder().start();prepararEsquemaDeEnsayo();arrancar();
         app.getBean(IdentidadService.class).crearPropietario(new IdentidadController.AltaPropietario(TOKEN,"Admin","Entrega",EMAIL,CLAVE));admin=cliente();login(admin,EMAIL);
         var creado=post(admin,"/api/admin/configuracion/borradores",Map.of("operacion",UUID.randomUUID().toString()));status(creado,200);borrador=JSON.readTree(creado.body());id=borrador.get("codigoPublico").asString();
         a=sucursal("A");b=sucursal("B");status(post(admin,"/api/admin/catalogo/servicios",Map.of("codigo","IMP","nombre","Impresión","tipo","IMPRESION")),201);servicio=jdbc.queryForObject("SELECT codigo_publico::text FROM lamontana.servicio WHERE codigo='IMP'",String.class);
         var modelo=comando();modelo.put("modelo","MANUAL");aceptar(put(admin,base()+"/modelo",modelo));servicios(List.of(a));
     }
     @AfterEach void cerrar()throws Exception{if(app!=null)app.close();if(pg!=null)pg.close();if(smtp!=null)smtp.close();if(antivirus!=null)antivirus.close();if(archivos!=null){try(var tree=Files.walk(archivos)){for(var p:tree.sorted(Comparator.reverseOrder()).toList())Files.deleteIfExists(p);}}}
+    private void prepararEsquemaDeEnsayo()throws Exception{
+        if(!Boolean.getBoolean("lamontana.test.schema-prepared"))return;
+        if(System.getProperty("lamontana.test.jdbc-url")==null)throw new IllegalArgumentException("El esquema preparado requiere una base local de ensayo explícita.");
+        try(var c=java.sql.DriverManager.getConnection(testDatabaseUrl(),"postgres","");var stmt=c.createStatement()){
+            // Sólo el servidor efímero QA crea esta marca; no limpiar una base cualquiera.
+            var marca=stmt.executeQuery("SELECT token FROM public.lamontana_qa_efimera");marca.next();
+            if(!"solo-ensayo-pagos-v42".equals(marca.getString(1)))throw new IllegalArgumentException("La base no es el ensayo efímero.");
+            stmt.execute("DROP SCHEMA lamontana CASCADE");stmt.execute("CREATE SCHEMA lamontana");
+            try(var files=Files.list(Path.of("src/main/resources/db/migration"))){
+                for(var file:files.filter(p->p.getFileName().toString().matches("V[0-9]+__.*[.]sql")).sorted(java.util.Comparator.comparingInt(p->Integer.parseInt(p.getFileName().toString().split("__")[0].substring(1)))).toList())stmt.execute(Files.readString(file));
+            }
+        }
+    }
+    private String testDatabaseUrl(){String external=System.getProperty("lamontana.test.jdbc-url");if(external!=null&&!external.matches("jdbc:postgresql://127[.]0[.]0[.]1:[0-9]+/postgres([?].*)?"))throw new IllegalArgumentException("La prueba externa sólo admite la base aislada local postgres.");return external==null?pg.getJdbcUrl("postgres","postgres"):external;}
     private void arrancar(){arrancar(false);}
-    private void arrancar(boolean automatico){app=new SpringApplicationBuilder(LaMontanaApplication.class).run("--server.port=0","--lamontana.configuracion.ejecucion-automatica="+automatico,"--spring.datasource.url="+pg.getJdbcUrl("postgres","postgres"),"--spring.datasource.username=postgres","--spring.datasource.password=","--lamontana.archivos.directorio="+archivos,"--lamontana.archivos.antivirus.port="+antivirus.port(),"--lamontana.instalacion.token="+TOKEN,"--spring.mail.host=127.0.0.1","--spring.mail.port="+smtp.port());port=Integer.parseInt(app.getEnvironment().getProperty("local.server.port"));jdbc=app.getBean(JdbcTemplate.class);}
+    private void arrancar(boolean automatico){app=new SpringApplicationBuilder(LaMontanaApplication.class).run("--server.port=0","--lamontana.configuracion.ejecucion-automatica="+automatico,"--spring.datasource.url="+testDatabaseUrl(),"--spring.flyway.enabled="+!Boolean.getBoolean("lamontana.test.schema-prepared"),"--spring.datasource.hikari.maximum-pool-size=3","--spring.datasource.hikari.minimum-idle=1","--lamontana.archivos.conservacion-inicio-ms=3600000","--spring.datasource.username=postgres","--spring.datasource.password=","--lamontana.archivos.directorio="+archivos,"--lamontana.archivos.antivirus.port="+antivirus.port(),"--lamontana.instalacion.token="+TOKEN,"--spring.mail.host=127.0.0.1","--spring.mail.port="+smtp.port());port=Integer.parseInt(app.getEnvironment().getProperty("local.server.port"));jdbc=app.getBean(JdbcTemplate.class);}
 
 
     private String reprogramacion(JsonNode p,boolean interno){return "/api/"+(interno?"operacion":"cliente")+"/pedidos/"+p.get("codigoPublico").asString()+"/reprogramacion";}
@@ -623,13 +637,13 @@ class ActivacionConfiguracionIntegrationTest {
     }
     private JsonNode cotizarCorreccion(HttpClient c,JsonNode p,JsonNode req,Map<String,Object> input)throws Exception{var r=post(c,correcciones(p,false)+"/"+req.get("codigoPublico").asString()+"/cotizaciones",input);status(r,200);return JSON.readTree(r.body());}
     @Test void correccionesPdfVersionesPrivacidadReinicioYRevision()throws Exception{
-        preparar();activar();var c=particularCotizacion("corregir-pdf");var p=pedidoRevision(c);var original=p;String quote=p.get("cotizacion").asString();var revisada=post(admin,gestionPedido(p),decisionPedido(p,"REVISAR"));status(revisada,200);p=JSON.readTree(revisada.body());var solicitud=solicitarCorreccion(p);var r=post(admin,correcciones(p,true),solicitud);status(r,200);p=JSON.readTree(r.body());assertThat(p.get("estado").asString()).isEqualTo("CORRECCION_SOLICITADA");status(post(admin,correcciones(p,true),solicitud),200);
+        prepararManualSinAnticipo();activar();var c=particularCotizacion("corregir-pdf");var p=pedidoRevision(c);var original=p;String quote=p.get("cotizacion").asString();var revisada=post(admin,gestionPedido(p),decisionPedido(p,"REVISAR"));status(revisada,200);p=JSON.readTree(revisada.body());var solicitud=solicitarCorreccion(p);var r=post(admin,correcciones(p,true),solicitud);status(r,200);p=JSON.readTree(r.body());assertThat(p.get("estado").asString()).isEqualTo("CORRECCION_SOLICITADA");status(post(admin,correcciones(p,true),solicitud),200);
         assertThat(get(c,correcciones(p,false)).body()).doesNotContain("MOTIVO PRIVADO");assertThat(get(admin,correcciones(p,true)).body()).contains("MOTIVO PRIVADO");status(post(admin,gestionPedido(p),decisionPedido(p,"APROBAR")),409);assertThat(prepararRespuesta(c,p).get("habilitada").asBoolean()).isFalse();
         var f=pdfCorregido(c,p,pdf(5,false,false,1));assertThat(f.get("estado").asString()).isEqualTo("VALIDO");assertThat(JSON.readTree(get(c,"/api/cliente/pedidos/"+p.get("codigoPublico").asString()).body()).get("archivos")).isEqualTo(original.get("archivos"));
         var pre=prepararRespuesta(c,p);assertThat(pre.get("habilitada").asBoolean()).isTrue();var in=responderCorreccion(pre);r=post(c,correcciones(p,false)+"/respuesta",in);status(r,200);p=JSON.readTree(r.body());assertThat(p.get("estado").asString()).isEqualTo("PENDIENTE_REVISION");assertThat(p.get("archivos").get(0).get("archivo").asString()).isEqualTo(f.get("codigoPublico").asString());assertThat(p.get("oferta")).isEqualTo(original.get("oferta"));assertThat(contar("reserva_entrega")).isEqualTo(1);assertThat(contar("pedido")).isEqualTo(1);assertThat(contar("respuesta_correccion")).isEqualTo(1);
         status(post(c,correcciones(p,false)+"/respuesta",in),200);status(post(admin,gestionPedido(p),decisionPedido(p,"APROBAR")),409);r=post(admin,gestionPedido(p),decisionPedido(p,"REVISAR"));status(r,200);p=JSON.readTree(r.body());r=post(admin,gestionPedido(p),decisionPedido(p,"APROBAR"));status(r,200);p=JSON.readTree(r.body());assertThat(solicitudCorreccion(c,p).get("estado").asString()).isEqualTo("CERRADA");assertThat(contar("pago")).isZero();
         assertThatThrownBy(()->jdbc.update("UPDATE lamontana.respuesta_correccion SET mensaje='reescritura'")).isInstanceOf(DataAccessException.class);assertThatThrownBy(()->jdbc.update("DELETE FROM lamontana.solicitud_correccion_item")).isInstanceOf(DataAccessException.class);
-        app.close();arrancar();status(post(c,correcciones(p,false)+"/respuesta",in),200);assertThat(JSON.readTree(get(c,"/api/cliente/pedidos/"+p.get("codigoPublico").asString()).body())).isEqualTo(p);assertThat(contar("archivo_trabajo")).isEqualTo(2);assertThat(cotizacion(c,quote).get("estado").asString()).isEqualTo("CONFIRMADA");
+        app.close();arrancar();status(post(c,correcciones(p,false)+"/respuesta",in),200);assertThat(pedidoComparable(JSON.readTree(get(c,"/api/cliente/pedidos/"+p.get("codigoPublico").asString()).body()))).isEqualTo(pedidoComparable(p));assertThat(contar("archivo_trabajo")).isEqualTo(2);assertThat(cotizacion(c,quote).get("estado").asString()).isEqualTo("CONFIRMADA");
     }
     @Test void correccionesMaterialesDineroCupoUnicoYCancelacion()throws Exception{
         preparar();var slots=new ArrayList<Map<String,Object>>();for(int d=1;d<=5;d++)slots.add(franjaRetiro(d,"09:00","18:00",1,true));aceptar(put(admin,ruta(),retiroSolicitud(slots)));activar();var c=particularCotizacion("corregir-material");var p=pedidoRevision(c);var original=p;String quote=p.get("cotizacion").asString();status(post(admin,pagos(quote,true)+"/recibir",recibirPago("TRANSFERENCIA","10.00","CORRECCION-REC")),200);var payment=pagosVista(admin,quote,true).get("pagos").get(0);status(post(admin,pagos(quote,true)+"/aplicar",aplicarPago(payment,"10.00")),200);
@@ -648,7 +662,7 @@ class ActivacionConfiguracionIntegrationTest {
 
     @Test void correccionesPagoPrevioVencimientoDiferenciaYReplay()throws Exception{
         preparar();activar();String originalConfig=id;var c=particularCotizacion("corregir-puro");var p=pedidoRevision(c);String quote=p.get("cotizacion").asString();status(post(admin,pagos(quote,true)+"/recibir",recibirPago("TRANSFERENCIA","100.00","CORRECCION-PURO")),200);var pay=pagosVista(admin,quote,true).get("pagos").get(0);status(post(admin,pagos(quote,true)+"/aplicar",aplicarPago(pay,"20.00")),200);var r=post(admin,correcciones(p,true),solicitarCorreccion(p));status(r,200);p=JSON.readTree(r.body());var req=solicitudCorreccion(c,p);
-        adoptarCopia(copiarBase(originalConfig,UUID.randomUUID()));var modelo=comando();modelo.putAll(Map.of("modelo","CONDICIONAL","criterio","PAGO_PREVIO"));aceptar(put(admin,base()+"/modelo",modelo));var cfg=comando();cfg.put("pagos",Map.of("medios",List.of("TRANSFERENCIA"),"instruccionesTransferencia","Cuenta de prueba","vigenciaCotizacionMinutos",90,"exigirSena",false));aceptar(put(admin,base()+"/pagos",cfg));guardarFaseCopia(4);guardarFaseCopia(5);confirmarCopia(confirmarCopiaSolicitud());cooldown();activar();
+        adoptarCopia(copiarBase(originalConfig,UUID.randomUUID()));var modelo=comando();modelo.putAll(Map.of("modelo","CONDICIONAL","criterio","PAGO_PREVIO"));aceptar(put(admin,base()+"/modelo",modelo));var cfg=comando();cfg.put("pagos",conPoliticaArchivos(Map.of("medios",List.of("TRANSFERENCIA"),"instruccionesTransferencia","Cuenta de prueba","vigenciaCotizacionMinutos",90,"exigirSena",false)));aceptar(put(admin,base()+"/pagos",cfg));guardarFaseCopia(4);guardarFaseCopia(5);confirmarCopia(confirmarCopiaSolicitud());cooldown();activar();
         byte[] bytes=pdf(6,false,false,1);var input=ofertaPdf(bytes,6);input.put("reemplaza",quote);input.put("medioPago","TRANSFERENCIA");var q=cotizarCorreccion(c,p,req,input);String next=q.get("codigoPublico").asString();status(post(c,"/api/cliente/cotizaciones/"+next+"/aceptar",decisionCotizacion(q)),200);q=cotizacion(c,next);assertThat(JSON.readTree(get(c,archivos(next)).body()).get("carga").get("habilitada").asBoolean()).isFalse();status(post(c,archivos(next),inicioArchivo(q)),409);
         pay=pagosVista(admin,next,true).get("pagos").get(0);String total=q.get("oferta").get("total").asString();var appInput=aplicarPago(pay,total);status(post(admin,pagos(next,true)+"/aplicar",appInput),200);status(post(admin,pagos(next,true)+"/aplicar",appInput),200);assertThat(contar("pago")).isEqualTo(1);assertThat(pagosVista(c,quote,false).get("aplicado").asString()).isEqualTo("0.00");pdfAceptado(c,q,bytes);var pre=prepararRespuesta(c,p);assertThat(pre.get("habilitada").asBoolean()).isTrue();
         var future=java.time.Clock.offset(java.time.Clock.systemUTC(),Duration.ofHours(2));for(Class<?> type:List.of(ar.com.lamontana.cotizaciones.CotizacionService.class,ar.com.lamontana.pagos.PagoService.class,ar.com.lamontana.pedidos.PedidoService.class,ar.com.lamontana.pedidos.CorreccionPedidoService.class))org.springframework.test.util.ReflectionTestUtils.setField(app.getBean(type),"clock",future);status(get(c,correcciones(p,false)+"/respuesta"),409);input=ofertaPdf(bytes,6);input.put("reemplaza",next);input.put("medioPago","TRANSFERENCIA");var newer=cotizarCorreccion(c,p,req,input);String last=newer.get("codigoPublico").asString();status(post(c,"/api/cliente/cotizaciones/"+last+"/aceptar",decisionCotizacion(newer)),200);newer=cotizacion(c,last);
@@ -662,6 +676,116 @@ class ActivacionConfiguracionIntegrationTest {
         r=post(admin,correcciones(p,true),solicitarCorreccion(p));status(r,200);p=JSON.readTree(r.body());assertThat(contar("solicitud_correccion")).isEqualTo(2);assertThat(JSON.readTree(get(c,archivos(p.get("cotizacion").asString())+"/"+abandoned).body()).get("estado").asString()).isEqualTo("FALLIDO");assertThat(prepararRespuesta(c,p).get("habilitada").asBoolean()).isFalse();status(post(c,archivos(p.get("cotizacion").asString())+"/"+f.get("codigoPublico").asString()+"/aceptar",Map.of("operacion",UUID.randomUUID(),"sha256",f.get("sha256").asString())),409);pdfCorregido(c,p,pdf(5,false,false,0));r=post(c,correcciones(p,false)+"/respuesta",responderCorreccion(prepararRespuesta(c,p)));status(r,200);p=JSON.readTree(r.body());assertThat(contar("respuesta_correccion")).isEqualTo(2);assertThat(contar("pedido_item")).isEqualTo(1);assertThat(contar("reserva_entrega")).isEqualTo(1);
     }
 
+    @Test void pagosArchivosV42CargaPreviaRecuperacionYPurga()throws Exception{
+        preparar();
+        var m=comando();m.putAll(Map.of("modelo","CONDICIONAL","criterio","PAGO_PREVIO"));aceptar(put(admin,base()+"/modelo",m));
+        var policy=new HashMap<String,Object>();policy.putAll(Map.of("medios",List.of("TRANSFERENCIA"),"instruccionesTransferencia","Cuenta de prueba","vigenciaCotizacionMinutos",90,"exigirSena",false,"politicaArchivos",Map.of("plazoMinutos",60,"recordatorioMinutos",15,"retencionHoras",72)));
+        var cfg=comando();cfg.put("pagos",policy);
+        for(var invalida:List.of(Map.of("plazoMinutos",60,"recordatorioMinutos",60,"retencionHoras",72),Map.of("plazoMinutos",60,"recordatorioMinutos",15,"retencionHoras",25),Map.of("plazoMinutos",43201,"retencionHoras",72))){
+            var bad=new HashMap<String,Object>(policy);bad.put("politicaArchivos",invalida);var comandoInvalido=comando();comandoInvalido.put("pagos",bad);status(put(admin,base()+"/pagos",comandoInvalido),400);
+        }
+        aceptar(put(admin,base()+"/pagos",cfg));
+        var equipo=comando();equipo.putAll(Map.of("nombre","Global sin ubicación","formatos",List.of(formato),"admiteColor",false,"admiteDobleFaz",true,"capacidadHojas",500,"estado","OPERATIVA"));
+        aceptar(post(admin,base()+"/impresoras",equipo));String global=borrador.get("recursos").get("impresoras").get(2).get("codigoPublico").asString();activar();
+        var c=particularCotizacion("pagos-v42");
+        var primero=pedidoPagoV42(c);String q1=primero.get("cotizacion").asString();
+        assertThat(primero.get("estado").asString()).isEqualTo("PENDIENTE_REVISION");
+        assertThat(primero.get("condiciones").get("revisionHumana").asBoolean()).isFalse();
+        assertThat(primero.get("cobro").get("estado").asString()).isEqualTo("PENDIENTE_PAGO");
+        String file1=primero.get("archivos").get(0).get("archivo").asString();
+        assertThat(Files.exists(archivos.resolve("pdf").resolve(file1).resolve("original.pdf"))).isTrue();
+        status(get(c,archivos(q1)+"/"+file1+"/original"),200);
+        status(post(admin,produccion(primero)+"/iniciar",iniciarProduccion(primero)),409);
+        cubrirProduccion(primero);var actualizado=JSON.readTree(get(c,"/api/cliente/pedidos/"+primero.get("codigoPublico").asString()).body());
+        assertThat(actualizado.get("estado").asString()).isEqualTo("APROBADO");
+        var imprimir=iniciarProduccion(actualizado);imprimir.put("impresora",global);
+        status(post(admin,produccion(actualizado)+"/iniciar",imprimir),200); // Equipo global sin sucursal, autorización económica y SQL reales.
+
+        var tardio=pedidoPagoV42(c);String q2=tardio.get("cotizacion").asString(),oid=tardio.get("codigoPublico").asString();
+        jdbc.update("UPDATE lamontana.cobro_pedido SET fecha_limite=statement_timestamp()-interval '20 minutes',retener_hasta=statement_timestamp()-interval '20 minutes'+retencion_horas*interval '1 hour' WHERE id_pedido=?",tardio.get("numero").asLong());
+        String intento=informarPago(c,q2);
+        String evidencia=comprobantes(q2,false);var ini=post(c,evidencia,iniciarComprobante(intento,null));status(ini,200);
+        String comprobante=JSON.readTree(ini.body()).get("codigoPublico").asString();
+        assertThat(enviarComprobante(c,evidencia+"/"+comprobante+"/contenido",pdf(1,false,false,0)).get("estado").asString()).isEqualTo("VALIDO");
+        assertThat(pagosVista(c,q2,false).get("plazoPago").get("purgaSuspendida").asBoolean()).isTrue();
+        assertThat(pagosVista(c,q2,false).get("plazoPago").get("estado").asString()).isEqualTo("PAGO_INFORMADO_FUERA_TERMINO");
+        jdbc.update("UPDATE lamontana.cobro_pedido SET fecha_limite=statement_timestamp()-interval '100 hours',retener_hasta=statement_timestamp()-interval '100 hours'+retencion_horas*interval '1 hour' WHERE id_pedido=?",tardio.get("numero").asLong());
+        var worker=app.getBean(ar.com.lamontana.pagos.ConservacionArchivosScheduler.class);worker.ejecutar();
+        String file2=tardio.get("archivos").get(0).get("archivo").asString();assertThat(Files.exists(archivos.resolve("pdf").resolve(file2).resolve("original.pdf"))).isTrue();
+        var rechazo=Map.of("operacion",UUID.randomUUID(),"intento",intento,"motivo","Informe no acreditado; mantener la revisión manual");
+        status(post(admin,pagos(q2,true)+"/descartar",rechazo),200);worker.ejecutar();
+        assertThat(Files.exists(archivos.resolve("pdf").resolve(file2).resolve("original.pdf"))).isTrue();
+        var v=pagosVista(admin,q2,true).get("plazoPago");
+        String resolver="/api/operacion/pedidos/"+oid+"/cobro/resolver";
+        var decision=new HashMap<String,Object>(Map.of("operacion",UUID.randomUUID(),"version",v.get("version").asLong(),"accion","ACEPTAR_CONTINUAR","motivo","Se revisa el caso tardío"));
+        status(post(c,resolver,decision),403);status(post(admin,resolver,decision),409);
+        cubrirProduccion(tardio);v=pagosVista(admin,q2,true).get("plazoPago");decision.put("operacion",UUID.randomUUID());decision.put("version",v.get("version").asLong());
+        var resuelto=post(admin,resolver,decision);status(resuelto,200);status(post(admin,resolver,decision),200);
+        assertThat(JSON.readTree(get(c,"/api/cliente/pedidos/"+oid).body()).get("estado").asString()).isEqualTo("APROBADO");
+        assertThat(Files.exists(archivos.resolve("pdf").resolve(file2).resolve("original.pdf"))).isTrue();
+
+        var vencido=pedidoPagoV42(c);String q3=vencido.get("cotizacion").asString(),file3=vencido.get("archivos").get(0).get("archivo").asString();
+        jdbc.update("UPDATE lamontana.cobro_pedido SET fecha_limite=statement_timestamp()-interval '100 hours',retener_hasta=statement_timestamp()-interval '100 hours'+retencion_horas*interval '1 hour' WHERE id_pedido=?",vencido.get("numero").asLong());
+        worker.ejecutar();assertThat(Files.exists(archivos.resolve("pdf").resolve(file3))).isFalse();
+        status(get(c,archivos(q3)+"/"+file3+"/original"),410);
+        assertThat(JSON.readTree(get(c,"/api/cliente/pedidos/"+vencido.get("codigoPublico").asString()).body()).get("estado").asString()).isEqualTo("CANCELADO");
+        long eliminaciones=jdbc.queryForObject("SELECT count(*) FROM lamontana.evento_cobro_pedido WHERE tipo='CONTENIDO_ELIMINADO'",Long.class);
+        worker.ejecutar();assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.evento_cobro_pedido WHERE tipo='CONTENIDO_ELIMINADO'",Long.class)).isEqualTo(eliminaciones);
+
+        var cancelado=pedidoPagoV42(c);String q4=cancelado.get("cotizacion").asString(),file4=cancelado.get("archivos").get(0).get("archivo").asString();cubrirProduccion(cancelado);
+        cancelado=JSON.readTree(get(c,"/api/cliente/pedidos/"+cancelado.get("codigoPublico").asString()).body());
+        status(post(c,cancelarPedido(cancelado),cancelacionPedido(cancelado)),200);worker.ejecutar();
+        assertThat(Files.exists(archivos.resolve("pdf").resolve(file4).resolve("original.pdf"))).isTrue();status(get(c,archivos(q4)+"/"+file4+"/original"),410);
+        assertThat(pagosVista(admin,q4,true).get("plazoPago").get("estado").asString()).isEqualTo("RESOLUCION_FINANCIERA_PENDIENTE");
+
+        var dinero=pagosVista(admin,q4,true).get("pagos").get(0);
+        status(post(admin,pagos(q4,true)+"/devolver",devolverPago(dinero,cancelado.get("oferta").get("total").asString(),"DEV-V42-CANCELADO")),200);
+        worker.ejecutar();assertThat(Files.exists(archivos.resolve("pdf").resolve(file4))).isTrue(); // Falta cierre explícito.
+        var cv=pagosVista(admin,q4,true).get("plazoPago");
+        status(post(admin,"/api/operacion/pedidos/"+cancelado.get("codigoPublico").asString()+"/cobro/resolver",
+            Map.of("operacion",UUID.randomUUID(),"version",cv.get("version").asLong(),"accion","FINALIZAR_CANCELACION","motivo","Devolución realizada y verificada")),200);
+        worker.ejecutar();assertThat(Files.exists(archivos.resolve("pdf").resolve(file4))).isFalse();
+
+        var aviso=pedidoPagoV42(c);
+        jdbc.update("UPDATE lamontana.cobro_pedido SET fecha_limite=statement_timestamp()+interval '10 minutes',retener_hasta=statement_timestamp()+interval '10 minutes'+retencion_horas*interval '1 hour' WHERE id_pedido=?",aviso.get("numero").asLong());
+        worker.ejecutar();worker.ejecutar();assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.aviso_cobro_pedido WHERE id_pedido=?",Long.class,aviso.get("numero").asLong())).isEqualTo(1);
+        var av=pagosVista(admin,aviso.get("cotizacion").asString(),true).get("plazoPago");
+        Instant nueva=Instant.now().plusSeconds(7200);
+        status(post(admin,"/api/operacion/pedidos/"+aviso.get("codigoPublico").asString()+"/cobro/resolver",Map.of("operacion",UUID.randomUUID(),"version",av.get("version").asLong(),"accion","EXTENDER_PLAZO","nuevoLimite",nueva.toString(),"motivo","Plazo acordado con el cliente")),200);
+        var extendido=pagosVista(c,aviso.get("cotizacion").asString(),false).get("plazoPago");
+        assertThat(Instant.parse(extendido.get("retenerHasta").asString())).isEqualTo(Instant.parse(extendido.get("limite").asString()).plusSeconds(72*3600));
+        assertThat(contar("pedido")).isEqualTo(5); // La purga nunca borra la historia.
+    }
+
+    @Test void pagoManualV42ExigeSenaYRevisionSinAprobarSoloPorCobrar()throws Exception{
+        preparar();var m=comando();m.put("modelo","MANUAL");aceptar(put(admin,base()+"/modelo",m));
+        var pagos=comando();pagos.put("pagos",conPoliticaArchivos(Map.of("medios",List.of("EFECTIVO","TRANSFERENCIA"),"instruccionesTransferencia","Cuenta de prueba","vigenciaCotizacionMinutos",90,"exigirSena",true,"condicionSena","SIEMPRE","tipoSena","PORCENTAJE","valorSena","25")));aceptar(put(admin,base()+"/pagos",pagos));activar();
+        var c=particularCotizacion("pago-manual-v42");var p=pedidoPagoV42(c);
+        assertThat(p.get("condiciones").get("revisionHumana").asBoolean()).isTrue();
+        status(post(admin,gestionPedido(p),decisionPedido(p,"APROBAR")),409);
+        var r=post(admin,gestionPedido(p),decisionPedido(p,"REVISAR"));status(r,200);p=JSON.readTree(r.body());
+        status(post(admin,gestionPedido(p),decisionPedido(p,"APROBAR")),409);
+        cubrirProduccion(p);p=pedidoActual(p);assertThat(p.get("estado").asString()).isEqualTo("PENDIENTE_REVISION");
+        r=post(admin,gestionPedido(p),decisionPedido(p,"APROBAR"));status(r,200);
+        assertThat(JSON.readTree(r.body()).get("estado").asString()).isEqualTo("APROBADO");
+    }
+
+    private JsonNode pedidoPagoV42(HttpClient c)throws Exception{
+        byte[] bytes=pdf(5,false,false,0);var input=ofertaPdf(bytes,5);input.put("medioPago","TRANSFERENCIA");
+        var q=ofertaAceptada(c,input);pdfAceptado(c,q,bytes);
+        var r=post(c,confirmacionPedido(q.get("codigoPublico").asString()),confirmarPedido(revisarPedido(c,q)));status(r,200);return JSON.readTree(r.body());
+    }
+    private JsonNode pedidoComparable(JsonNode value){
+        var copy=(tools.jackson.databind.node.ObjectNode)JSON.readTree(value.toString());
+        if(copy.get("cobro") instanceof tools.jackson.databind.node.ObjectNode c){
+            c.remove("puedeResolver");for(var e:c.get("historial"))((tools.jackson.databind.node.ObjectNode)e).remove("actor");
+        }
+        return copy; // Mismos datos de negocio; permisos y nombres internos dependen del rol.
+    }
+    private void prepararManualSinAnticipo()throws Exception{
+        preparar();var m=comando();m.put("modelo","MANUAL");aceptar(put(admin,base()+"/modelo",m));
+        var p=comando();p.put("pagos",conPoliticaArchivos(Map.of("medios",List.of("EFECTIVO","TRANSFERENCIA"),"instruccionesTransferencia","Cuenta de prueba","vigenciaCotizacionMinutos",90,"exigirSena",false)));aceptar(put(admin,base()+"/pagos",p));
+    }
     private JsonNode pedidoRevision(HttpClient c)throws Exception{
         byte[] bytes=pdf(5,false,false,0);var q=ofertaAceptada(c,ofertaPdf(bytes,5));pdfAceptado(c,q,bytes);
         var r=post(c,confirmacionPedido(q.get("codigoPublico").asString()),confirmarPedido(revisarPedido(c,q)));status(r,200);return JSON.readTree(r.body());
@@ -673,18 +797,18 @@ class ActivacionConfiguracionIntegrationTest {
     private void permisoPedidos(String correo){jdbc.update("INSERT INTO lamontana.usuario_permiso(id_usuario,id_permiso,id_usuario_otorgante) SELECT u.id_usuario,p.id_permiso,(SELECT id_usuario FROM lamontana.usuario WHERE correo=?) FROM lamontana.usuario u,lamontana.permiso p WHERE u.correo=? AND p.codigo='GESTIONAR_PEDIDOS'",EMAIL,correo);}
 
     @Test void revisionPedidoPermisoAdministrableYCancelacionAutomatica()throws Exception{
-        preparar();var pagos=comando();pagos.put("pagos",Map.of("medios",List.of("EFECTIVO","TRANSFERENCIA"),"instruccionesTransferencia","Cuenta local elegida","vigenciaCotizacionMinutos",90,"exigirSena",true,"condicionSena","SUPERAR_UMBRAL_APROBACION","tipoSena","PORCENTAJE","valorSena","25","umbralAprobacion","10000"));aceptar(put(admin,base()+"/pagos",pagos));activar();
+        preparar();var pagos=comando();pagos.put("pagos",conPoliticaArchivos(Map.of("medios",List.of("EFECTIVO","TRANSFERENCIA"),"instruccionesTransferencia","Cuenta local elegida","vigenciaCotizacionMinutos",90,"exigirSena",true,"condicionSena","SUPERAR_UMBRAL_APROBACION","tipoSena","PORCENTAJE","valorSena","25","umbralAprobacion","10000")));aceptar(put(admin,base()+"/pagos",pagos));activar();
         var permisos=List.of("GESTIONAR_PEDIDOS","ACREDITAR_PAGO","REGISTRAR_COBRO","REGISTRAR_DEVOLUCION");var empleado=new HashMap<String,Object>(Map.of("nombre","Usuario","apellido","Operación","correo","revision-total@example.test","contrasena",CLAVE,"sucursales",List.of(a),"permisos",permisos));var alta=post(admin,"/api/admin/empleados",empleado);status(alta,201);String idEmpleado=JSON.readTree(alta.body()).get("codigoPublico").asString();empleado.remove("contrasena");empleado.put("version",0);empleado.put("estado","ACTIVO");status(put(admin,"/api/admin/empleados/"+idEmpleado,empleado),200);
         var c=particularCotizacion("revision-auto");var p=pedidoRevision(c);assertThat(p.get("estado").asString()).isEqualTo("APROBADO");var r=post(c,cancelarPedido(p),cancelacionPedido(p));status(r,200);var finalizado=JSON.readTree(r.body());assertThat(finalizado.get("estado").asString()).isEqualTo("CANCELADO");assertThat(finalizado.get("aprobadaEn")).isEqualTo(p.get("aprobadaEn"));assertThat(finalizado.get("estadoReserva").asString()).isEqualTo("LIBERADA");
     }
     @Test void revisionPedidoD1PrivacidadAprobacionYReinicio()throws Exception{
-        preparar();activar();var c=particularCotizacion("revision-d1");var p=pedidoRevision(c);var ea=empleadoArchivos("revision-a",a);permisoPedidos("revision-a@example.test");String path=gestionPedido(p),quote=p.get("cotizacion").asString();
+        prepararManualSinAnticipo();activar();var c=particularCotizacion("revision-d1");var p=pedidoRevision(c);var ea=empleadoArchivos("revision-a",a);permisoPedidos("revision-a@example.test");String path=gestionPedido(p),quote=p.get("cotizacion").asString();
         status(post(ea,path,decisionPedido(p,"APROBAR")),409);
         String notes=path.replace("/gestion","/observaciones");var note=Map.of("operacion",UUID.randomUUID(),"version",p.get("version").asLong(),"importancia","CRITICA","texto","NOTA CONFIDENCIAL de operación");status(post(ea,notes,note),200);status(post(ea,notes,note),200);assertThat(contar("observacion_interna")).isEqualTo(1);
         var in=decisionPedido(p,"REVISAR");var r=post(ea,path,in);status(r,200);p=JSON.readTree(r.body());assertThat(p.get("estado").asString()).isEqualTo("PENDIENTE_REVISION");assertThat(p.get("version").asLong()).isEqualTo(2);status(post(ea,path,in),200);
         in=decisionPedido(p,"APROBAR");r=post(ea,path,in);status(r,200);p=JSON.readTree(r.body());assertThat(p.get("estado").asString()).isEqualTo("APROBADO");assertThat(p.get("version").asLong()).isEqualTo(3);assertThat(p.get("aprobadaEn").isNull()).isFalse();assertThat(p.get("estadoReserva").asString()).isEqualTo("ACTIVA");
         var visible=get(c,"/api/cliente/pedidos/"+p.get("codigoPublico").asString());status(visible,200);assertThat(visible.body()).doesNotContain("DETALLE INTERNO","CONFIDENCIAL","observaciones","revisor");assertThat(get(ea,path).body()).contains("DETALLE INTERNO","CONFIDENCIAL","Empleado PDF");
-        assertThat(contar("pago")).isZero();assertThat(contar("historial_estado_pedido")).isEqualTo(3);assertThat(pagosVista(c,quote,false).get("anticipoActual").asString()).isNotEqualTo("0.00");assertThat(pagosVista(c,quote,false).get("aplicado").asString()).isEqualTo("0.00");
+        assertThat(contar("pago")).isZero();assertThat(contar("historial_estado_pedido")).isEqualTo(3);assertThat(pagosVista(c,quote,false).get("anticipoActual").asString()).isEqualTo("0.00");assertThat(pagosVista(c,quote,false).get("aplicado").asString()).isEqualTo("0.00");
         status(post(ea,path,decisionPedido(p,"RECHAZAR")),409);assertThat(JSON.readTree(get(ea,"/api/operacion/sucursales/"+a+"/pedidos?estado=APROBADO").body()).get("total").asLong()).isEqualTo(1);assertThat(JSON.readTree(get(c,"/api/cliente/pedidos?estado=PENDIENTE_REVISION").body()).get("total").asLong()).isZero();
         app.close();arrancar();status(post(ea,path,in),200);assertThat(contar("historial_estado_pedido")).isEqualTo(3);assertThat(JSON.readTree(get(c,"/api/cliente/pedidos/"+p.get("codigoPublico").asString()).body())).isEqualTo(p);
     }
@@ -730,10 +854,19 @@ class ActivacionConfiguracionIntegrationTest {
         var q3=ofertaAceptada(c,ofertaPdf(pdf,3));pdfAceptado(c,q3,pdf);publicar(null,"4.00",false,false);status(get(c,confirmacionPedido(q3.get("codigoPublico").asString())),409);assertThat(contar("pedido")).isEqualTo(2);
     }
     @org.junit.jupiter.params.ParameterizedTest @org.junit.jupiter.params.provider.ValueSource(strings={"PAGO_PREVIO","SENA"})
-    void pedidosVariantesPurasRevalidanDineroAntesDeConfirmar(String criterion)throws Exception{
-        preparar();var m=comando();m.putAll(Map.of("modelo","CONDICIONAL","criterio",criterion));aceptar(put(admin,base()+"/modelo",m));var policy=new HashMap<String,Object>(Map.of("medios",criterion.equals("PAGO_PREVIO")?List.of("TRANSFERENCIA"):List.of("TRANSFERENCIA","EFECTIVO"),"instruccionesTransferencia","Cuenta de prueba","vigenciaCotizacionMinutos",90,"exigirSena",criterion.equals("SENA")));if(criterion.equals("SENA"))policy.putAll(Map.of("condicionSena","SIEMPRE","tipoSena","PORCENTAJE","valorSena","25"));var cfg=comando();cfg.put("pagos",policy);aceptar(put(admin,base()+"/pagos",cfg));activar();var c=particularCotizacion("pedido-puro");byte[] pdf=pdf(3,false,false,0);var input=ofertaPdf(pdf,3);input.put("medioPago","TRANSFERENCIA");var q=ofertaAceptada(c,input);String quote=q.get("codigoPublico").asString(),path=confirmacionPedido(quote),ruta=pagos(quote,true);String amount=criterion.equals("PAGO_PREVIO")?q.get("oferta").get("total").asString():q.get("oferta").get("condiciones").get("senaRequerida").asString();
-        status(post(admin,ruta+"/recibir",recibirPago("TRANSFERENCIA",amount,"PED-PURO-01")),200);var p=pagosVista(admin,quote,true).get("pagos").get(0);status(post(admin,ruta+"/aplicar",aplicarPago(p,amount)),200);pdfAceptado(c,q,pdf);var in=confirmarPedido(revisarPedido(c,q));p=pagosVista(admin,quote,true).get("pagos").get(0);status(post(admin,ruta+"/devolver",devolverPago(p,amount,"PED-PURO-DEV")),200);assertThat(revisarPedido(c,q).get("habilitada").asBoolean()).isFalse();status(post(c,path,in),409);assertThat(contar("pedido")).isZero();status(post(admin,ruta+"/recibir",recibirPago("TRANSFERENCIA",amount,"PED-PURO-02")),200);p=pagosVista(admin,quote,true).get("pagos").get(1);status(post(admin,ruta+"/aplicar",aplicarPago(p,amount)),200);var r=post(c,path,in);status(r,200);assertThat(JSON.readTree(r.body()).get("estado").asString()).isEqualTo("APROBADO");assertThat(contar("pedido")).isEqualTo(1);
+    void pedidosVariantesPurasSeCreanAntesDeCobrarYRevalidanProduccion(String criterion)throws Exception{
+        preparar();var m=comando();m.putAll(Map.of("modelo","CONDICIONAL","criterio",criterion));aceptar(put(admin,base()+"/modelo",m));var policy=new HashMap<String,Object>(conPoliticaArchivos(Map.of("medios",criterion.equals("PAGO_PREVIO")?List.of("TRANSFERENCIA"):List.of("TRANSFERENCIA","EFECTIVO"),"instruccionesTransferencia","Cuenta de prueba","vigenciaCotizacionMinutos",90,"exigirSena",criterion.equals("SENA"))));if(criterion.equals("SENA"))policy.putAll(Map.of("condicionSena","SIEMPRE","tipoSena","PORCENTAJE","valorSena","25"));var cfg=comando();cfg.put("pagos",policy);aceptar(put(admin,base()+"/pagos",cfg));activar();var c=particularCotizacion("pedido-puro");byte[] pdf=pdf(3,false,false,0);var input=ofertaPdf(pdf,3);input.put("medioPago","TRANSFERENCIA");var q=ofertaAceptada(c,input);String quote=q.get("codigoPublico").asString(),path=confirmacionPedido(quote),ruta=pagos(quote,true);String amount=criterion.equals("PAGO_PREVIO")?q.get("oferta").get("total").asString():q.get("oferta").get("condiciones").get("senaRequerida").asString();
+        pdfAceptado(c,q,pdf);var in=confirmarPedido(revisarPedido(c,q));var creado=post(c,path,in);status(creado,200);var pedido=JSON.readTree(creado.body());
+        assertThat(pedido.get("estado").asString()).isEqualTo("PENDIENTE_REVISION");assertThat(pedido.get("condiciones").get("revisionHumana").asBoolean()).isFalse();
+        status(post(admin,produccion(pedido)+"/iniciar",iniciarProduccion(pedido)),409);
+        status(post(admin,ruta+"/recibir",recibirPago("TRANSFERENCIA",amount,"PED-PURO-01")),200);var pago=pagosVista(admin,quote,true).get("pagos").get(0);
+        status(post(admin,ruta+"/aplicar",aplicarPago(pago,amount)),200);pedido=pedidoActual(pedido);assertThat(pedido.get("estado").asString()).isEqualTo("APROBADO");
+        pago=pagosVista(admin,quote,true).get("pagos").get(0);status(post(admin,ruta+"/devolver",devolverPago(pago,amount,"PED-PURO-DEV")),200);
+        status(post(admin,produccion(pedido)+"/iniciar",iniciarProduccion(pedido)),409);
+        assertThat(JSON.readTree(get(c,archivos(quote)).body()).get("carga").get("habilitada").asBoolean()).isFalse(); // Ya confirmado, no por falta de pago.
+        assertThat(contar("pedido")).isEqualTo(1);
     }
+
     @Test void pedidosVencimientoYBloqueoDeSucursalNoCreanReservas()throws Exception{
         preparar();activar();var c=particularCotizacion("pedido-vencido");byte[] pdf=pdf(3,false,false,0);var q=ofertaAceptada(c,ofertaPdf(pdf,3));pdfAceptado(c,q,pdf);var rev=revisarPedido(c,q);String path=confirmacionPedido(q.get("codigoPublico").asString());var in=confirmarPedido(rev);var invalid=new HashMap<>(in);invalid.put("condicionesAceptadas",false);status(post(c,path,invalid),400);
         jdbc.update("UPDATE lamontana.sucursal SET estado='DESACTIVADA',version=version+1 WHERE codigo_publico=?",UUID.fromString(a));status(post(c,path,in),409);jdbc.update("UPDATE lamontana.sucursal SET estado='ACTIVA',version=version+1 WHERE codigo_publico=?",UUID.fromString(a));
@@ -826,7 +959,7 @@ class ActivacionConfiguracionIntegrationTest {
     private JsonNode listaComprobantes(HttpClient c,String path)throws Exception{var r=get(c,path);status(r,200);return JSON.readTree(r.body());}
 
     @Test void comprobantesAntesDeAcreditarNoCreanDineroYNacenConFinalidadPrivada()throws Exception{
-        preparar();var m=comando();m.putAll(Map.of("modelo","CONDICIONAL","criterio","PAGO_PREVIO"));aceptar(put(admin,base()+"/modelo",m));var config=comando();config.put("pagos",Map.of("medios",List.of("TRANSFERENCIA"),"instruccionesTransferencia","Cuenta bancaria de prueba","vigenciaCotizacionMinutos",90,"exigirSena",false));aceptar(put(admin,base()+"/pagos",config));activar();var c=particularCotizacion("evidencia-previa");byte[] bytes=pdf(3,false,false,0);var input=ofertaPdf(bytes,3);input.put("medioPago","TRANSFERENCIA");var q=ofertaAceptada(c,input);String quote=q.get("codigoPublico").asString(),intento=informarPago(c,quote),base=comprobantes(quote,false);
+        preparar();var m=comando();m.putAll(Map.of("modelo","CONDICIONAL","criterio","PAGO_PREVIO"));aceptar(put(admin,base()+"/modelo",m));var config=comando();config.put("pagos",conPoliticaArchivos(Map.of("medios",List.of("TRANSFERENCIA"),"instruccionesTransferencia","Cuenta bancaria de prueba","vigenciaCotizacionMinutos",90,"exigirSena",false)));aceptar(put(admin,base()+"/pagos",config));activar();var c=particularCotizacion("evidencia-previa");byte[] bytes=pdf(3,false,false,0);var input=ofertaPdf(bytes,3);input.put("medioPago","TRANSFERENCIA");var q=ofertaAceptada(c,input);String quote=q.get("codigoPublico").asString(),intento=informarPago(c,quote),base=comprobantes(quote,false);
         status(post(c,archivos(quote),inicioArchivo(q)),409);var inicio=iniciarComprobante(intento,null);var response=post(c,base,inicio);status(response,200);String file=JSON.readTree(response.body()).get("codigoPublico").asString();status(post(c,base,inicio),200);assertThat(contar("archivo_almacenado")).isEqualTo(1);assertThat(contar("comprobante_pago")).isEqualTo(1);
         var result=enviarComprobante(c,base+"/"+file+"/contenido",bytes);assertThat(result.get("estado").asString()).isEqualTo("VALIDO");assertThat(result.get("paginas").asInt()).isEqualTo(3);assertThat(result.get("origen").asString()).isEqualTo("TRANSFERENCIA_INFORMADA");assertThat(contar("pago")).isZero();assertThat(contar("archivo_trabajo")).isZero();assertThat(contar("aceptacion_vista_previa")).isZero();status(post(c,archivos(quote),inicioArchivo(q)),409);
         assertThat(enviarComprobante(c,base+"/"+file+"/contenido",new byte[]{0}).get("codigoPublico").asString()).isEqualTo(file);assertThat(antivirus.ultimo).isEqualTo(bytes);var original=binario(c,base+"/"+file+"/original");assertThat(original.body()).isEqualTo(bytes);assertThat(original.headers().firstValue("Cache-Control").orElse("")).contains("no-store","private");assertThat(original.headers().firstValue("Content-Disposition").orElse("")).contains("attachment");assertThat(binario(c,base+"/"+file+"/paginas/2").body()).startsWith(new byte[]{(byte)137,80,78,71});status(get(c,base+"/"+file+"/paginas/0"),400);status(get(c,archivos(quote)+"/"+file),404);
@@ -909,13 +1042,109 @@ class ActivacionConfiguracionIntegrationTest {
         var sin=HttpRequest.newBuilder(uri(pagos(quote,true)+"/recibir")).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(recibirPago("EFECTIVO","1","CSRF")))).build();status(admin.send(sin,HttpResponse.BodyHandlers.ofString()),403);
     }
     @org.junit.jupiter.params.ParameterizedTest @org.junit.jupiter.params.provider.ValueSource(strings={"PAGO_PREVIO","SENA"})
-    void pagosSoloDineroAplicadoDesbloqueaPdfYDevolucionRevocaGate(String criterion)throws Exception{
-        preparar();var m=comando();m.putAll(Map.of("modelo","CONDICIONAL","criterio",criterion));aceptar(put(admin,base()+"/modelo",m));var policy=new HashMap<String,Object>(Map.of("medios",criterion.equals("PAGO_PREVIO")?List.of("TRANSFERENCIA"):List.of("TRANSFERENCIA","EFECTIVO"),"instruccionesTransferencia","Cuenta de prueba","vigenciaCotizacionMinutos",90,"exigirSena",criterion.equals("SENA")));if(criterion.equals("SENA"))policy.putAll(Map.of("condicionSena","SIEMPRE","tipoSena","PORCENTAJE","valorSena","25"));var cfg=comando();cfg.put("pagos",policy);aceptar(put(admin,base()+"/pagos",cfg));activar();var c=particularCotizacion("gate-dinero");byte[] pdf=pdf(3,false,false,0);var input=ofertaPdf(pdf,3);input.put("medioPago","TRANSFERENCIA");var q=ofertaAceptada(c,input);String quote=q.get("codigoPublico").asString(),ruta=pagos(quote,true);String amount=criterion.equals("PAGO_PREVIO")?q.get("oferta").get("total").asString():q.get("oferta").get("condiciones").get("senaRequerida").asString();
-        status(post(c,archivos(quote),inicioArchivo(q)),409);status(post(admin,ruta+"/recibir",recibirPago("TRANSFERENCIA",amount,"GATE-01")),200);status(post(c,archivos(quote),inicioArchivo(q)),409);var p=pagosVista(admin,quote,true).get("pagos").get(0);status(post(admin,ruta+"/aplicar",aplicarPago(p,amount)),200);assertThat(JSON.readTree(get(c,archivos(quote)).body()).get("carga").get("habilitada").asBoolean()).isTrue();var f=post(c,archivos(quote),inicioArchivo(q));status(f,200);String file=JSON.readTree(f.body()).get("codigoPublico").asString();assertThat(cargarPdf(c,quote,file,pdf).get("estado").asString()).isEqualTo("VALIDO");
-        p=pagosVista(admin,quote,true).get("pagos").get(0);status(post(admin,ruta+"/devolver",devolverPago(p,amount,"GATE-DEV")),200);assertThat(JSON.readTree(get(c,archivos(quote)).body()).get("carga").get("habilitada").asBoolean()).isFalse();assertThat(binario(c,archivos(quote)+"/"+file+"/original").body()).isEqualTo(pdf);status(post(c,archivos(quote),inicioArchivo(q)),409);
-        if(criterion.equals("SENA")){status(post(admin,ruta+"/recibir",recibirPago("EFECTIVO",amount,"GATE-CASH")),200);p=pagosVista(admin,quote,true).get("pagos").get(1);status(post(admin,ruta+"/aplicar",aplicarPago(p,amount)),200);assertThat(JSON.readTree(get(c,archivos(quote)).body()).get("carga").get("habilitada").asBoolean()).isFalse();}
+    void pagosNoBloqueanPdfYDevolucionConservaAccesoPrivado(String criterion)throws Exception{
+        preparar();var m=comando();m.putAll(Map.of("modelo","CONDICIONAL","criterio",criterion));aceptar(put(admin,base()+"/modelo",m));var policy=new HashMap<String,Object>(conPoliticaArchivos(Map.of("medios",criterion.equals("PAGO_PREVIO")?List.of("TRANSFERENCIA"):List.of("TRANSFERENCIA","EFECTIVO"),"instruccionesTransferencia","Cuenta de prueba","vigenciaCotizacionMinutos",90,"exigirSena",criterion.equals("SENA"))));if(criterion.equals("SENA"))policy.putAll(Map.of("condicionSena","SIEMPRE","tipoSena","PORCENTAJE","valorSena","25"));var cfg=comando();cfg.put("pagos",policy);aceptar(put(admin,base()+"/pagos",cfg));activar();var c=particularCotizacion("gate-dinero");byte[] pdf=pdf(3,false,false,0);var input=ofertaPdf(pdf,3);input.put("medioPago","TRANSFERENCIA");var q=ofertaAceptada(c,input);String quote=q.get("codigoPublico").asString(),ruta=pagos(quote,true);String amount=criterion.equals("PAGO_PREVIO")?q.get("oferta").get("total").asString():q.get("oferta").get("condiciones").get("senaRequerida").asString();
+        assertThat(JSON.readTree(get(c,archivos(quote)).body()).get("carga").get("habilitada").asBoolean()).isTrue();status(post(admin,ruta+"/recibir",recibirPago("TRANSFERENCIA",amount,"GATE-01")),200);assertThat(JSON.readTree(get(c,archivos(quote)).body()).get("carga").get("habilitada").asBoolean()).isTrue();var p=pagosVista(admin,quote,true).get("pagos").get(0);status(post(admin,ruta+"/aplicar",aplicarPago(p,amount)),200);assertThat(JSON.readTree(get(c,archivos(quote)).body()).get("carga").get("habilitada").asBoolean()).isTrue();var f=post(c,archivos(quote),inicioArchivo(q));status(f,200);String file=JSON.readTree(f.body()).get("codigoPublico").asString();assertThat(cargarPdf(c,quote,file,pdf).get("estado").asString()).isEqualTo("VALIDO");
+        p=pagosVista(admin,quote,true).get("pagos").get(0);status(post(admin,ruta+"/devolver",devolverPago(p,amount,"GATE-DEV")),200);assertThat(JSON.readTree(get(c,archivos(quote)).body()).get("carga").get("habilitada").asBoolean()).isTrue();assertThat(binario(c,archivos(quote)+"/"+file+"/original").body()).isEqualTo(pdf);status(post(c,archivos(quote),inicioArchivo(q)),200);
+        if(criterion.equals("SENA")){status(post(admin,ruta+"/recibir",recibirPago("EFECTIVO",amount,"GATE-CASH")),200);p=pagosVista(admin,quote,true).get("pagos").get(1);status(post(admin,ruta+"/aplicar",aplicarPago(p,amount)),200);assertThat(JSON.readTree(get(c,archivos(quote)).body()).get("carga").get("habilitada").asBoolean()).isTrue();}
     }
 
+
+    /** HTTP real + PDFBox + antivirus de ensayo: presupuesto antes de entrega/pago y cierre atómico. */
+    private void clientePolitica()throws Exception{var pagos=JSON.readValue(borrador.get("pagos").toString(),HashMap.class);pagos.put("umbralAprobacion","10");var in=comando();in.put("pagos",pagos);aceptar(put(admin,base()+"/pagos",in));}
+    private String preparaciones(JsonNode p){return "/api/cliente/preparaciones/"+p.get("codigoPublico").asString();}
+    private JsonNode preparacionLeida(HttpClient c,JsonNode p)throws Exception{var r=get(c,preparaciones(p));status(r,200);return JSON.readTree(r.body());}
+    private JsonNode prepararCliente(HttpClient c,boolean aceptar)throws Exception{
+        var start=post(c,"/api/cliente/preparaciones",null);status(start,200);var p=JSON.readTree(start.body());String path=preparaciones(p);
+        var cargar=post(c,path+"/archivos",Map.of("operacion",UUID.randomUUID(),"nombre","Mi trabajo.pdf"));status(cargar,200);var f=JSON.readTree(cargar.body());String file=f.get("codigoPublico").asString();
+        var pdf=pdf(3,false,false,0);var recibido=c.send(requestPdf(c,path+"/archivos/"+file+"/contenido",pdf),HttpResponse.BodyHandlers.ofString());status(recibido,200);f=JSON.readTree(recibido.body());assertThat(f.get("estado").asString()).isEqualTo("VALIDO");assertThat(f.get("paginas").asInt()).isEqualTo(3);assertThat(contar("pago")).isZero();assertThat(contar("pedido")).isZero();
+        if(aceptar)status(post(c,path+"/archivos/"+file+"/aceptar",Map.of("operacion",UUID.randomUUID(),"sha256",f.get("sha256").asString())),200);
+        p=preparacionLeida(c,p);var trabajo=JSON.readTree(JSON.writeValueAsString(ofertaPdf(pdf,3))).get("items").get(0).get("trabajo");
+        var budget=post(c,path+"/presupuesto",Map.of("operacion",UUID.randomUUID(),"version",p.get("version").asLong(),"configuracion",id,"revisionComercial",comercial,"items",List.of(Map.of("archivo",file,"trabajo",trabajo))));status(budget,200);p=JSON.readTree(budget.body());assertThat(p.get("presupuesto").get("subtotal").asString()).isEqualTo("20.00");return p;
+    }
+    private JsonNode cotizarCliente(HttpClient c,JsonNode p,String modalidad,String destino)throws Exception{
+        var pref=new HashMap<String,Object>();pref.put("modalidad",modalidad);pref.put("medioPago","TRANSFERENCIA");
+        if(modalidad.equals("RETIRO_SUCURSAL"))pref.put("destinoRetiro",destino);
+        if(modalidad.equals("RETIRO_PUNTO_ENTREGA"))pref.put("punto",destino);
+        if(modalidad.equals("ENVIO_DOMICILIO"))pref.put("direccion",Map.of("calle","Casa","numero","20","referencias","Timbre","territorio",territorio()));
+        var r=post(c,preparaciones(p)+"/cotizar",Map.of("operacion",UUID.randomUUID(),"version",p.get("version").asLong(),"preferencias",pref));status(r,200);return JSON.readTree(r.body());
+    }
+    private Map<String,Object> confirmarCliente(JsonNode checkout){return new HashMap<>(Map.of("operacion",UUID.randomUUID(),"version",checkout.get("preparacion").get("version").asLong(),"cotizacion",checkout.get("cotizacion").get("codigoPublico").asString(),"huella",checkout.get("huella").asString(),"condicionesAceptadas",true));}
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings={"MATRIZ","OTRA","PUNTO","DOMICILIO"})
+    void clienteTresEtapasPresupuestoDestinoYConfirmacionReal(String variante)throws Exception{
+        preparar();clientePolitica();String punto=null;
+        if(variante.equals("PUNTO")){
+            guardar("1","1",List.of("RETIRO_SUCURSAL","RETIRO_PUNTO_ENTREGA","ENVIO_DOMICILIO"),List.of(horario(a,semana("09:00","18:00")),horario(b,semana("09:00","18:00"))));
+            var in=comando();in.putAll(Map.of("codigo","CLIENTE","nombre","Punto cliente","calle","Prueba","numero","10","localidad","Localidad","provincia","Provincia","codigoPostal","1234","zonaHoraria","America/Argentina/Buenos_Aires","sucursales",List.of(Map.of("sucursal",a,"costo","2.50","habilitado",true,"franjas",List.of(Map.of("dia",2,"apertura","09:00","cierre","18:00","capacidadPedidos",5,"habilitada",true))))));aceptar(post(admin,ruta()+"/puntos",in));punto=jdbc.queryForObject("SELECT codigo_publico::text FROM lamontana.punto_entrega",String.class);
+        }
+        if(variante.equals("OTRA")){for(var printer:borrador.get("recursos").get("impresoras"))if(!printer.get("sucursal").isNull()&&printer.get("sucursal").asString().equals(b)){var estado=comando();estado.putAll(Map.of("estado","DESHABILITADA","motivo","Reubicar el equipo fuera del destino de retiro"));aceptar(post(admin,base()+"/impresoras/"+printer.get("codigoPublico").asString()+"/estado",estado));var cambio=comando();cambio.putAll(Map.of("nombre",printer.get("nombre").asString(),"formatos",List.of(formato),"admiteColor",false,"admiteDobleFaz",true,"capacidadHojas",2,"estado","OPERATIVA"));aceptar(put(admin,base()+"/impresoras/"+printer.get("codigoPublico").asString(),cambio));estado=comando();estado.putAll(Map.of("estado","OPERATIVA","motivo","Equipo global disponible sin ubicación productiva asignada"));aceptar(post(admin,base()+"/impresoras/"+printer.get("codigoPublico").asString()+"/estado",estado));}}
+        activar();if(punto!=null)status(put(admin,"/api/admin/puntos-entrega/disponibilidad/"+punto,Map.of("operacion",UUID.randomUUID(),"version",0,"estado","HABILITADO")),200);var c=particularCotizacion("cliente-"+variante);var p=prepararCliente(c,true);
+        String modalidad=variante.equals("PUNTO")?"RETIRO_PUNTO_ENTREGA":variante.equals("DOMICILIO")?"ENVIO_DOMICILIO":"RETIRO_SUCURSAL";
+        var view=cotizarCliente(c,p,modalidad,variante.equals("OTRA")?b:variante.equals("PUNTO")?punto:a);var quote=view.get("cotizacion");assertThat(quote.get("oferta").get("origenGlobal").asBoolean()).isTrue();assertThat(quote.get("oferta").get("sucursal").get("codigoPublico").asString()).isEqualTo(a);
+        assertThat(quote.get("oferta").get("subtotal").asString()).isEqualTo("20.00");
+        var confirm=confirmarCliente(view);if(variante.equals("DOMICILIO"))confirm.put("contacto",Map.of("receptor","Cliente","telefono","123456789"));
+        status(post(c,"/api/cliente/cotizaciones/"+quote.get("codigoPublico").asString()+"/confirmacion",Map.of("operacion",UUID.randomUUID(),"version",1,"huella","0".repeat(64),"condicionesAceptadas",true)),409);
+        var response=post(c,preparaciones(p)+"/confirmar",confirm);status(response,200);var order=JSON.readTree(response.body());assertThat(order.get("estado").asString()).isEqualTo("PENDIENTE_REVISION");assertThat(order.get("reserva").get("origen").asString()).isEqualTo(a);assertThat(order.get("reserva").get("destino").asString()).isEqualTo(variante.equals("OTRA")?b:variante.equals("PUNTO")?punto:variante.equals("MATRIZ")?a:order.get("reserva").get("destino").asString());
+        assertThat(order.get("retiroConTraslado").asBoolean()).isEqualTo(variante.equals("OTRA"));assertThat(order.get("cobro").get("estado").asString()).isEqualTo("PENDIENTE_PAGO");
+        assertThat(post(c,preparaciones(p)+"/confirmar",confirm).body()).isEqualTo(response.body());assertThat(contar("pedido")).isEqualTo(1);assertThat(contar("reserva_entrega")).isEqualTo(1);assertThat(contar("pago")).isZero();
+        var after=preparacionLeida(c,p);assertThat(after.get("estado").asString()).isEqualTo("CONFIRMADA");assertThat(after.get("pedido").asString()).isEqualTo(order.get("codigoPublico").asString());
+        assertThat(binario(c,preparaciones(p)+"/archivos/"+p.get("archivos").get(0).get("codigoPublico").asString()+"/original").statusCode()).isEqualTo(410);
+        assertThat(binario(c,"/api/cliente/cotizaciones/"+quote.get("codigoPublico").asString()+"/archivos/"+order.get("archivos").get(0).get("archivo").asString()+"/original").statusCode()).isEqualTo(200);
+        status(get(particularCotizacion("ajeno-"+variante),preparaciones(p)),404);
+    }
+    @Test void clienteRecotizaSinDuplicarPdfYRechazaAceptacionDesactualizada()throws Exception{
+        preparar();clientePolitica();activar();var c=particularCotizacion("cliente-recargar");var p=prepararCliente(c,true);var first=cotizarCliente(c,p,"RETIRO_SUCURSAL",a);var old=confirmarCliente(first);var next=cotizarCliente(c,first.get("preparacion"),"RETIRO_SUCURSAL",b);
+        assertThat(contar("archivo_almacenado")).isEqualTo(1);assertThat(contar("archivo_trabajo")).isEqualTo(2);assertThat(contar("aceptacion_vista_previa")).isEqualTo(1);status(post(c,preparaciones(p)+"/confirmar",old),409);assertThat(contar("pedido")).isZero();
+        var replay=cotizarCliente(c,next.get("preparacion"),"RETIRO_SUCURSAL",b);assertThat(replay.get("cotizacion").get("codigoPublico")).isEqualTo(next.get("cotizacion").get("codigoPublico"));assertThat(contar("cotizacion")).isEqualTo(2);
+        var response=post(c,preparaciones(p)+"/confirmar",confirmarCliente(replay));status(response,200);
+    }
+    @Test void clienteNoCreaPedidoSinAceptarPaginasNiConVersionAjena()throws Exception{
+        preparar();clientePolitica();activar();var c=particularCotizacion("cliente-preview");var p=prepararCliente(c,false);var view=cotizarCliente(c,p,"RETIRO_SUCURSAL",a);status(post(c,preparaciones(p)+"/confirmar",confirmarCliente(view)),409);assertThat(contar("pedido")).isZero();
+        String file=p.get("archivos").get(0).get("codigoPublico").asString();var other=particularCotizacion("cliente-preview-ajeno");assertThat(binario(other,preparaciones(p)+"/archivos/"+file+"/original").statusCode()).isEqualTo(404);
+        var request=HttpRequest.newBuilder(uri(preparaciones(p)+"/archivos/"+file+"/quitar")).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(Map.of("operacion",UUID.randomUUID())))).build();status(c.send(request,HttpResponse.BodyHandlers.ofString()),403);
+        status(post(c,preparaciones(p)+"/archivos/"+file+"/quitar",Map.of("operacion",UUID.randomUUID())),200);assertThat(binario(c,preparaciones(p)+"/archivos/"+file+"/original").statusCode()).isEqualTo(410);assertThat(preparacionLeida(c,p).get("presupuesto").isNull()).isTrue();
+    }
+
+
+    @Test void clientePagoInformadoNoAcreditaYCancelacionConservaHistoria()throws Exception{
+        preparar();clientePolitica();activar();var c=particularCotizacion("cliente-pago");var p=prepararCliente(c,true);var view=cotizarCliente(c,p,"RETIRO_SUCURSAL",a);var created=post(c,preparaciones(p)+"/confirmar",confirmarCliente(view));status(created,200);var order=JSON.readTree(created.body());String q=order.get("cotizacion").asString();informarPago(c,q);
+        var actual=pedidoActual(order);assertThat(actual.get("estado").asString()).isEqualTo("PENDIENTE_REVISION");assertThat(pagosVista(c,q,false).get("aplicado").asString()).isEqualTo("0.00");assertThat(actual.get("cobro").get("estado").asString()).isEqualTo("PAGO_INFORMADO");
+        jdbc.update("UPDATE lamontana.cobro_pedido SET fecha_limite=statement_timestamp()-interval '100 hours',retener_hasta=statement_timestamp()-interval '100 hours'+retencion_horas*interval '1 hour' WHERE id_pedido=?",order.get("numero").asLong());app.getBean(ar.com.lamontana.pagos.ConservacionArchivosScheduler.class).ejecutar();assertThat(pedidoActual(order).get("estado").asString()).isEqualTo("PENDIENTE_REVISION");
+        status(post(c,cancelarPedido(actual),cancelacionPedido(pedidoActual(actual))),200);assertThat(pedidoActual(actual).get("estado").asString()).isEqualTo("CANCELADO");assertThat(contar("pedido")).isEqualTo(1);assertThat(contar("intento_pago")).isEqualTo(1);assertThat(pedidoActual(actual).get("oferta")).isEqualTo(order.get("oferta"));
+    }
+    @Test void clienteRetencionAgotadaPurgaContenidoSinBorrarPedido()throws Exception{
+        preparar();clientePolitica();activar();var c=particularCotizacion("cliente-retencion");var p=prepararCliente(c,true);var view=cotizarCliente(c,p,"RETIRO_SUCURSAL",a);var created=post(c,preparaciones(p)+"/confirmar",confirmarCliente(view));status(created,200);var order=JSON.readTree(created.body());String q=order.get("cotizacion").asString(),file=order.get("archivos").get(0).get("archivo").asString();
+        jdbc.update("UPDATE lamontana.cobro_pedido SET fecha_limite=statement_timestamp()-interval '100 hours',retener_hasta=statement_timestamp()-interval '100 hours'+retencion_horas*interval '1 hour' WHERE id_pedido=?",order.get("numero").asLong());app.getBean(ar.com.lamontana.pagos.ConservacionArchivosScheduler.class).ejecutar();
+        assertThat(pedidoActual(order).get("estado").asString()).isEqualTo("CANCELADO");assertThat(contar("pedido")).isEqualTo(1);assertThat(contar("archivo_almacenado")).isEqualTo(1);assertThat(Files.exists(archivos.resolve("pdf").resolve(file).resolve("original.pdf"))).isFalse();assertThat(binario(c,"/api/cliente/cotizaciones/"+q+"/archivos/"+file+"/original").statusCode()).isEqualTo(410);
+        assertThat(pedidoActual(order).get("oferta")).isEqualTo(order.get("oferta"));assertThat(pedidoActual(order).get("historial").size()).isGreaterThan(1);
+    }
+
+    private JsonNode pedidoEnSucursal(HttpClient c,String origen)throws Exception{
+        byte[] bytes=pdf(5,false,false,1);var input=ofertaPdf(bytes,5);input.put("sucursal",origen);input.put("origenGlobal",false);var q=ofertaAceptada(c,input);pdfAceptado(c,q,bytes);
+        var r=post(c,confirmacionPedido(q.get("codigoPublico").asString()),confirmarPedido(revisarPedido(c,q)));status(r,200);return JSON.readTree(r.body());
+    }
+    @Test void adminGlobalReuneOrigenesYDestinosSinAlterarPermisosNiHistoria()throws Exception{
+        prepararManualSinAnticipo();activar();var c=particularCotizacion("admin-global");var other=particularCotizacion("admin-global-otro");
+        var prep=prepararCliente(c,true);var view=cotizarCliente(c,prep,"RETIRO_SUCURSAL",b);var created=post(c,preparaciones(prep)+"/confirmar",confirmarCliente(view));status(created,200);var traslado=JSON.readTree(created.body());var local=pedidoEnSucursal(c,a);var heredado=pedidoEnSucursal(other,b);
+        var all=get(admin,"/api/admin/pedidos");status(all,200);var lista=JSON.readTree(all.body());assertThat(lista.get("total").asInt()).isEqualTo(3);assertThat(lista.get("elementos").size()).isEqualTo(3);
+        var porId=new HashMap<String,JsonNode>();for(var row:lista.get("elementos"))porId.put(row.get("codigoPublico").asString(),row);
+        var fila=porId.get(traslado.get("codigoPublico").asString());assertThat(fila.get("destino").asString()).isEqualTo(traslado.get("reserva").get("nombre").asString());assertThat(fila.get("retiroConTraslado").asBoolean()).isTrue();
+        assertThat(porId.containsKey(heredado.get("codigoPublico").asString())).isTrue();
+        var empleado=empleadoArchivos("admin-global-empleado-b",b);var scoped=get(empleado,"/api/operacion/sucursales/"+b+"/pedidos");status(scoped,200);assertThat(JSON.readTree(scoped.body()).get("total").asInt()).isEqualTo(1);status(get(empleado,"/api/operacion/pedidos/"+traslado.get("codigoPublico").asString()),403);
+        assertThat(JSON.readTree(get(c,"/api/cliente/pedidos").body()).get("total").asInt()).isEqualTo(2);assertThat(JSON.readTree(get(other,"/api/cliente/pedidos").body()).get("total").asInt()).isEqualTo(1);
+        status(post(c,cancelarPedido(local),cancelacionPedido(local)),200);
+        var pendientes=get(admin,"/api/admin/pedidos?estado=PENDIENTE_REVISION");status(pendientes,200);assertThat(JSON.readTree(pendientes.body()).get("total").asInt()).isEqualTo(2);
+        var historicos=get(admin,"/api/admin/pedidos?estado=CANCELADO");status(historicos,200);assertThat(JSON.readTree(historicos.body()).get("total").asInt()).isEqualTo(1);
+        assertThat(JSON.readTree(get(admin,"/api/admin/pedidos").body()).get("total").asInt()).isEqualTo(3);assertThat(pedidoActual(traslado).get("oferta")).isEqualTo(traslado.get("oferta"));
+    }
+    @Test void adminGlobalExigeRolValidaFiltrosYPaginaVaciaNoInventaContadores()throws Exception{
+        prepararManualSinAnticipo();activar();var c=particularCotizacion("admin-scope");var e=empleadoArchivos("admin-no-global",a);
+        status(get(c,"/api/admin/pedidos"),403);status(get(e,"/api/admin/pedidos"),403);status(get(cliente(),"/api/admin/pedidos"),401);
+        status(get(admin,"/api/admin/pedidos?estado=INVENTADO"),400);status(get(admin,"/api/admin/pedidos?pagina=-1"),400);status(post(admin,"/api/admin/pedidos",Map.of()),403);
+        var vacio=get(admin,"/api/admin/pedidos?estado=EN_PRODUCCION&pagina=1");status(vacio,200);assertThat(JSON.readTree(vacio.body()).get("total").asInt()).isZero();assertThat(JSON.readTree(vacio.body()).get("elementos").size()).isZero();
+        assertThatThrownBy(()->app.getBean(ar.com.lamontana.pedidos.PedidoService.class).listarGlobal(0,null,"admin-no-global@example.test")).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
     private JsonNode revision()throws Exception{var r=get(admin,base()+"/revision");status(r,200);return JSON.readTree(r.body());}
     private Set<String> codigos(JsonNode r){var c=new HashSet<String>();for(var h:r.get("hallazgos"))c.add(h.get("codigo").asString());return c;}
     private void preparar()throws Exception{
@@ -926,7 +1155,7 @@ class ActivacionConfiguracionIntegrationTest {
         papel=jdbc.queryForObject("SELECT codigo_publico::text FROM lamontana.papel",String.class);
         terminacion=jdbc.queryForObject("SELECT codigo_publico::text FROM lamontana.servicio WHERE codigo='TERM'",String.class);
         var m=comando();m.putAll(Map.of("modelo","CONDICIONAL","criterio","MONTO_TOTAL"));aceptar(put(admin,base()+"/modelo",m));
-        var p=comando();p.put("pagos",Map.of("medios",List.of("TRANSFERENCIA","EFECTIVO"),"instruccionesTransferencia","Cuenta de prueba","vigenciaCotizacionMinutos",90,"exigirSena",true,"condicionSena","SUPERAR_UMBRAL_APROBACION","tipoSena","PORCENTAJE","valorSena","25","umbralAprobacion","30"));aceptar(put(admin,base()+"/pagos",p));
+        var p=comando();p.put("pagos",Map.of("medios",List.of("TRANSFERENCIA","EFECTIVO"),"instruccionesTransferencia","Cuenta de prueba","vigenciaCotizacionMinutos",90,"exigirSena",true,"condicionSena","SUPERAR_UMBRAL_APROBACION","tipoSena","PORCENTAJE","valorSena","25","umbralAprobacion","30","politicaArchivos",Map.of("plazoMinutos",60,"recordatorioMinutos",15,"retencionHoras",72)));aceptar(put(admin,base()+"/pagos",p));
         var r=comando();r.put("metodoAsignacion","MANUAL");r.put("serviciosPorSucursal",List.of(Map.of("sucursal",a,"servicios",List.of(servicio,terminacion)),Map.of("sucursal",b,"servicios",List.of(servicio))));aceptar(put(admin,base()+"/recursos",r));
         for(String origen:List.of(a,b)){var i=comando();i.putAll(Map.of("sucursal",origen,"nombre","Impresora "+origen,"formatos",List.of(formato),"admiteColor",false,"admiteDobleFaz",true,"capacidadHojas",2,"estado","OPERATIVA"));aceptar(post(admin,base()+"/impresoras",i));}
         guardar("1","1",List.of("RETIRO_SUCURSAL","ENVIO_DOMICILIO"),List.of(horario(a,semana("09:00","18:00")),horario(b,semana("09:00","18:00"))));
@@ -944,7 +1173,7 @@ class ActivacionConfiguracionIntegrationTest {
     private JsonNode simular(Map<String,Object> e)throws Exception{var r=post(admin,base()+"/revision/simular",e);status(r,200);return JSON.readTree(r.body());}
     private void configurarSegundo()throws Exception{
         var m=comando();m.putAll(Map.of("modelo","CONDICIONAL","criterio","MONTO_TOTAL"));aceptar(put(admin,base()+"/modelo",m));
-        var p=comando();p.put("pagos",Map.of("medios",List.of("TRANSFERENCIA","EFECTIVO"),"instruccionesTransferencia","Cuenta de prueba","vigenciaCotizacionMinutos",90,"exigirSena",true,"condicionSena","SUPERAR_UMBRAL_APROBACION","tipoSena","PORCENTAJE","valorSena","25","umbralAprobacion","30"));aceptar(put(admin,base()+"/pagos",p));
+        var p=comando();p.put("pagos",conPoliticaArchivos(Map.of("medios",List.of("TRANSFERENCIA","EFECTIVO"),"instruccionesTransferencia","Cuenta de prueba","vigenciaCotizacionMinutos",90,"exigirSena",true,"condicionSena","SUPERAR_UMBRAL_APROBACION","tipoSena","PORCENTAJE","valorSena","25","umbralAprobacion","30")));aceptar(put(admin,base()+"/pagos",p));
         var r=comando();r.put("metodoAsignacion","MANUAL");r.put("serviciosPorSucursal",List.of(Map.of("sucursal",a,"servicios",List.of(servicio,terminacion)),Map.of("sucursal",b,"servicios",List.of(servicio))));aceptar(put(admin,base()+"/recursos",r));
         for(String origen:List.of(a,b)){var i=comando();i.putAll(Map.of("sucursal",origen,"nombre","Impresora "+origen,"formatos",List.of(formato),"admiteColor",false,"admiteDobleFaz",true,"capacidadHojas",2,"estado","OPERATIVA"));aceptar(post(admin,base()+"/impresoras",i));}
         guardar("1","1",List.of("RETIRO_SUCURSAL","ENVIO_DOMICILIO"),List.of(horario(a,semana("09:00","18:00")),horario(b,semana("09:00","18:00"))));
@@ -959,9 +1188,28 @@ class ActivacionConfiguracionIntegrationTest {
     private void cooldown(){jdbc.update("UPDATE lamontana.autorizacion_configuracion SET fecha_emision=clock_timestamp()-interval '2 minutes'");}
     private JsonNode copiarBase(String origen,UUID operacion)throws Exception{var r=post(admin,"/api/admin/configuracion/historial/"+origen+"/base",Map.of("operacion",operacion));status(r,200);return JSON.readTree(r.body());}
     private void adoptarCopia(JsonNode copia){borrador=copia;id=copia.get("codigoPublico").asString();}
-    private void guardarFaseCopia(int fase)throws Exception{var in=comando();String path="";switch(fase){case 2-> {path="/modelo";in.put("modelo",borrador.get("modelo"));in.put("criterio",borrador.get("criterio"));}case 3->{path="/pagos";in.put("pagos",borrador.get("pagos"));}case 4->{path="/recursos";in.put("metodoAsignacion",borrador.get("recursos").get("metodoAsignacion"));in.put("serviciosPorSucursal",borrador.get("recursos").get("serviciosPorSucursal"));}case 5->{path="/entrega";for(String key:List.of("preparacionHoras","trasladoHoras","modalidades","horariosPorSucursal"))in.put(key,borrador.get("entrega").get(key));}default->throw new IllegalArgumentException();}aceptar(put(admin,base()+path,in));}
+    private void guardarFaseCopia(int fase)throws Exception{var in=comando();String path="";switch(fase){case 2-> {path="/modelo";in.put("modelo",borrador.get("modelo"));in.put("criterio",borrador.get("criterio"));}case 3->{path="/pagos";in.put("pagos",borrador.get("pagos"));}case 4->{path="/recursos";in.put("metodoAsignacion",borrador.get("recursos").get("metodoAsignacion"));}case 5->{path="/entrega";for(String key:List.of("casaMatriz","preparacionHoras","trasladoHoras","modalidades","horariosPorSucursal"))in.put(key,borrador.get("entrega").get(key));in.put("matrizConfirmada",true);}default->throw new IllegalArgumentException();}aceptar(put(admin,base()+path,in));}
     private Map<String,Object> confirmarCopiaSolicitud()throws Exception{var r=revision();return Map.of("operacion",UUID.randomUUID(),"version",borrador.get("version").asLong(),"revisionComercial",r.get("catalogo").get("actual").get("codigoPublico").asString(),"huellaRevision",r.get("huella").asString(),"advertenciasRevisadas",true);}
     private void confirmarCopia(Map<String,Object> in)throws Exception{var r=post(admin,base()+"/revision/confirmar",in);status(r,200);borrador=JSON.readTree(r.body()).get("borrador");}
+    @Test void crearBorradorHabitualHeredaLaVigenteYRecuperaEquiposEnBorradorAnteriorVacio()throws Exception{
+        preparar();var activa=activar();String origen=id;int equipos=contar("impresora");
+        var input=Map.of("operacion",UUID.randomUUID());var r=post(admin,"/api/admin/configuracion/borradores",input);status(r,200);var copia=JSON.readTree(r.body());
+        assertThat(copia.get("copia").get("origen").asString()).isEqualTo(origen);
+        for(String campo:List.of("modelo","criterio","pagos","recursos","entrega"))assertThat(copia.get(campo)).as(campo).isEqualTo(activa.get("configuracion").get(campo));
+        assertThat(contar("impresora")).isEqualTo(equipos);assertThat(estado().get("activa")).isEqualTo(activa);
+        var replay=post(admin,"/api/admin/configuracion/borradores",input);status(replay,200);assertThat(JSON.readTree(replay.body())).isEqualTo(copia);
+        status(post(admin,"/api/admin/configuracion/borradores",Map.of("operacion",UUID.randomUUID())),409);
+        adoptarCopia(copia);var recuperar=comando();status(post(admin,base()+"/impresoras/recuperar-vigentes",recuperar),409);
+        // Simula un borrador vacío creado por la versión anterior, conservando pagos y horarios.
+        long cfg=jdbc.queryForObject("SELECT id_configuracion_version FROM lamontana.configuracion_version WHERE codigo_publico=?",Long.class,UUID.fromString(id));
+        jdbc.update("DELETE FROM lamontana.configuracion_impresora_formato WHERE id_configuracion_version=?",cfg);jdbc.update("DELETE FROM lamontana.configuracion_impresora WHERE id_configuracion_version=?",cfg);
+        var antes=estado().get("borrador");recuperar=comando();var saved=post(admin,base()+"/impresoras/recuperar-vigentes",recuperar);status(saved,200);var restored=JSON.readTree(saved.body());
+        assertThat(restored.get("recursos").get("impresoras")).isEqualTo(activa.get("configuracion").get("recursos").get("impresoras"));
+        for(String campo:List.of("modelo","criterio","pagos","entrega"))assertThat(restored.get(campo)).isEqualTo(antes.get(campo));
+        assertThat(contar("impresora")).isEqualTo(equipos);assertThat(estado().get("activa")).isEqualTo(activa);
+        status(post(admin,base()+"/impresoras/recuperar-vigentes",recuperar),200);
+        adoptarCopia(restored);status(post(admin,base()+"/impresoras/recuperar-vigentes",comando()),409);
+    }
     @Test void baseCopiaIntegraIdentidadesOrigenYBarridoSinDuplicarNiReactivar()throws Exception{
         preparar();var p=comando();p.putAll(Map.of("codigo","PUNTO","nombre","Punto central","calle","Prueba","numero","10","localidad","Localidad","provincia","Provincia","codigoPostal","1234","zonaHoraria","America/Argentina/Buenos_Aires","sucursales",List.of(Map.of("sucursal",a,"costo","2.50","habilitado",true,"franjas",List.of(Map.of("dia",2,"apertura","09:00","cierre","12:00","capacidadPedidos",3,"habilitada",true))),Map.of("sucursal",b,"costo","0.00","habilitado",true,"franjas",List.of(Map.of("dia",3,"apertura","15:00","cierre","18:00","capacidadPedidos",0,"habilitada",false))))));aceptar(post(admin,ruta()+"/puntos",p));
         var i=comando();i.putAll(Map.of("sucursal",a,"nombre","Retirada histórica","formatos",List.of(formato),"admiteColor",true,"admiteDobleFaz",false,"capacidadHojas",30,"estado","DESHABILITADA"));aceptar(post(admin,base()+"/impresoras",i));String retirada=null;for(var printer:borrador.get("recursos").get("impresoras"))if(printer.get("nombre").asString().equals("Retirada histórica"))retirada=printer.get("codigoPublico").asString();var retirar=comando();retirar.put("motivo","Retirada declarada");aceptar(post(admin,base()+"/impresoras/"+retirada+"/retirar",retirar));
@@ -1089,8 +1337,8 @@ class ActivacionConfiguracionIntegrationTest {
         status(get(admin,"/api/operacion/sucursales/"+a+"/archivos"),200);assertThat(JSON.readTree(get(admin,"/api/operacion/sucursales/"+a+"/archivos").body()).get("total").asLong()).isEqualTo(1);status(get(c,"/api/operacion/sucursales/"+a+"/archivos"),403);
     }
     @org.junit.jupiter.params.ParameterizedTest @org.junit.jupiter.params.provider.ValueSource(strings={"PAGO_PREVIO","SENA"})
-    void archivosPagoPrevioYSeñaBloqueanCargaSinDineroReal(String criterion)throws Exception{
-        preparar();var m=comando();m.putAll(Map.of("modelo","CONDICIONAL","criterio",criterion));aceptar(put(admin,base()+"/modelo",m));var p=comando();var policy=new HashMap<String,Object>();policy.putAll(Map.of("medios",criterion.equals("PAGO_PREVIO")?List.of("TRANSFERENCIA"):List.of("TRANSFERENCIA","EFECTIVO"),"instruccionesTransferencia","Cuenta de prueba","vigenciaCotizacionMinutos",90,"exigirSena",criterion.equals("SENA")));if(criterion.equals("SENA"))policy.putAll(Map.of("condicionSena","SIEMPRE","tipoSena","PORCENTAJE","valorSena","25"));p.put("pagos",policy);aceptar(put(admin,base()+"/pagos",p));activar();var c=particularCotizacion("puro");var quoteInput=ofertaPdf(pdf(3,false,false,0),3);if(criterion.equals("PAGO_PREVIO"))quoteInput.put("medioPago","TRANSFERENCIA");var q=cotizar(c,quoteInput);String quote=q.get("codigoPublico").asString();status(post(c,"/api/cliente/cotizaciones/"+quote+"/aceptar",decisionCotizacion(q)),200);q=cotizacion(c,quote);var view=JSON.readTree(get(c,archivos(quote)).body());assertThat(view.get("carga").get("habilitada").asBoolean()).isFalse();status(post(c,archivos(quote),inicioArchivo(q)),409);assertThat(contar("archivo_almacenado")).isZero();assertThat(antivirus.ultimo).isNull();
+    void archivosPagoPrevioYSenaPermitenCargaSinDineroReal(String criterion)throws Exception{
+        preparar();var m=comando();m.putAll(Map.of("modelo","CONDICIONAL","criterio",criterion));aceptar(put(admin,base()+"/modelo",m));var p=comando();var policy=new HashMap<String,Object>();policy.putAll(conPoliticaArchivos(Map.of("medios",criterion.equals("PAGO_PREVIO")?List.of("TRANSFERENCIA"):List.of("TRANSFERENCIA","EFECTIVO"),"instruccionesTransferencia","Cuenta de prueba","vigenciaCotizacionMinutos",90,"exigirSena",criterion.equals("SENA"))));if(criterion.equals("SENA"))policy.putAll(Map.of("condicionSena","SIEMPRE","tipoSena","PORCENTAJE","valorSena","25"));p.put("pagos",policy);aceptar(put(admin,base()+"/pagos",p));activar();var c=particularCotizacion("puro");var quoteInput=ofertaPdf(pdf(3,false,false,0),3);if(criterion.equals("PAGO_PREVIO"))quoteInput.put("medioPago","TRANSFERENCIA");var q=cotizar(c,quoteInput);String quote=q.get("codigoPublico").asString();status(post(c,"/api/cliente/cotizaciones/"+quote+"/aceptar",decisionCotizacion(q)),200);q=cotizacion(c,quote);var view=JSON.readTree(get(c,archivos(quote)).body());assertThat(view.get("carga").get("habilitada").asBoolean()).isTrue();status(post(c,archivos(quote),inicioArchivo(q)),200);assertThat(contar("archivo_almacenado")).isEqualTo(1);assertThat(antivirus.ultimo).isNull();
     }
     private HttpClient empleadoArchivos(String name,String branch)throws Exception{jdbc.update("INSERT INTO lamontana.usuario(codigo_publico,id_rol,correo,hash_contrasena,nombre,apellido,estado) SELECT ?,r.id_rol,?,u.hash_contrasena,'Empleado','PDF','ACTIVO' FROM lamontana.usuario u CROSS JOIN lamontana.rol r WHERE u.correo=? AND r.codigo='EMPLEADO'",UUID.randomUUID(),name+"@example.test",EMAIL);jdbc.update("INSERT INTO lamontana.usuario_sucursal(id_usuario,id_sucursal) VALUES ((SELECT id_usuario FROM lamontana.usuario WHERE correo=?),(SELECT id_sucursal FROM lamontana.sucursal WHERE codigo_publico=?))",name+"@example.test",UUID.fromString(branch));var c=cliente();login(c,name+"@example.test");return c;}
     private String archivos(String quote){return "/api/cliente/cotizaciones/"+quote+"/archivos";}
@@ -1123,11 +1371,11 @@ class ActivacionConfiguracionIntegrationTest {
         input=ofertaCliente();var invalidItems=JSON.readTree(JSON.writeValueAsString(input));((tools.jackson.databind.node.ObjectNode)invalidItems.get("items").get(0).get("documento")).put("nombre","a\nb\n.pdf");status(post(c,"/api/cliente/cotizaciones",invalidItems),400);
         input=ofertaCliente();var item=((List<?>)input.get("items")).get(0);input.put("items",List.of(item,item));status(post(c,"/api/cliente/cotizaciones",input),400);assertThat(contar("cotizacion")).isZero();assertThat(contar("cotizacion_item")).isZero();
     }
-    @Test void activarSinSenaMantieneRevisionHumanaSobreUmbralEnCotizacion()throws Exception{
-        preparar();var p=comando();p.put("pagos",Map.of("medios",List.of("EFECTIVO"),"vigenciaCotizacionMinutos",90,"exigirSena",false,"umbralAprobacion","30"));aceptar(put(admin,base()+"/pagos",p));
+    @Test void activarSinSenaNoInventaRevisionHumanaSobreUmbralEnCotizacion()throws Exception{
+        preparar();var p=comando();p.put("pagos",conPoliticaArchivos(Map.of("medios",List.of("EFECTIVO"),"vigenciaCotizacionMinutos",90,"exigirSena",false,"umbralAprobacion","30")));aceptar(put(admin,base()+"/pagos",p));
         activar();var cliente=particularCotizacion("sin-sena");var q=cotizar(cliente,ofertaCliente());var condiciones=q.get("oferta").get("condiciones");
         assertThat(q.get("oferta").get("total").asString()).isEqualTo("32.00");
-        assertThat(condiciones.get("revisionHumana").asBoolean()).isTrue();
+        assertThat(condiciones.get("revisionHumana").asBoolean()).isFalse();
         assertThat(condiciones.get("cargaRequiereAcreditacion").asBoolean()).isFalse();
         assertThat(condiciones.get("senaRequerida").asString()).isEqualTo("0.00");
         assertThat(condiciones.get("saldo").asString()).isEqualTo("32.00");
@@ -1343,7 +1591,7 @@ class ActivacionConfiguracionIntegrationTest {
     private List<Map<String,Object>> soloDomingo(String apertura,String cierre){var dias=new ArrayList<Map<String,Object>>();for(int d=1;d<=7;d++)dias.add(dia(d,d==7,d==7?apertura:null,d==7?cierre:null));return dias;}
     // Capacidad explícita del fixture; la instalación no recibe estas franjas.
     private Map<String,Object> horario(String sucursal,List<? extends Map<String,Object>> dias){var franjas=dias.stream().filter(d->Boolean.TRUE.equals(d.get("habilitado"))&&d.get("apertura")!=null&&d.get("cierre")!=null).map(d->Map.of("dia",d.get("dia"),"apertura",d.get("apertura"),"cierre",d.get("cierre"),"capacidadPedidos",20,"habilitada",true)).toList();return Map.of("sucursal",sucursal,"dias",dias,"franjasRetiro",franjas);}
-    private Map<String,Object> entrega(String preparacion,String traslado,List<String> modalidades,List<? extends Map<String,Object>> horarios){var c=comando();c.put("preparacionHoras",preparacion);c.put("trasladoHoras",traslado);c.put("modalidades",modalidades);c.put("horariosPorSucursal",horarios);return c;}
+    private Map<String,Object> entrega(String preparacion,String traslado,List<String> modalidades,List<? extends Map<String,Object>> horarios){var c=comando();c.put("preparacionHoras",preparacion);c.put("trasladoHoras",traslado);c.put("modalidades",modalidades);c.put("horariosPorSucursal",horarios);c.put("casaMatriz",a);c.put("matrizConfirmada",true);return c;}
     private void guardar(String preparacion,String traslado,List<String> modalidades,List<? extends Map<String,Object>> horarios)throws Exception{aceptar(put(admin,ruta(),entrega(preparacion,traslado,modalidades,horarios)));}
     private Map<String,Object> simulacion(String sucursal,String modalidad,String recibido){return new HashMap<>(Map.of("version",borrador.get("version").asLong(),"sucursal",sucursal,"modalidad",modalidad,"recibidoEn",recibido));}
     private JsonNode simular(String sucursal,String modalidad,String recibido)throws Exception{var r=post(admin,ruta()+"/simular",simulacion(sucursal,modalidad,recibido));status(r,200);return JSON.readTree(r.body());}
@@ -1417,5 +1665,8 @@ class ActivacionConfiguracionIntegrationTest {
             return encontrado.group().strip();
         }
         @Override public String toString() { return "Mensaje SMTP [contenido privado de prueba]"; }
+    }
+    private static Map<String,Object> conPoliticaArchivos(Map<String,?> origen){
+        var p=new HashMap<String,Object>(origen);p.putIfAbsent("politicaArchivos",Map.of("plazoMinutos",60,"recordatorioMinutos",15,"retencionHoras",72));return p;
     }
 }

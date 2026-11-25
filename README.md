@@ -4,7 +4,7 @@ Aplicación local con Spring Boot, Next.js y PostgreSQL para una imprenta con va
 
 ## Estado actual · demo v0.1 y plan v6 completos
 
-La demo cumple los once criterios originales y los nueve agregados en la revisión 6 del plan. La suite completa aprobó 165 pruebas; backend y frontend compilan, incluido el tipado. La aceptación conserva la evidencia original de modelos manual/condicionales, permisos, D1/D2 y las tres modalidades de entrega, y agrega regresión de pedidos, pruebas del sitio, instalación vacía, migración, persistencia y presentación responsive.
+**Certificación histórica de la revisión 6 (23/09/2026):** la demo cumplió los once criterios originales y los nueve agregados en esa revisión. Su suite completa aprobó 165 pruebas; backend y frontend compilan, incluido el tipado. La aceptación conserva la evidencia original de modelos manual/condicionales, permisos, D1/D2 y las tres modalidades de entrega, y agrega regresión de pedidos, pruebas del sitio, instalación vacía, migración, persistencia y presentación responsive.
 
 El configurador operativo conserva el menú general en escritorio y móvil e incluye ayudas en cada fase. Un borrador guarda el avance sin activar reglas: la activación se autoriza en el paso 7. Al salir de un formulario con cambios sin guardar se puede seguir editando o descartarlos; las solicitudes y autorizaciones pendientes se resuelven o revocan desde el formulario. El navegador de fases mantiene visible el paso seleccionado en pantallas angostas.
 
@@ -19,7 +19,7 @@ La entrada principal es el paquete nativo de `infra/instalador`: `.deb` para Ubu
 1. Instalar el paquete nativo y abrir **LaMontanaInstalador**. Se abre Firefox o Chrome; si faltan, se ofrece Firefox incluido.
 2. Verificar dependencias. Usar la copia incluida, una descarga oficial o completar la instalación manual y volver a verificar. En Windows se prepara WSL2 y la distribución propia `LaMontana-Ubuntu` con Docker Engine.
 3. Elegir una carpeta exclusiva de instalación y **Modo Desarrollo**, con acceso solo desde esta PC por defecto. LAN requiere elegir expresamente una IP local.
-4. Elegir un puerto libre y crear las credenciales del propietario y de SOPORTE. No existen contraseñas predeterminadas. Abrir la dirección que muestra el asistente cuando los servicios estén saludables.
+4. Elegir un puerto libre y crear las credenciales del propietario. El alta de SOPORTE es opcional y también está disponible después desde **Asistencia de YG Soluciones**. Cada contraseña la define el usuario. Abrir la dirección que muestra el asistente cuando los servicios estén saludables.
 5. Para mantenimiento, seleccionar esa carpeta y el directorio local de respaldos. **Actualizar** usa la versión incluida; **Reparar** exige la misma versión. Siempre se detiene la app y se verifica una copia bruta antes de modificarla. La copia todavía no dispone de un procedimiento de restauración implementado.
 
 Standard necesita una base nueva, dominio/HTTPS, SMTP real y las verificaciones que explica el asistente. No transforma datos de prueba en producción. Su aceptación de extremo a extremo queda pendiente: no se presenta como producción validada.
@@ -60,7 +60,7 @@ Los volúmenes conservan base, archivos, correo, firmas e imágenes web. No usar
 
 ## Primera instalación y acceso
 
-Con el asistente, el propietario y SOPORTE ya se crean durante la instalación. Para el Compose de fuentes, que conserva su alta manual:
+El asistente crea al propietario durante la instalación y permite dar de alta la cuenta de soporte. El Compose de fuentes conserva su alta manual:
 
 1. Abrir `.env` localmente y copiar `SETUP_TOKEN` al formulario `/instalacion`. Ingresar nombre, apellido, correo y contraseña propios, de 12 a 128 caracteres. No hay un administrador predeterminado. Un token manual debe tener al menos 32 caracteres.
 2. Entrar por `/acceso`. La primera alta se cierra definitivamente; reiniciar o conservar el token no permite crear otro propietario.
@@ -69,6 +69,14 @@ Con el asistente, el propietario y SOPORTE ya se crean durante la instalación. 
 5. Crear catálogo y completar las fases del configurador. Mientras no haya configuración activa utilizable, el cliente puede acceder a su cuenta pero no cotizar un trabajo ofrecible.
 
 El registro público `/registro` crea únicamente particulares. No inicia sesión ni verifica el correo automáticamente. `/recuperar` y `/cuenta/seguridad` permiten recuperar acceso, verificar correo y cambiar contraseña. Desactivar una cuenta o cambiar su correo revoca sus sesiones; las asignaciones y permisos se revalidan en cada operación.
+
+## Casa matriz por versión · V41
+
+Cada configuración nueva debe seleccionar y confirmar una única sucursal activa como **casa matriz** en Fase 5. Los borradores heredan la selección anterior, pero requieren confirmarla nuevamente. Su calendario es la referencia de preparación de toda la imprenta; las otras sucursales pueden atender solo retiros, sin producción. Retirar en matriz no suma traslado; otra sucursal, punto o domicilio sí. Los recursos y servicios permanecen globales.
+
+La ficha de sucursal permite **proponer** una matriz sin reemplazar la vigente. La revisión impide activar o programar sin una selección válida y confirmada. No se puede desactivar la matriz vigente o programada sin resolver primero su reemplazo. Las versiones legadas no reciben una elección arbitraria ni cambian los pedidos confirmados. El timeline registra salida/llegada reales para retiros externos, sin esperar al estimado ni confundir llegada con entrega física.
+
+Detalle funcional, compatibilidad, límites del cliente y pruebas: [Casa matriz y retiro versionado](docs/casa-matriz-y-retiro-versionado.md). La reorganización completa del formulario inicial del cliente sigue pendiente; esta entrega no la presenta como terminada.
 
 ## Configuración, catálogo y sucursales
 
@@ -110,14 +118,16 @@ El configurador presenta ocho fases: configuración actual, modelo, pagos, recur
 
 | Modelo | Comportamiento configurable |
 |---|---|
-| Manual | Revisión humana; elegir sin seña o seña fija/porcentual, siempre o desde carillas/importe. La seña aplicable se exige antes de producir. |
-| Pago previo total | Total acreditado y aplicado por transferencia antes de cargar el PDF. |
-| Seña previa | Seña fija/porcentual acreditada y aplicada por transferencia antes de cargar; efectivo puede habilitarse para el saldo. |
-| Condicional por monto, D1 | Hasta el umbral inclusive no se exige seña por esa regla. Por encima se revisa/corrige el PDF y se aprueba; después se exige seña para producir sólo si fue habilitada. Sin seña conserva revisión humana y cobra el saldo antes de entregar. |
+| Manual | Revisión y aprobación humanas; seña opcional según carillas/importe. La seña aplicable debe estar acreditada y aplicada antes de aprobar/producir, no antes de cargar. |
+| Pago total previo | PDF privado y pedido antes del pago; total acreditado y aplicado por transferencia antes de aprobar/producir. |
+| Seña previa | PDF privado y pedido antes del pago; seña acreditada y aplicada antes de aprobar/producir. Efectivo opcional para el saldo. |
+| Aprobación según monto | Hasta el umbral inclusive no se exige seña por esa regla. Por encima aplica la seña configurada, sin revisión humana automática. Saldo antes de entregar. |
+
+**Regla vigente · 27/10/2026:** el PDF se recibe/valida privado y el pedido puede crearse antes de acreditar. Fase 3 separa plazo comercial (minutos/horas/días), recordatorio opcional y conservación certificada de 24/48/72 h desde el vencimiento. Informar pago, presentar comprobante o una intervención pendiente suspenden la purga en backend. Casos tardíos/rechazados y cancelaciones con dinero requieren resolución administrativa; borrar contenido nunca borra historia. Ver [contrato de pagos y archivos](docs/pagos-archivos-y-retencion.md) y [RN/RF/HU/CU y wireflows](docs/trazabilidad-pagos-archivos.md). Reemplaza las leyendas anteriores de pago antes de subir PDF.
 
 Medios generales, instrucciones de transferencia, vigencia de cotización, umbrales, porcentajes y montos se ingresan expresamente. No existe la antigua regla fija de 200 carillas/30%. La seña fija se limita al total; porcentajes se redondean a centavos con HALF_UP, sin inventar un cargo mínimo si el resultado es cero.
 
-Cada sucursal declara servicios e impresoras/capacidades para asignación manual. Declarar un recurso no afirma conexión con una impresora ni existencia de papel. CUPS y telemetría quedan fuera del piloto. El campo **Código** incluye un ícono de información que explica su uso interno, la unicidad y el formato recomendado (por ejemplo, `CABA-01`). La ayuda se abre al pasar el mouse, con foco de teclado o al tocar el ícono; se puede cerrar con Escape o al salir. El código admite hasta 40 letras sin tildes, números, guiones y guiones bajos, se guarda en mayúsculas y queda fijo al crear la sucursal.
+Las impresoras y capacidades pertenecen globalmente a la imprenta. Cada equipo puede indicar una sucursal como **ubicación interna opcional**, incluso si esa sucursal está desactivada, pero esa referencia no habilita ni limita servicios, papeles, tarifas, cotizaciones o asignaciones. Una impresora puede quedar sin ubicación. El cliente no elige el lugar de producción; el equipo interno decide dónde realizar cada trabajo. Declarar un recurso no afirma conexión física ni existencia de papel. CUPS y telemetría quedan fuera del piloto. El campo **Código** de las sucursales incluye un ícono de información que explica su uso interno, la unicidad y el formato recomendado (por ejemplo, `CABA-01`). La ayuda se abre al pasar el mouse, con foco de teclado o al tocar el ícono; se puede cerrar con Escape o al salir. El código admite hasta 40 letras sin tildes, números, guiones y guiones bajos, se guarda en mayúsculas y queda fijo al crear la sucursal.
 
 Al crear o editar una sucursal se elige provincia/localidad de Argentina y se marcan los días de atención con Desde/Hasta. La zona horaria se detecta automáticamente y se muestra como GMT; el identificador IANA se conserva internamente. Cada día admite un intervalo continuo, sin cruzar medianoche. **Aplicar al resto de días habilitados** copia Desde/Hasta de ese día a los demás días abiertos y reemplaza sus horarios; los cerrados permanecen sin horas. Requiere un horario de origen válido y al menos otro día abierto. Después se puede editar cada día por separado y guardar la sucursal. Los días no marcados quedan cerrados y debe haber al menos un día abierto.
 
@@ -157,21 +167,39 @@ La landing está en `http://localhost:3000/web` o `http://127.0.0.1:3000/web`, a
 
 ## Recorrido del cliente y PDF
 
-El cliente elige sucursal, servicio, formato, papel, páginas/copias, color/doble faz, terminaciones y modalidad/destino de entrega. El navegador puede leer datos del PDF para preparar el formulario; Spring calcula el importe y guarda la oferta. Aceptar condiciones es una acción explícita, separada de cargar, pagar y confirmar el pedido.
+**Actualización implementada · 27/10/2026:** el recorrido nuevo separa presupuesto global, origen productivo interno y destino de entrega. No se pide una sucursal productiva ni se elige una arbitraria. El backend deriva la casa matriz confirmada de la configuración activa. Ver [contrato, componentes, migración y pruebas](docs/cliente-tres-etapas.md).
 
-Una oferta vigente conserva el precio aceptado; una nueva revisión comercial afecta las nuevas ofertas. Al cargar/confirmar se revalidan configuración, elegibilidad y requisitos financieros actuales sin reescribir ese precio. El vencimiento requiere nueva cotización aceptada. Se conservan las referencias a configuración cotizada, revisión comercial y configuración de validación final.
+La fase 4 conserva el parque global de impresoras y la ubicación interna opcional. El catálogo comercial no depende del destino de retiro. Una sucursal puede recibir un pedido sin tener impresoras. La asignación sigue siendo interna y manual.
 
-El PDF se envía desde **Enviar PDF para analizar**, con un límite de 10 MiB. ClamAV local e inspector PDFBox verifican contenido, cifrado, acciones/adjuntos, límites e integridad, y renderizan todas las páginas. Un antivirus caído, archivo corrupto o análisis incompleto nunca habilita el documento. Los originales y PNG permanecen privados, con autorización por dueño/sucursal y sin rutas públicas. El cliente abre todas las páginas y acepta esa versión concreta; el personal no acepta en su nombre.
+### Cliente · tres etapas
 
-Cambiar contenido manteniendo páginas/opciones conserva el precio y requiere nueva aceptación de vista previa. Cambiar páginas exige recotizar con los datos inspeccionados y aceptar la nueva oferta. Una carga rechazada no sustituye el último PDF válido. Los archivos y aceptaciones históricos se conservan. Al reiniciar se registran como fallidos los análisis interrumpidos; no se simula éxito.
+**Presentación compacta:** la preparación muestra archivos, opciones y adicionales en paneles, con un único editor para el PDF seleccionado. La confirmación reúne trabajo, entrega y pago, con total y acción final al costado en escritorio. El visor se abre en una ventana propia y conserva la aceptación obligatoria de todas las páginas. En móvil los módulos se reordenan. Ver [criterios y verificación de la mejora UX/UI](docs/cliente-paneles-compactos.md).
 
-**Confirmar pedido** comprueba condiciones, archivos aceptados y cupo, y crea un único pedido con reserva e historia. Una respuesta perdida se recupera con la misma operación, sin duplicar pedido/reserva. El cliente consulta activos e históricos, filtros y detalle desde `/cliente/pedidos`.
+1. **Prepará tu trabajo** (`/cliente/cotizaciones/nueva`): hasta 20 PDF privados de 10 MiB cada uno. El servidor inspecciona y cuenta las páginas antes de presupuestar. Cada PDF tiene servicio, tamaño, papel/gramaje, impresión, simple/doble faz y copias inicialmente en 1. Los servicios adicionales compatibles se presentan aparte. Se calcula el subtotal en backend, sin entrega ni pago.
+2. **Revisá y confirmá** (`/cliente/preparaciones/{id}`): una sola pantalla con trabajo, subtotal, destino, medio de pago, total actualizado, estimación y condiciones. El servidor recalcula al cambiar entrega/pago. Se revisan/aceptan todas las páginas y se acepta expresamente el resumen definitivo. Crear pedido acepta la oferta y confirma atómicamente con versión, huella y operación idempotente; no equivale a aprobar ni imprimir.
+3. **Seguí tu pedido** (`/cliente/pedidos/{id}`): número persistido, timeline, trabajo, archivos autorizados, importes acreditados/aplicados, saldo, destino y acciones permitidas. Los pagos se informan desde el pedido. Una transferencia informada no acredita dinero.
+
+La preparación se guarda por cliente en el servidor, incluyendo PDF inspeccionados y presupuesto. Recargar no obliga a volver a cargar esos PDF. Las selecciones todavía no presupuestadas permanecen en la pantalla y no se presentan como guardadas. Quitar un PDF invalida el presupuesto; para reemplazarlo se quita y se carga el nuevo. Las respuestas inciertas se recuperan con la misma operación antes de habilitar otras escrituras.
+
+La confirmación comprueba integridad, privacidad, reglas actuales y cupo. Congela oferta y condiciones, y cierra la preparación. Los pedidos ya aceptados no se reescriben al cambiar tarifas, motor o casa matriz. La revisión/aprobación y la acreditación del anticipo aplicable siguen bloqueando producción. La versión vieja de cotización y sus contratos permanecen para ofertas anteriores y correcciones controladas; no son el recorrido nuevo.
+
+Las guías reutilizan `GuidedTour`: opcionales, independientes por etapa, spotlight, auto-scroll, cierre y botón `?` para reabrir desde el principio. Omitirlas no omite validaciones. Los mocks MC-CLI-002 a 006 guían la composición, no sus datos ni reglas antiguas.
+
+### Seguimiento visual del cliente
+
+**Detalle compacto:** el paso 3 reúne número y estado en la cabecera, presenta trabajo, saldo real y destino en paneles, y permite desplegar el recorrido completo, el historial y las opciones. La lista de PDF queda acotada y las secciones conservan los formularios al alternar. Ver [alcance y verificación del detalle compacto](docs/cliente-detalle-compacto.md).
+
+El inicio y el detalle comparten un timeline del pedido. Se combinan el estado general y el estado logístico devueltos por el servidor, usando la modalidad y las condiciones guardadas del pedido. La revisión humana aparece cuando fue requerida o registrada; una aprobación directa no simula esa revisión. Una configuración nueva del motor no reconstruye el recorrido de pedidos anteriores.
+
+El retiro en casa matriz (y el retiro local legado) no incluye viaje. El retiro en otra sucursal sí agrega preparación de envío, viaje y llegada real al destino, usando la versión confirmada del pedido. Los envíos distinguen preparación, preparado para salir y en viaje; los puntos de entrega agregan disponible en el punto. Entregado y Cerrado son etapas distintas. Producción y calidad se muestran juntas porque el estado global actual no publica una etapa de calidad independiente. Una corrección vuelve a mostrar la intervención pendiente, sin conservar la aprobación como completada. Cancelado/Rechazado detienen el recorrido y conservan sólo los hitos registrados.
+
+Las fechas provienen de hechos guardados. No se inventan fechas de movimientos logísticos ni porcentajes o plazos para etapas futuras. El detalle recupera las tarjetas de trabajo, archivos, información, pago y destino; el historial de eventos queda desplegable en Resumen e historia. **Actualizar seguimiento** en el inicio y **Actualizar pedido** en el detalle consultan nuevamente el backend. Un estado desconocido o incompatible muestra seguimiento no disponible, sin inferir una entrega.
 
 ## Pagos manuales, comprobantes y D2
 
 Informar una transferencia no acredita dinero. El interno con permiso verifica la recepción real, registra referencia, importe, fecha y motivo, y después aplica expresamente el importe a una cotización aceptada. Registrar efectivo requiere su permiso específico. Referencias de transferencia son únicas en la instalación y recibos de efectivo por sucursal. No se genera una transacción bancaria ni se puede aplicar dos veces el mismo dinero.
 
-El panel distingue recibido, aplicado, disponible, pendiente y devuelto. Sólo los medios admitidos pueden cubrir cada requisito; un pago sin aplicar no habilita carga ni producción. Las cotizaciones antecesoras conservan el historial financiero.
+El panel distingue recibido, aplicado, disponible, pendiente y devuelto. Sólo los medios admitidos pueden cubrir cada requisito; un pago sin aplicar no cubre aprobación ni producción; la carga privada no requiere pago previo. Las cotizaciones antecesoras conservan el historial financiero.
 
 **Pago tardío, D2:** el pago permanece aunque venza la oferta. El cliente solicita y acepta una sucesora; un interno autorizado puede aplicar allí el dinero anterior, mostrando diferencias. No se crea un pedido automáticamente ni se cobra nuevamente lo recibido. Sólo se admite la misma oferta o su cadena de sucesoras del mismo particular, no una billetera genérica. La aplicación entre sucursales exige acceso a origen y destino.
 
@@ -179,18 +207,22 @@ Si el cliente abandona o existe excedente, el personal con permiso registra una 
 
 Los comprobantes son PDF privados de hasta 10 MiB, con inspección, versiones, vista previa y descarga. Pueden acompañar transferencias informadas antes de acreditar; un interno autorizado puede adjuntar recibos de efectivo. No sustituyen el PDF de trabajo, no acreditan por sí solos y no son obligatorios para registrar dinero realmente verificado. No se admiten fotos en este piloto.
 
+## Dashboard administrativo global
+
+El propietario consulta todos los pedidos de la imprenta, sin selector de sucursal. Las bandejas y los enlaces «Ver todos» usan la consulta global y muestran el destino real de entrega, no una sucursal productiva elegida por el cliente. Operación y cobros abre `/administracion/pedidos`; el detalle vuelve a esa bandeja. Los permisos de empleados no se amplían y no se reescriben pedidos históricos. Ver [contrato y pruebas del dashboard global](docs/dashboard-administrativo-global.md).
+
 ## Operación, correcciones y producción
 
 Abrir **Operación → sucursal → pedido**. El detalle se organiza en secciones: resumen/historia, revisión, correcciones, producción/calidad, entrega/cierre, reprogramación, PDF y pagos según rol/permisos. Al entrar se muestra la etapa del pedido; los enlaces con fragmento conservan la sección tras recargar. Cambiar de sección conserva borradores en memoria. Recargar vuelve al estado persistido y no conserva cambios sin guardar. Desde calidad el PDF abre en otra pestaña para no perder el formulario.
 
-El personal revisa datos y PDF, registra notas privadas, aprueba, pide correcciones o rechaza. Las notas internas no se entregan al cliente. En manual/D1 la revisión precede a la aprobación; la seña configurada se exige después para producir. Cliente o personal autorizado pueden cancelar antes de producción según las acciones disponibles; se libera cupo y se conservan dinero/historia, sin devolución automática.
+El personal revisa datos y PDF, registra notas privadas, aprueba, pide correcciones o rechaza. Las notas internas no se entregan al cliente. En control manual la revisión humana precede a la aprobación; el anticipo configurado debe acreditarse y aplicarse antes de aprobar/producir. Superar el umbral de monto no impone revisión humana automática. Cliente o personal autorizado pueden cancelar antes de producción según las acciones disponibles; se libera cupo y se conservan dinero/historia, sin devolución automática.
 
 La solicitud de corrección tiene mensaje para el cliente y motivo privado. El cliente responde con nuevas versiones de PDF aceptadas, contacto corregido o cotización sucesora para cambios materiales. Se conserva el pedido y su recorrido. Una nueva oferta requiere aceptación, revalidación de cupo y aplicación explícita del dinero cuando corresponda; no cambia silenciosamente el precio original.
 
 1. **Iniciar producción manual:** exige aprobación, PDF confirmado íntegro y anticipo acreditado y aplicado. Elegir impresora declarada compatible o recurso manual fuera del inventario con justificación.
 2. **Registrar fin/error/cancelación del trabajo:** son hechos explícitos. Un error permite otro intento enlazado; cancelar un trabajo no cancela automáticamente el pedido ni devuelve dinero.
 3. **Controlar calidad:** impresión completa, calidad, alineación, orden y terminaciones. Aprobar exige los cinco controles, observación y confirmación; no vienen marcados. Reimpresión conserva la inspección fallida y enlaza el intento siguiente sin cambiar el precio.
-4. **Completar todos los ítems:** retiro queda Listo para entregar; punto/domicilio, Listo para despachar. Superar calidad no registra viaje ni entrega.
+4. **Completar todos los ítems:** retiro en matriz queda Listo para entregar; otra sucursal, punto o domicilio requieren completar su despacho. Superar calidad no registra viaje ni entrega.
 
 Las operaciones exigen permisos independientes y asignación actual a la sucursal. Versiones, bloqueos y comandos idempotentes evitan trabajos/decisiones duplicados. Un empleado puede producir, controlar calidad y entregar sin permisos para modificar finanzas.
 
@@ -216,7 +248,7 @@ CUPS/agentes, telemetría y automatización de impresoras, pasarelas/conciliaci�
 
 Referencias: DER v3.2 y mocks/flujos de `main` en `3983058e`, más los contratos/mocks de producto configurable en `56f89d40`. Las decisiones posteriores del usuario prevalecen. Se mantienen navegación lateral azul, cabeceras, tarjetas y acciones de Alejandro; el asistente conserva sus fases. El estado vacío reemplaza los datos de ejemplo. Los formularios agregan sucursal, capacidades y cupos necesarios para la operación real. Tablas se desplazan internamente y paneles se apilan en pantallas angostas.
 
-El PDF usa un visor privado compartido; las etapas del pedido se navegan por secciones. El código secreto sólo aparece al cliente, adaptando el ejemplo que lo mostraba al administrador. No hay mock específico del diálogo de reprogramación en main; sigue el contrato del DER §7.6. MC-ADM-001 guió el dashboard con tarjetas de recuentos, cuatro paneles de pedidos y columna de acciones/disponibilidad; se adapta a sucursales y estados efectivos, sin copiar indicadores de facturación o alertas ficticios. MC-ADM-007 guía los tres paneles de calidad, ahora legibles también para empleados. La marca se reconstruyó como SVG compartido desde la silueta, nieve y sol/arco de los mocks; las fuentes consultadas no incluían un logo independiente. El paisaje se adapta a vector decorativo local, sin imágenes remotas. MC-CLI-001 guía acceso/registro/recuperación: cabecera y pie azul, tarjeta central, acción naranja y alta en tostado, conservando etiquetas visibles y errores accesibles. MC-CLI-002 guía el inicio cliente: pedido activo más reciente, últimos cinco hechos registrados, últimos cinco pedidos, recuentos reales y entrega del pedido actual. Los pedidos entregados pendientes de cierre cuentan en curso. La cotización conserva su ruta propia. MC-CLI-003/004/005/006 mantienen carga, opciones, resumen azul y seguimiento; la separación de aceptar oferta, acreditar, inspeccionar PDF y confirmar responde a las decisiones D1/D2. No se incluyen WhatsApp, contacto externo, débito, revisión universal, promesas de tiempo ni indicadores inventados de los ejemplos.
+El PDF usa un visor privado compartido; las etapas del pedido se navegan por secciones. El código secreto sólo aparece al cliente, adaptando el ejemplo que lo mostraba al administrador. No hay mock específico del diálogo de reprogramación en main; sigue el contrato del DER §7.6. MC-ADM-001 guió el dashboard con tarjetas de recuentos, cuatro paneles de pedidos y columna de acciones/disponibilidad; se adapta a sucursales y estados efectivos, sin copiar indicadores de facturación o alertas ficticios. MC-ADM-007 guía los tres paneles de calidad, ahora legibles también para empleados. La marca se reconstruyó como SVG compartido desde la silueta, nieve y sol/arco de los mocks; las fuentes consultadas no incluían un logo independiente. El paisaje se adapta a vector decorativo local, sin imágenes remotas. MC-CLI-001 guía acceso/registro/recuperación: cabecera y pie azul, tarjeta central, acción naranja y alta en tostado, conservando etiquetas visibles y errores accesibles. MC-CLI-002 guía el inicio cliente: pedido activo más reciente, seguimiento, últimos cinco pedidos, recuentos reales y entrega del pedido actual. Los pedidos entregados pendientes de cierre cuentan en curso. La cotización conserva su ruta propia. MC-CLI-003/004/005/006 mantienen carga, opciones, resumen azul y seguimiento; la separación de aceptar oferta, acreditar, inspeccionar PDF y confirmar responde a las decisiones D1/D2. No se incluyen WhatsApp, contacto externo, débito, revisión universal, promesas de tiempo ni indicadores inventados de los ejemplos.
 
 ## Desarrollo, datos y pruebas
 
@@ -250,8 +282,8 @@ La landing funcionó en localhost y 127.0.0.1 sin solicitudes externas, con los 
 
 1. Iniciar con el comando de arriba y crear el propietario desde `/instalacion`. Completar correo, dos sucursales, empleados y permisos expresos; usar Mailpit para los códigos.
 2. Ingresar el catálogo y las tarifas propias. Completar fases2–6 con recursos manuales y calendarios/franjas/cupos para las tres modalidades. Simular, revisar advertencias y activar con contraseña/código.
-3. Registrar un particular, acceder y preparar un PDF: elegir sucursal, opciones, pago y entrega. Aceptar la oferta. En pago previo/seña pura, acreditar y aplicar primero desde el usuario autorizado; en D1, revisar/corregir antes de la seña.
-4. Enviar el PDF, abrir y aceptar sus páginas, revisar las condiciones finales y confirmar. Recargar y consultar el pedido desde Inicio o Mis pedidos.
+3. Registrar un particular y cargar PDF en Crear pedido. Configurar impresión y adicionales; revisar el presupuesto sin elegir destino ni pago. En el resumen único elegir entrega/pago, revisar páginas, aceptar condiciones y crear el pedido incluso sin anticipo. Después acreditar/aplicar desde el usuario autorizado para habilitar aprobación/producción. El control manual conserva su revisión humana.
+4. Recargar durante la preparación y comprobar que se recuperan PDF y presupuesto. Después de crear, consultar el número real, condición económica y timeline desde Inicio o Mis pedidos.
 5. Entrar con un empleado de la sucursal responsable, revisar y aprobar. Si corresponde, pedir corrección y esperar PDF/respuesta/revisión nuevos. Registrar y aplicar el anticipo necesario desde un usuario con permiso financiero.
 6. Registrar inicio/fin manuales; inspeccionar los cinco controles de calidad. Una reimpresión conserva el intento anterior. El resultado listo todavía no constituye una entrega.
 7. Completar el recorrido de retiro, punto o domicilio. Conciliar el saldo, generar el código desde el cliente, validarlo desde el interno y registrar entrega física. Cerrar por separado después de resolver excedentes y movimientos pendientes.
@@ -319,7 +351,7 @@ Verificación: 16 pruebas backend pertinentes de catálogo, programación, migra
 
 ### Ajustes de configuración · revisión 12
 
-- En pagos se elige explícitamente usar o no seña. El modelo por monto mantiene su umbral de revisión humana aunque no haya anticipo y permite efectivo sin transferencia en ese caso. Si se desactiva «Seña previa», se avisa y al guardar cambia atómicamente a control manual; pago total previo mantiene su requisito.
+- En pagos se elige explícitamente usar o no seña. El modelo por monto mantiene el umbral económico, sin revisión humana automática (corrección del 27/10/2026), y permite efectivo sin transferencia cuando no exige anticipo. Si se desactiva «Seña previa», se avisa y al guardar cambia atómicamente a control manual; pago total previo mantiene su requisito.
 - Los importes financieros muestran $ / ARS y usan formato argentino: `1.500,50` o `1500,50`, con punto para miles y coma para centavos. Se transforman a decimales exactos para el backend. Los porcentajes indican `%` y las cantidades de carillas conservan su unidad.
 - El alta/edición de impresoras permite seleccionar todos los formatos o quitar la selección, además de marcar cada uno. La asignación automática sigue deshabilitada con un distintivo amarillo «En construcción».
 - En fase 5, el selector muestra tanto sucursales pendientes como calendarios agregados. Cambiar de sucursal conserva los datos que se están editando. Los botones de puntos y zonas guardan primero los cambios pendientes y navegan sólo después de confirmar el guardado; los reintentos conservan operación y destino sin duplicar cambios. Los errores mantienen el formulario.

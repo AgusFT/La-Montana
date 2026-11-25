@@ -71,24 +71,24 @@
  */
 //#endregion
 
+import {validArchivePolicy,type ArchivePaymentPolicy} from "./payment-archive-policy";
+
 export type OperatingModel = "MANUAL" | "CONDICIONAL";
 export type ApprovalCriterion = "PAGO_PREVIO" | "SENA" | "MONTO_TOTAL";
 export type PaymentMethod = "TRANSFERENCIA" | "EFECTIVO";
 export type DepositCondition = "SIEMPRE" | "DESDE_CARILLAS" | "DESDE_MONTO" | "SUPERAR_UMBRAL_APROBACION";
 export type PaymentConfiguration = {
+  politicaArchivos?: import("./payment-archive-policy").ArchivePaymentPolicy|null;
   medios: PaymentMethod[]; instruccionesTransferencia: string | null; vigenciaCotizacionMinutos: number;
   exigirSena: boolean; condicionSena: DepositCondition | null; umbralSena: string | null;
   tipoSena: "PORCENTAJE" | "FIJA" | null; valorSena: string | null; umbralAprobacion: string | null;
 };
 export type ConfiguredPrinter = {
-  codigoPublico: string; sucursal: string; nombre: string; formatos: string[];
+  codigoPublico: string; sucursal: string | null; nombre: string; formatos: string[];
   admiteColor: boolean; admiteDobleFaz: boolean; capacidadHojas: number;
   estado: "OPERATIVA" | "DESHABILITADA" | "RETIRADA"; retiradaEn: string | null; motivoRetiro: string | null;
 };
-export type ResourceConfiguration = {
-  metodoAsignacion: "MANUAL" | null; impresoras: ConfiguredPrinter[];
-  serviciosPorSucursal: {sucursal: string; servicios: string[]}[];
-};
+export type ResourceConfiguration = { metodoAsignacion: "MANUAL" | null; impresoras: ConfiguredPrinter[]; };
 export type DeliveryMode = "RETIRO_SUCURSAL" | "RETIRO_PUNTO_ENTREGA" | "ENVIO_DOMICILIO";
 export type OperatingDay = {dia:number;habilitado:boolean|null;apertura:string|null;cierre:string|null};
 export type BranchSchedule = {sucursal:string;zonaHoraria:string;dias:OperatingDay[];franjasRetiro?:PointSlot[]};
@@ -97,7 +97,7 @@ export type PointOrigin = {sucursal:string;habilitado:boolean;costo:string;franj
 export type DeliveryPoint = {codigoPublico:string;codigo:string;nombre:string;calle:string;numero:string;localidad:string;provincia:string;codigoPostal:string;referencias:string|null;zonaHoraria:string;sucursales:PointOrigin[]};
 export type DeliveryTerritory = {codigoPostal:string;localidad:string;provincia:string};
 export type DeliveryZone = {codigoPublico:string;codigo:string;nombre:string;descripcion:string|null;zonaHoraria:string;costo:string;habilitada:boolean;territorios:DeliveryTerritory[];franjas:PointSlot[]};
-export type DeliveryConfiguration = {zonas:DeliveryZone[];puntos:DeliveryPoint[];preparacionHoras:string|null;trasladoHoras:string|null;modalidades:DeliveryMode[];horariosPorSucursal:BranchSchedule[]};
+export type DeliveryConfiguration = {casaMatriz:string|null;matrizConfirmada:boolean;zonas:DeliveryZone[];puntos:DeliveryPoint[];preparacionHoras:string|null;trasladoHoras:string|null;modalidades:DeliveryMode[];horariosPorSucursal:BranchSchedule[]};
 export type ConfigurationCopy = {tipo:"USO_COMO_BASE"|"ROLLBACK";origen:string;numeroOrigen:number;creadaEn:string;fasesConfirmadas:number[];barridoInicial:{nivel:string;codigo:string;area:string;fase:number;mensaje:string;sucursal:string|null}[]};
 export type ConfigurationDraft = {
   copia: ConfigurationCopy | null;
@@ -116,10 +116,10 @@ export function isActivationOutcome(v:unknown):v is ActivationOutcome{return rec
 export function isConfigurationSchedule(v:unknown):v is ConfigurationSchedule{return record(v)&&isConfigurationDraft(v.configuracion)&&["PROGRAMADA","ACTIVA","HISTORICA","CANCELADA"].includes(v.configuracion.estado)&&["confirmadaEn","previstaEn","zonaHoraria","programador","motivo"].every(k=>typeof v[k]==="string")&&(v.proximoIntentoEn===null||typeof v.proximoIntentoEn==="string")&&Array.isArray(v.intentos)&&v.intentos.every(i=>record(i)&&["codigo","origen","estado","iniciadoEn"].every(k=>typeof i[k]==="string")&&["terminadoEn","atrasoDetectadoEn","resultado","detalle"].every(k=>i[k]===null||typeof i[k]==="string"));}
 export type ConfigurationState = { borrador: ConfigurationDraft | null; historial: ConfigurationDraft[];activa:ConfigurationVersion|null;programada:ConfigurationSchedule|null;intentos:ConfigurationAttempt[] };
 export const modelLabels: Record<OperatingModel,string> = {MANUAL:"Control manual",CONDICIONAL:"Control condicional"};
-export const criterionLabels: Record<ApprovalCriterion,string> = {PAGO_PREVIO:"Pago previo total",SENA:"Pago de seña",MONTO_TOTAL:"Monto total del pedido"};
+export const criterionLabels: Record<ApprovalCriterion,string> = {PAGO_PREVIO:"Pago total previo",SENA:"Seña previa",MONTO_TOTAL:"Aprobación según monto"};
 function record(value:unknown):value is Record<string,unknown>{return !!value&&typeof value==="object";}
 export function isPaymentConfiguration(value:unknown):value is PaymentConfiguration {
-  return record(value)&&Array.isArray(value.medios)&&value.medios.length>0&&value.medios.every(item=>["TRANSFERENCIA","EFECTIVO"].includes(String(item)))&&
+  return record(value)&&(value.politicaArchivos===undefined||value.politicaArchivos===null||record(value.politicaArchivos)&&validArchivePolicy(value.politicaArchivos as ArchivePaymentPolicy))&&Array.isArray(value.medios)&&value.medios.length>0&&value.medios.every(item=>["TRANSFERENCIA","EFECTIVO"].includes(String(item)))&&
     (value.instruccionesTransferencia===null||typeof value.instruccionesTransferencia==="string")&&Number.isSafeInteger(value.vigenciaCotizacionMinutos)&&Number(value.vigenciaCotizacionMinutos)>0&&typeof value.exigirSena==="boolean"&&
     (value.condicionSena===null||["SIEMPRE","DESDE_CARILLAS","DESDE_MONTO","SUPERAR_UMBRAL_APROBACION"].includes(String(value.condicionSena)))&&
     (value.tipoSena===null||["PORCENTAJE","FIJA"].includes(String(value.tipoSena)))&&["umbralSena","valorSena","umbralAprobacion"].every(key=>value[key]===null||typeof value[key]==="string");
@@ -127,14 +127,12 @@ export function isPaymentConfiguration(value:unknown):value is PaymentConfigurat
 export function isResourceConfiguration(value: unknown): value is ResourceConfiguration {
   return record(value) && (value.metodoAsignacion === null || value.metodoAsignacion === "MANUAL") &&
     Array.isArray(value.impresoras) && value.impresoras.every(p => record(p) &&
-      ["codigoPublico","sucursal","nombre"].every(k => typeof p[k] === "string") &&
+      ["codigoPublico","nombre"].every(k => typeof p[k] === "string") && (p.sucursal === null || typeof p.sucursal === "string") &&
       Array.isArray(p.formatos) && p.formatos.every(f => typeof f === "string") &&
       typeof p.admiteColor === "boolean" && typeof p.admiteDobleFaz === "boolean" &&
       Number.isSafeInteger(p.capacidadHojas) && Number(p.capacidadHojas) > 0 &&
       ["OPERATIVA","DESHABILITADA","RETIRADA"].includes(String(p.estado)) &&
-      ["retiradaEn","motivoRetiro"].every(k => p[k] === null || typeof p[k] === "string")) &&
-    Array.isArray(value.serviciosPorSucursal) && value.serviciosPorSucursal.every(s => record(s) &&
-      typeof s.sucursal === "string" && Array.isArray(s.servicios) && s.servicios.every(id => typeof id === "string"));
+      ["retiradaEn","motivoRetiro"].every(k => p[k] === null || typeof p[k] === "string"));
 }
 export function isDeliveryPoint(value:unknown):value is DeliveryPoint {
   return record(value)&&["codigoPublico","codigo","nombre","calle","numero","localidad","provincia","codigoPostal","zonaHoraria"].every(k=>typeof value[k]==="string")&&(value.referencias===null||typeof value.referencias==="string")&&Array.isArray(value.sucursales)&&value.sucursales.every(s=>record(s)&&typeof s.sucursal==="string"&&typeof s.habilitado==="boolean"&&typeof s.costo==="string"&&Array.isArray(s.franjas)&&s.franjas.every(f=>record(f)&&Number.isInteger(f.dia)&&Number(f.dia)>=1&&Number(f.dia)<=7&&typeof f.apertura==="string"&&typeof f.cierre==="string"&&Number.isSafeInteger(f.capacidadPedidos)&&Number(f.capacidadPedidos)>=0&&typeof f.habilitada==="boolean"));
@@ -143,7 +141,7 @@ export function isDeliveryZone(v:unknown):v is DeliveryZone {
   return record(v)&&["codigoPublico","codigo","nombre","zonaHoraria","costo"].every(k=>typeof v[k]==="string")&&(v.descripcion===null||typeof v.descripcion==="string")&&typeof v.habilitada==="boolean"&&Array.isArray(v.territorios)&&v.territorios.every(t=>record(t)&&["codigoPostal","localidad","provincia"].every(k=>typeof t[k]==="string"))&&Array.isArray(v.franjas)&&v.franjas.every(f=>record(f)&&Number.isInteger(f.dia)&&Number(f.dia)>=1&&Number(f.dia)<=7&&typeof f.apertura==="string"&&typeof f.cierre==="string"&&Number.isSafeInteger(f.capacidadPedidos)&&Number(f.capacidadPedidos)>=0&&typeof f.habilitada==="boolean");
 }
 export function isDeliveryConfiguration(value:unknown):value is DeliveryConfiguration {
-  return record(value) && Array.isArray(value.zonas) && value.zonas.every(isDeliveryZone) && Array.isArray(value.puntos) && value.puntos.every(isDeliveryPoint) && ["preparacionHoras","trasladoHoras"].every(k=>value[k]===null||typeof value[k]==="string") &&
+  return record(value) && (value.casaMatriz===null||typeof value.casaMatriz==="string") && typeof value.matrizConfirmada==="boolean" && Array.isArray(value.zonas) && value.zonas.every(isDeliveryZone) && Array.isArray(value.puntos) && value.puntos.every(isDeliveryPoint) && ["preparacionHoras","trasladoHoras"].every(k=>value[k]===null||typeof value[k]==="string") &&
     Array.isArray(value.modalidades) && value.modalidades.every(m=>["RETIRO_SUCURSAL","RETIRO_PUNTO_ENTREGA","ENVIO_DOMICILIO"].includes(String(m))) &&
     Array.isArray(value.horariosPorSucursal) && value.horariosPorSucursal.every(s=>record(s)&&typeof s.sucursal==="string"&&typeof s.zonaHoraria==="string"&&(s.franjasRetiro===undefined||Array.isArray(s.franjasRetiro)&&s.franjasRetiro.every(f=>record(f)&&Number.isInteger(f.dia)&&Number(f.dia)>=1&&Number(f.dia)<=7&&typeof f.apertura==="string"&&typeof f.cierre==="string"&&Number.isSafeInteger(f.capacidadPedidos)&&Number(f.capacidadPedidos)>=0&&typeof f.habilitada==="boolean"))&&Array.isArray(s.dias)&&s.dias.every(d=>record(d)&&Number.isInteger(d.dia)&&Number(d.dia)>=1&&Number(d.dia)<=7&&(d.habilitado===null||typeof d.habilitado==="boolean")&&["apertura","cierre"].every(k=>d[k]===null||typeof d[k]==="string")));
 }

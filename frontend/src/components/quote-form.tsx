@@ -1,76 +1,122 @@
-//#region ENCABEZADO · src/components/quote-form.tsx
-/*
- * ========================================================================
- * ARCHIVO: src/components/quote-form.tsx
- * ========================================================================
- * FUNCIÓN
- * Construye una solicitud de cotización con opciones disponibles, documentos PDF, cantidades y
- * entrega. Lee datos locales del PDF y envía la solicitud al servidor para el cálculo definitivo.
- *
- * ------------------------------------------------------------------------
- * COMPONENTES, FUNCIONES Y MÉTODOS DECLARADOS
- * Incluye funciones nombradas, auxiliares anidadas y callbacks asignados a un nombre. Ámbito ::
- * firma identifica funciones internas; el retorno se muestra cuando está declarado explícitamente.
- * - choiceKey(o: Combination)
- * - [export] QuoteForm({replaces,inspectedFile,correction}:
- *   {replaces?:string;inspectedFile?:string;correction?:{pedido:string;solicitud:string}})
- *   Componente de interfaz.
- * - [async] QuoteForm :: load(initial = false)
- * - QuoteForm :: update(key: string, change: Partial<Row>)
- * - [async] QuoteForm :: files(list: FileList|null)
- * - [async] QuoteForm :: submit(event?: FormEvent)
- *
- * ------------------------------------------------------------------------
- * TIPOS DECLARADOS
- * - Row (tipo).
- * - Combination (tipo).
- *
- * ------------------------------------------------------------------------
- * VALORES DE MÓDULO Y REEXPORTACIONES
- * - emptyAddress [const].
- * ========================================================================
- */
-//#endregion
-
 "use client";
-import {useEffect,useRef,useState,type FormEvent} from "react";
-import {secureMutation,MutationError} from "@/lib/secure-mutation";
-import {readLocalPdf} from "@/lib/local-pdf";
-import {isOptions,isQuote,quoteRead,modeLabels,type QuoteOptions,type QuoteInput,type DocumentInfo,type Mode,type Address} from "@/lib/quote-types";
-import {isFile} from "@/lib/file-types";
-type Row={key:string;documento:DocumentInfo;paginas:number;choice:string;copies:string;double:boolean;ends:string[];local:boolean};
-type Combination=QuoteOptions["combinaciones"][number];
-const choiceKey=(o:Combination)=>[o.servicio,o.formato,o.papel,o.color].join(":");
-const emptyAddress:Address={calle:"",numero:"",referencias:"",territorio:{codigoPostal:"",localidad:"",provincia:""}};
-export function QuoteForm({replaces,inspectedFile,correction}:{replaces?:string;inspectedFile?:string;correction?:{pedido:string;solicitud:string}}){
- const[options,setOptions]=useState<QuoteOptions|null>(null),[rows,setRows]=useState<Row[]>([]),[branch,setBranch]=useState(""),[mode,setMode]=useState<Mode|"">(""),[point,setPoint]=useState(""),[payment,setPayment]=useState(""),[address,setAddress]=useState<Address>(emptyAddress);
- const[loading,setLoading]=useState(true),[reading,setReading]=useState(false),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false),[error,setError]=useState(""),[conflict,setConflict]=useState(false);
- const command=useRef<string|null>(null),reader=useRef<AbortController|null>(null),sending=useRef(false);const locked=loading||reading||busy||uncertain;
- async function load(initial=false){setLoading(true);setError("");try{const data=await quoteRead("/api/cliente/cotizaciones/opciones",isOptions);setOptions(data);setConflict(false);if(initial&&replaces){const old=await quoteRead(`/api/cliente/cotizaciones/${replaces}`,isQuote);const o=old.oferta;if(inspectedFile){const actual=await quoteRead(`/api/cliente/cotizaciones/${replaces}/archivos/${inspectedFile}`,isFile);if(actual.estado!=="REQUIERE_COTIZACION"||!actual.paginas||!actual.bytes||!actual.sha256)throw new Error("El archivo no tiene una discrepancia inspeccionada para recotizar.");const item=o.items.find(i=>i.codigoPublico===actual.item);if(!item)throw new Error("El archivo no pertenece a esta oferta.");item.documento={nombre:actual.nombre,bytes:actual.bytes,sha256:actual.sha256};item.trabajo.paginas=actual.paginas;}setBranch(o.sucursal.codigoPublico);setMode(o.modalidad);setPoint(o.punto??"");setPayment(o.medioPago);setAddress(o.direccion??emptyAddress);setRows(o.items.map(i=>({key:crypto.randomUUID(),documento:i.documento,paginas:i.trabajo.paginas,choice:[i.trabajo.servicio,i.trabajo.formato,i.trabajo.papel,i.trabajo.color].join(":"),copies:String(i.trabajo.copias),double:i.trabajo.dobleFaz,ends:i.trabajo.terminaciones,local:false})));}}catch(e){setError(e instanceof Error?e.message:"No pudimos consultar las opciones.");}finally{setLoading(false);}}
- useEffect(()=>{void load(true);return()=>reader.current?.abort();},[replaces,inspectedFile]);
- function update(key:string,change:Partial<Row>){setRows(old=>old.map(r=>r.key===key?{...r,...change}:r));}
- async function files(list:FileList|null){if(!list||locked)return;setError("");if(rows.length+list.length>20){setError("Una cotización admite hasta 20 PDF.");return;}reader.current?.abort();const abort=new AbortController();reader.current=abort;setReading(true);
-  try{const added:Row[]=[];const known=new Set(rows.map(r=>r.documento.sha256));for(const file of Array.from(list)){const d=await readLocalPdf(file,abort.signal);if(known.has(d.documento.sha256))throw new Error("Ese PDF ya está incluido. Cada archivo lleva una sola configuración homogénea.");known.add(d.documento.sha256);added.push({key:crypto.randomUUID(),...d,choice:"",copies:"",double:false,ends:[],local:true});}setRows(old=>[...old,...added]);}
-  catch(e){if(!abort.signal.aborted)setError(e instanceof Error?e.message:"No pudimos leer el archivo.");}finally{if(!abort.signal.aborted)setReading(false);}
+import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {useRouter} from 'next/navigation';
+import {LegacyQuoteForm} from './legacy-quote-form';
+import {ClientJourney} from './client-journey';
+import {ClientContextTour} from './client-context-tour';
+import {PreparedFileReview} from './prepared-file-review';
+import '@/app/client-workspace.css';
+import {useNavigationGuard} from './navigation-boundary';
+import {secureMutation,MutationError} from '@/lib/secure-mutation';
+import {isOptions,quoteRead,type QuoteOptions,type WorkItem} from '@/lib/quote-types';
+import {isFile} from '@/lib/file-types';
+import {isPreparation,type Preparation} from '@/lib/prepared-work';
+
+type Row={archivo:string;choice:string;copies:string;double:boolean;ends:string[]};
+type Combination=QuoteOptions['combinaciones'][number];
+const key=(o:Combination)=>[o.servicio,o.formato,o.papel,o.color].join(':');
+export function QuoteForm(props:{replaces?:string;inspectedFile?:string;correction?:{pedido:string;solicitud:string}}){
+ return props.replaces?<LegacyQuoteForm {...props}/>:<PrepareWork/>;
+}
+function PrepareWork(){
+ const router=useRouter(),[options,setOptions]=useState<QuoteOptions|null>(null),[prep,setPrep]=useState<Preparation|null>(null),[rows,setRows]=useState<Row[]>([]);
+ const [activeFile,setActiveFile]=useState('');
+ const [busy,setBusy]=useState(false),[error,setError]=useState(''),[uncertain,setUncertain]=useState(false),[fileLocked,setFileLocked]=useState(false);
+ const running=useRef(false),pending=useRef<null|(()=>Promise<void>)>(null),input=useRef<HTMLInputElement>(null);
+ const locked=busy||uncertain||fileLocked;
+ useNavigationGuard({blocked:locked});
+ async function load(initial=false){
+  const o=await quoteRead('/api/cliente/cotizaciones/opciones',isOptions);setOptions(o);
+  const response=await secureMutation('/api/cliente/preparaciones');
+  const p:unknown=await response.json();if(!isPreparation(p))throw new Error('No pudimos recuperar el trabajo preparado.');setPrep(p);
+  if(initial)setRows(p.archivos.map(f=>{const t=p.items.find(i=>i.archivo===f.codigoPublico)?.trabajo;return {archivo:f.codigoPublico,choice:t?[t.servicio,t.formato,t.papel,t.color].join(':'):'',copies:String(t?.copias??1),double:t?.dobleFaz??false,ends:t?.terminaciones??[]};}));
  }
- async function submit(event?:FormEvent){event?.preventDefault();if(busy||reading||loading||sending.current)return;setError("");
-  if(!uncertain){if(!options?.configuracion||!options.revisionComercial||!branch||!mode||!payment||rows.length===0){setError("Seleccioná archivos y completá todas las opciones del trabajo.");return;}
-   const items:QuoteInput["items"]=[];
-   for(const row of rows){const o=options.combinaciones.find(x=>x.sucursal===branch&&choiceKey(x)===row.choice);if(!o||!Number.isInteger(Number(row.copies))||Number(row.copies)<1||Number(row.copies)>10000||row.double&&!o.dobleFaz||row.ends.some(e=>!o.terminaciones.includes(e))){setError("Revisá la configuración de cada archivo con las opciones vigentes de la sucursal.");return;}items.push({documento:row.documento,trabajo:{servicio:o.servicio,formato:o.formato,papel:o.papel,color:o.color,paginas:row.paginas,copias:Number(row.copies),dobleFaz:row.double,terminaciones:row.ends}});}
-   const input:QuoteInput={operacion:crypto.randomUUID(),configuracion:options.configuracion,revisionComercial:options.revisionComercial,sucursal:branch,items,modalidad:mode,punto:mode==="RETIRO_PUNTO_ENTREGA"?point:null,direccion:mode==="ENVIO_DOMICILIO"?address:null,medioPago:payment,reemplaza:replaces??null};command.current=JSON.stringify(input);
+ useEffect(()=>{void load(true).catch(e=>setError(e.message));},[]);
+ useEffect(()=>{if(!prep?.archivos.some(f=>f.estado==='VALIDANDO'))return;const t=setTimeout(()=>void load().catch(e=>setError(e.message)),2500);return()=>clearTimeout(t);},[prep]);
+ async function execute(task?:()=>Promise<void>){
+  if(running.current)return;if(task)pending.current=task;if(!pending.current)return;
+  running.current=true;setBusy(true);setError('');
+  try{await pending.current();pending.current=null;setUncertain(false);}
+  catch(e){setError(e instanceof Error?e.message:'No pudimos completar la operación.');const retry=!(e instanceof MutationError)||e.uncertain;setUncertain(retry);if(!retry){pending.current=null;await load().catch(()=>{});}}
+  finally{running.current=false;setBusy(false);}
+ }
+ async function files(list:FileList|null){
+  if(!list||locked||!prep)return;const values=Array.from(list);if(prep.archivos.length+values.length>20){setError('Podés preparar hasta 20 PDF.');return;}
+  if(values.some(f=>!f.name.toLowerCase().endsWith('.pdf')||f.size===0||f.size>10*1024*1024)){setError('Seleccioná únicamente PDF de hasta 10 MiB por archivo.');return;}
+  let index=0;const uploads=values.map(file=>({file,operation:crypto.randomUUID(),id:undefined as string|undefined}));
+  await execute(async()=>{
+   while(index<uploads.length){const u=uploads[index];
+    if(!u.id){const r=await secureMutation(`/api/cliente/preparaciones/${prep.codigoPublico}/archivos`,JSON.stringify({operacion:u.operation,nombre:u.file.name}),'application/json');const a:unknown=await r.json();if(!isFile(a))throw new Error('No se pudo verificar el intento de carga.');u.id=a.codigoPublico;}
+    const r=await secureMutation(`/api/cliente/preparaciones/${prep.codigoPublico}/archivos/${u.id}/contenido`,u.file,'application/pdf','PUT');const a:unknown=await r.json();if(!isFile(a))throw new Error('No se pudo verificar el análisis del PDF.');
+    setRows(old=>old.some(x=>x.archivo===u.id)?old:[...old,{archivo:u.id!,choice:'',copies:'1',double:false,ends:[]}]);setActiveFile(u.id!);index++;await load();
+   }
+  });
+ }
+ function update(id:string,change:Partial<Row>){setRows(old=>old.map(r=>r.archivo===id?{...r,...change}:r));}
+ const choices=Array.from(new Map((options?.combinaciones??[]).map(o=>[key(o),o])).values());
+ const names=new Map([...(options?.formatos??[]),...(options?.papeles??[]),...(options?.servicios??[])].map(n=>[n.codigoPublico,n.nombre+(n.gramaje?` · ${n.gramaje} g/m²`:'')+(n.terminacion?` · ${n.terminacion}`:'')]));
+ function choose(row:Row,index:number,value:string){
+  const parts=Array.from({length:4},(_,i)=>row.choice.split(':')[i]??'');parts[index]=value;
+  for(let i=0;i<4;i++){if(i===index)continue;const valid=choices.some(o=>{const p=key(o).split(':');return p[index]===value&&parts.every((v,j)=>j===i||!v||v===p[j])&&(!parts[i]||parts[i]===p[i]);});if(!valid)parts[i]='';}
+  const selected=choices.find(o=>key(o)===parts.join(':'));
+  update(row.archivo,{choice:parts.join(':'),double:!!selected?.dobleFaz&&row.double,ends:row.ends.filter(x=>selected?.terminaciones.includes(x))});
+ }
+ async function remove(file:string){
+  if(!prep||locked)return;const body=JSON.stringify({operacion:crypto.randomUUID()});
+  await execute(async()=>{const r=await secureMutation(`/api/cliente/preparaciones/${prep.codigoPublico}/archivos/${file}/quitar`,body,'application/json');const p:unknown=await r.json();if(!isPreparation(p))throw new Error('No se pudo comprobar que el PDF fue quitado.');setPrep(p);setRows(old=>old.filter(x=>x.archivo!==file));});
+ }
+ async function submit(e:FormEvent){
+  e.preventDefault();if(locked||!prep||!options?.configuracion||!options.revisionComercial)return;
+  const items=[];for(const f of prep.archivos){const row=rows.find(x=>x.archivo===f.codigoPublico),o=choices.find(x=>key(x)===row?.choice),copies=Number(row?.copies);
+   if(f.estado!=='VALIDO'||!f.paginas||!row||!o||!Number.isInteger(copies)||copies<1||copies>10000){setActiveFile(f.codigoPublico);setError(`Completá las opciones de ${f.nombre} y verificá su análisis.`);return;}
+   const trabajo:WorkItem={servicio:o.servicio,formato:o.formato,papel:o.papel,color:o.color,paginas:f.paginas,copias:copies,dobleFaz:row.double,terminaciones:row.ends};items.push({archivo:f.codigoPublico,trabajo});
   }
-  if(!command.current)return;sending.current=true;setBusy(true);
-  try{const r=await secureMutation(correction?`/api/cliente/pedidos/${correction.pedido}/correcciones/${correction.solicitud}/cotizaciones`:"/api/cliente/cotizaciones",command.current,"application/json"),data:unknown=await r.json();if(!isQuote(data))throw new Error("No pudimos verificar la cotización guardada.");location.assign(`/cliente/cotizaciones/${data.codigoPublico}`);}
-  catch(e){setError(e instanceof Error?e.message:"No pudimos cotizar.");if(e instanceof MutationError&&!e.uncertain){command.current=null;setUncertain(false);if(e.status===409)setConflict(true);}else setUncertain(true);sending.current=false;setBusy(false);}
+  if(!items.length)return;
+  const body=JSON.stringify({operacion:crypto.randomUUID(),version:prep.version,configuracion:options.configuracion,revisionComercial:options.revisionComercial,items});
+  await execute(async()=>{const r=await secureMutation(`/api/cliente/preparaciones/${prep.codigoPublico}/presupuesto`,body,'application/json');const p:unknown=await r.json();if(!isPreparation(p)||!p.presupuesto)throw new Error('No se pudo verificar el presupuesto.');router.push(`/cliente/preparaciones/${p.codigoPublico}`);});
  }
- const names=new Map([...(options?.formatos??[]),...(options?.papeles??[]),...(options?.servicios??[])].map(n=>[n.codigoPublico,n.nombre]));const choices=options?.combinaciones.filter(o=>o.sucursal===branch)??[];
- return <>{correction&&<p className="client-note">Esta oferta propone cambios al mismo pedido. Requiere aceptación y una respuesta explícita de corrección. <a href={`/cliente/pedidos/${correction.pedido}`}>Volver al pedido</a>.</p>}<p className="client-note">Los PDF se leen en tu dispositivo y todavía no se envían a la imprenta. Para cargarlos después deberás seleccionarlos otra vez; al salir no se guardan sus bytes. Después de aceptar la cotización podrás cargar los PDF según las reglas de pago y revisar la vista previa inspeccionada. Después podrás confirmar el pedido o responder su corrección, según el recorrido.</p>
- {loading&&<p role="status">Consultando opciones actuales…</p>}{!loading&&!options?.disponible&&<section className="client-card client-empty"><h2>La imprenta está en preparación</h2><p>{options?.mensaje??"No pudimos consultar las opciones."}</p><button className="client-button secondary" onClick={()=>void load()}>Volver a consultar</button></section>}
- {options?.disponible&&<form className="client-form" onSubmit={submit}><fieldset disabled={locked||conflict}>
- <section className="client-card"><h2><span className="client-step">1</span>Archivos y sucursal</h2><label>Sucursal que realizará el trabajo<select aria-label="Sucursal que realizará el trabajo" required disabled={!!correction} value={branch} onChange={e=>{setBranch(e.target.value);setPoint("");setRows(old=>old.map(r=>({...r,choice:"",ends:[],double:false})));}}><option value="">Seleccioná una sucursal</option>{options.sucursales.map(s=><option key={s.codigoPublico} value={s.codigoPublico}>{s.nombre} · {s.direccion}</option>)}</select></label><div className="client-file" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();void files(e.dataTransfer.files);}}><p><strong>Arrastrá tus PDF aquí o seleccionalos desde tu dispositivo.</strong></p><label>Seleccionar PDF<input type="file" accept="application/pdf,.pdf" multiple onChange={e=>{void files(e.target.files);e.target.value="";}}/></label><p className="client-muted">Máximo 10 MB por PDF y 20 archivos. El conteo se obtiene del documento. Un archivo tiene una única configuración de impresión.</p></div>{reading&&<p role="status">Leyendo PDF en este dispositivo…</p>}{replaces&&<p className="client-note">Esta oferta reemplazará la anterior sólo cuando se guarde correctamente. Los datos heredados se pueden revisar; la oferta nueva requerirá otra aceptación.</p>}</section>
- {rows.map((r,index)=>{const selected=choices.find(o=>choiceKey(o)===r.choice);return <section className="client-card" key={r.key}><div className="client-item-title"><h2>Archivo {index+1}</h2><button className="client-button secondary" type="button" onClick={()=>setRows(old=>old.filter(x=>x.key!==r.key))}>Quitar archivo {index+1}</button></div><div className="client-file"><strong>{r.documento.nombre}</strong><p>{r.paginas} páginas · {(r.documento.bytes/1024).toLocaleString("es-AR",{maximumFractionDigits:1})} KB</p><span className="client-muted">{r.local?"Leído localmente. Falta la inspección del servidor.":"Datos de la cotización anterior; el archivo no está cargado en el servidor."}</span></div><div className="client-grid"><div><label>Configuración de impresión · archivo {index+1}<select aria-label={`Configuración de impresión · archivo ${index+1}`} required value={r.choice} onChange={e=>update(r.key,{choice:e.target.value,double:false,ends:[]})}><option value="">Seleccioná servicio, formato, papel y color</option>{choices.map(o=><option key={choiceKey(o)} value={choiceKey(o)}>{names.get(o.servicio)} · {names.get(o.formato)} · {names.get(o.papel)} · {o.color==="COLOR"?"Color":"Blanco y negro"}</option>)}</select></label><label>Cantidad de copias · archivo {index+1}<input type="number" min={1} max={10000} step={1} required value={r.copies} onChange={e=>update(r.key,{copies:e.target.value})}/></label></div><div><h3>Opcionales</h3><label className="client-check"><input type="checkbox" checked={r.double} disabled={!selected?.dobleFaz} onChange={e=>update(r.key,{double:e.target.checked})}/>Doble faz</label>{selected?.terminaciones.map(id=><label className="client-check" key={id}><input type="checkbox" checked={r.ends.includes(id)} onChange={e=>update(r.key,{ends:e.target.checked?[...r.ends,id]:r.ends.filter(x=>x!==id)})}/>{names.get(id)}</label>)}{!selected&&<p className="client-muted">Elegí la configuración para consultar las terminaciones compatibles.</p>}</div></div></section>})}
- <section className="client-card"><h2><span className="client-step">2</span>Entrega y pago</h2><div className="client-grid"><label>Modalidad de entrega<select aria-label="Modalidad de entrega" required value={mode} onChange={e=>{setMode(e.target.value as Mode);setPoint("");}}><option value="">Seleccioná una modalidad</option>{options.modalidades.filter(m=>m!=="RETIRO_PUNTO_ENTREGA"||options.puntos.some(p=>p.sucursal===branch)).map(m=><option key={m} value={m}>{modeLabels[m]}</option>)}</select></label><label>Medio de pago preferido<select aria-label="Medio de pago preferido" required value={payment} onChange={e=>setPayment(e.target.value)}><option value="">Seleccioná un medio</option>{options.medios.map(m=><option key={m} value={m}>{m==="EFECTIVO"?"Efectivo":"Transferencia"}</option>)}</select></label></div>{mode==="RETIRO_PUNTO_ENTREGA"&&<label>Punto de entrega<select aria-label="Punto de entrega" required value={point} onChange={e=>setPoint(e.target.value)}><option value="">Seleccioná un punto</option>{options.puntos.filter(p=>p.sucursal===branch).map(p=><option key={p.codigoPublico} value={p.codigoPublico}>{p.nombre} · {p.direccion}</option>)}</select></label>}{mode==="ENVIO_DOMICILIO"&&<div className="client-grid">{([['calle','Calle'],['numero','Número'],['referencias','Referencias de entrega (opcional)']] as const).map(([key,label])=><label key={key}>{label}<input required={key!=="referencias"} maxLength={key==="numero"?30:key==="calle"?140:300} value={address[key]} onChange={e=>setAddress({...address,[key]:e.target.value})}/></label>)}{([['codigoPostal','Código postal'],['localidad','Localidad'],['provincia','Provincia']] as const).map(([key,label])=><label key={key}>{label}<input required maxLength={key==="codigoPostal"?24:120} value={address.territorio[key]} onChange={e=>setAddress({...address,territorio:{...address.territorio,[key]:e.target.value}})}/></label>)}</div>}<p className="client-muted">La cotización indicará el costo y una fecha estimada. Todavía no reserva un cupo. La seña o el pago previo, si corresponden, pueden exigir transferencia aunque el saldo se pague en efectivo.</p><p className="client-muted">Pasarelas de pago <span className="client-construction">En construcción</span></p></section>
- <div className="client-actions center"><button className="client-button" disabled={rows.length===0}>Cotizar trabajo</button></div></fieldset></form>}
- {error&&<p className="client-warning" role="alert">{error}</p>}{uncertain&&<div className="client-warning"><p>La respuesta no se pudo confirmar. Recuperá la misma operación antes de cambiar datos.</p><button className="client-button" disabled={busy} onClick={()=>void submit()}>Recuperar cotización</button></div>}{conflict&&<button className="client-button secondary" disabled={locked} onClick={()=>void load()}>Actualizar opciones y revisar</button>}
- </>;
+ const selectedFile=prep?.archivos.find(f=>f.codigoPublico===activeFile)??prep?.archivos[0];
+ const row=rows.find(r=>r.archivo===selectedFile?.codigoPublico)??{archivo:selectedFile?.codigoPublico??'',choice:'',copies:'1',double:false,ends:[]};
+ const parts=row.choice.split(':'),selected=choices.find(x=>key(x)===row.choice);
+ const lists=[...Array(4)].map((_,n)=>Array.from(new Set(choices.filter(o=>{const p=key(o).split(':');return parts.every((v,j)=>j>=n||!v||v===p[j]);}).map(o=>key(o).split(':')[n]))));
+ function configured(id:string){const r=rows.find(x=>x.archivo===id),f=prep?.archivos.find(x=>x.codigoPublico===id),copies=Number(r?.copies);return f?.estado==='VALIDO'&&!!f.paginas&&choices.some(x=>key(x)===r?.choice)&&Number.isInteger(copies)&&copies>=1&&copies<=10000;}
+ const configuredCount=prep?.archivos.filter(f=>configured(f.codigoPublico)).length??0;
+ return <div className="client-experience client-compact-experience"><ClientJourney part={1}/>
+  <p className="client-compact-intro">Agregá tus PDF y configurá cada uno. En el siguiente paso elegís entrega y pago.</p>
+  {!prep&&!error&&<p role="status">Recuperando tu trabajo…</p>}
+  {options&&!options.disponible&&<p className="client-warning">{options.mensaje}</p>}
+  {busy&&<p role="status" className="client-note">Guardando y verificando tu trabajo…</p>}
+  {error&&<p className="client-warning" role="alert">{error}</p>}
+  {uncertain?<button type="button" className="client-button" disabled={busy} onClick={()=>void execute()}>Recuperar la misma operación</button>:error&&<button type="button" className="client-button secondary" disabled={locked} onClick={()=>void load(true).catch(e=>setError(e.message))}>Actualizar datos</button>}
+  <form onSubmit={submit} className="client-workspace">
+   <section id="client-upload" className="workspace-panel workspace-files" data-has-files={!!prep?.archivos.length}>
+    <header className="workspace-heading"><span className="workspace-step" aria-hidden="true">1</span><h2>Tus archivos</h2><small>{prep?.archivos.length??0} / 20</small></header>
+    <div className="client-dropzone" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();void files(e.dataTransfer.files);}}>
+     <span aria-hidden="true">⇧</span><strong>Arrastrá tus PDF acá</strong>
+     <button type="button" className="client-button secondary" disabled={locked||!prep||!options?.disponible} onClick={()=>input.current?.click()}>{prep?.archivos.length?'Agregar PDF':'Seleccionar PDF'}</button>
+     <input ref={input} className="workspace-file-input" tabIndex={-1} aria-label="Seleccionar PDF" type="file" accept=".pdf,application/pdf" multiple disabled={locked||!prep||!options?.disponible} onChange={e=>{void files(e.target.files);e.target.value='';}}/>
+     <small>Hasta 10 MiB por archivo · acceso privado</small>
+    </div>
+    {!!prep?.archivos.length&&<ul className="workspace-file-list" aria-label="Archivos del trabajo">{prep.archivos.map((f,index)=><li key={f.codigoPublico}><button type="button" className="workspace-file-choice" aria-pressed={selectedFile?.codigoPublico===f.codigoPublico} aria-label={`Configurar PDF ${index+1}: ${f.nombre}`} disabled={locked} data-complete={configured(f.codigoPublico)} onClick={()=>setActiveFile(f.codigoPublico)}><span className="workspace-file-icon" aria-hidden="true">PDF</span><span><strong title={f.nombre}>{f.nombre}</strong><small>{f.estado==='VALIDO'?`${f.paginas} páginas · ${configured(f.codigoPublico)?'Configurado':'Falta configurar'}`:f.estado==='VALIDANDO'?'Analizando seguridad…':'Revisar archivo'}</small></span><span className="workspace-file-status" aria-hidden="true">{configured(f.codigoPublico)?'✓':index+1}</span></button></li>)}</ul>}
+    <p className="workspace-files-footer">{prep?.archivos.length?'Seleccioná un archivo para ajustar sus opciones. Podés agregar varios y cotizarlos juntos.':'El servidor analiza la seguridad y cuenta las páginas de cada PDF. No necesitás pagar para cargarlo.'}</p>
+   </section>
+   <fieldset disabled={locked||!options?.disponible} id="client-work-options" className="workspace-editor"><legend>Opciones del archivo seleccionado</legend>
+    {selectedFile?<><section className="workspace-panel">
+     <header className="workspace-heading"><span className="workspace-step" aria-hidden="true">2</span><h2>Detalles de impresión</h2></header>
+     <div className="workspace-selected-file"><div><strong>{selectedFile.nombre}</strong><small>{selectedFile.estado==='VALIDO'?`✓ PDF analizado · ${selectedFile.paginas} páginas · ${((selectedFile.bytes??0)/1024).toLocaleString('es-AR',{maximumFractionDigits:1})} KiB`:selectedFile.estado==='VALIDANDO'?'Analizando seguridad y páginas…':selectedFile.mensaje??'Carga pendiente. Quitalo y volvé a seleccionarlo si no terminó.'}</small></div><button type="button" disabled={selectedFile.estado==='VALIDANDO'} onClick={()=>void remove(selectedFile.codigoPublico)}>Quitar</button></div>
+     <div className="workspace-print-fields">{['Servicio de impresión','Tamaño de hoja','Papel y gramaje','Impresión'].map((label,n)=><label key={label}>{label}<select aria-label={label} required disabled={selectedFile.estado!=='VALIDO'||n>0&&!parts[n-1]} value={parts[n]??''} onChange={e=>choose(row,n,e.target.value)}><option value="">Elegí una opción</option>{lists[n].map(v=><option key={v} value={v}>{n===3?(v==='COLOR'?'Color':'Blanco y negro'):names.get(v)??v}</option>)}</select></label>)}
+      <label>Cantidad de copias<input aria-label="Copias" type="number" required min={1} max={10000} step={1} value={row.copies} onChange={e=>update(selectedFile.codigoPublico,{copies:e.target.value})}/></label>
+      <label>Caras<select aria-label="Caras" disabled={!selected} value={row.double?'doble':'simple'} onChange={e=>update(selectedFile.codigoPublico,{double:e.target.value==='doble'})}><option value="simple">Simple faz</option>{selected?.dobleFaz&&<option value="doble">Doble faz</option>}</select></label>
+     </div>
+    </section><section className="workspace-panel workspace-additions">
+     <header className="workspace-heading"><span className="workspace-step" aria-hidden="true">3</span><h2>Adicionales</h2></header>
+     {!selected?<p>Completá la impresión para ver los servicios compatibles.</p>:selected.terminaciones.length===0?<p>No hay adicionales compatibles para esta selección.</p>:<div className="workspace-additions-list">{selected.terminaciones.map(id=><label key={id} className="client-check"><input type="checkbox" checked={row.ends.includes(id)} onChange={e=>update(selectedFile.codigoPublico,{ends:e.target.checked?[...row.ends,id]:row.ends.filter(x=>x!==id)})}/>{names.get(id)??id}</label>)}</div>}
+     <p>Opcionales para este archivo. El destino de retiro no limita los servicios de la imprenta.</p>
+    </section></>:<section className="workspace-panel workspace-placeholder"><span aria-hidden="true">▤</span><h2>Tu trabajo empieza con un PDF</h2><p>Subí un archivo para elegir impresión, papel, copias y adicionales.</p></section>}
+   </fieldset>
+   <div id="client-budget-action" className="workspace-next"><div><strong>{prep?.archivos.length?`${configuredCount} de ${prep.archivos.length} archivos configurados`:'Agregá tu primer archivo'}</strong><small>Las opciones se guardan al revisar el presupuesto.</small></div><button className="client-button" disabled={!prep?.archivos.length||locked}>Revisar presupuesto →</button></div>
+  </form>
+  {prep&&prep.archivos.some(f=>f.estado==='VALIDO')&&<section className="workspace-panel workspace-optional-preview"><PreparedFileReview optional quote={prep.codigoPublico} version={prep.version} total={prep.archivos.length} accepted={prep.archivos.filter(f=>!!f.aceptadaEn).length} disabled={locked} onChange={()=>void load().catch(e=>setError(e.message))} onLockChange={setFileLocked}/></section>}
+  {prep&&<ClientContextTour stage={1} ready={!!options?.disponible&&!busy}/>}
+ </div>;
 }
