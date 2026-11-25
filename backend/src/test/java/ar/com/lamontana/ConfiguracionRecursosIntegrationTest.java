@@ -120,7 +120,9 @@ class ConfiguracionRecursosIntegrationTest {
         status(post(admin,ruta("impresoras"),alta(b,"Equipo","DESHABILITADA")),409);
         aceptar(post(admin,ruta("impresoras"),alta(b,"Equipo B","DESHABILITADA")));String otro=impresora("Equipo B",b);
         aceptar(post(admin,ruta("impresoras/"+equipo+"/estado"),estadoComando("DESHABILITADA")));
-        aceptar(put(admin,ruta("impresoras/"+equipo),edicion("Equipo actualizado",Integer.MAX_VALUE)));
+        var conUbicacion=edicion("Equipo actualizado",Integer.MAX_VALUE);
+        conUbicacion.put("sucursal",a);
+        aceptar(put(admin,ruta("impresoras/"+equipo),conUbicacion));
         var recurso=porCodigo(equipo);assertThat(recurso.get("sucursal").asString()).isEqualTo(a);assertThat(recurso.get("capacidadHojas").asInt()).isEqualTo(Integer.MAX_VALUE);
         assertThat(recurso.get("admiteColor").asBoolean()).isTrue();assertThat(recurso.get("formatos").get(0).asString()).isEqualTo(f);
         // La ubicación es informativa: desactivar la sucursal no limita altas ni estados productivos.
@@ -131,6 +133,7 @@ class ConfiguracionRecursosIntegrationTest {
         aceptar(put(admin,ruta("recursos"),recursosComando(List.of(grupo(a,s),grupo(b,t)))));
         aceptar(post(admin,ruta("impresoras/"+equipo+"/estado"),estadoComando("DESHABILITADA")));
         aceptar(put(admin,ruta("impresoras/"+equipo),edicion("Equipo actualizado",350)));
+        assertThat(porCodigo(equipo).get("sucursal").isNull()).isTrue();
         aceptar(post(admin,ruta("impresoras/"+equipo+"/retirar"),motivo()));var retirada=porCodigo(equipo);
         assertThat(retirada.get("estado").asString()).isEqualTo("RETIRADA");assertThat(retirada.get("retiradaEn").isNull()).isFalse();assertThat(retirada.get("motivoRetiro").asString()).isEqualTo("Motivo documentado");
         assertThat(retirada.get("formatos").size()).isEqualTo(1);assertThat(contar("impresora")).isEqualTo(3);
@@ -150,7 +153,8 @@ class ConfiguracionRecursosIntegrationTest {
             var invalido=new HashMap<>(base);invalido.putAll(cambio);status(post(admin,ruta("impresoras"),invalido),400);
         }
         for(String campo:List.of("admiteColor","admiteDobleFaz","capacidadHojas","estado")){var invalido=new HashMap<>(base);invalido.put(campo,null);status(post(admin,ruta("impresoras"),invalido),400);}
-        for(var grupos:List.of(List.of(grupo(a,s,s)),List.of(grupo(a,s),grupo(a,t)),List.of(grupo(a,UUID.randomUUID().toString())),List.of(grupo(UUID.randomUUID().toString(),s))))status(put(admin,ruta("recursos"),recursosComando(grupos)),400);
+        assertThat(borrador.toString()).isEqualTo(antes);
+        assertThat(recursos().get("impresoras").size()).isZero();
         var auto=recursosComando(List.of());auto.put("metodoAsignacion","AUTOMATICA");status(put(admin,ruta("recursos"),auto),400);
         status(put(admin,ruta("impresoras/"+UUID.randomUUID()),edicion("No existe",50)),404);
         var noCsrf=HttpRequest.newBuilder(uri(ruta("impresoras"))).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(base))).build();status(admin.send(noCsrf,HttpResponse.BodyHandlers.ofString()),403);

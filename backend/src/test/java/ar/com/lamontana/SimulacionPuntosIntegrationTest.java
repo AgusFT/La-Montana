@@ -134,7 +134,9 @@ class SimulacionPuntosIntegrationTest {
         guardar("2","1",List.of("RETIRO_SUCURSAL","RETIRO_PUNTO_ENTREGA"),List.of(horario(a,semana("09:00","18:00"))));assertThat(validacion().get("valida").asBoolean()).isTrue();assertThat(validacion().get("avisos").size()).isEqualTo(1);assertThat(simular(a,"RETIRO_SUCURSAL","2026-09-28T12:00:00Z").get("destinoPunto").isNull()).isTrue();
         disponibilidad(punto,2,"HABILITADO");assertThat(calcular(punto,a,"2026-09-28T12:00:00Z").get("destinoPunto").get("versionDisponibilidad").asLong()).isEqualTo(3);assertThat(validacion().get("avisos").size()).isZero();
         status(post(admin,ruta()+"/simular",ejemplo(punto,b,"2026-09-28T12:00:00Z")),409);servicios(List.of(a,b));status(post(admin,ruta()+"/simular",ejemplo(punto,b,"2026-09-28T12:00:00Z")),409);
-        guardar("2","1",List.of("RETIRO_PUNTO_ENTREGA"),List.of(horario(a,semana("09:00","18:00")),horario(b,semana("09:00","18:00"))));assertThat(validacion().get("puntosDisponibles").size()).isEqualTo(2);assertThat(calcular(punto,b,"2026-09-28T12:00:00Z").get("destinoPunto").get("costo").asString()).isEqualTo("0.00");
+        guardar("2","1",List.of("RETIRO_PUNTO_ENTREGA"),List.of(horario(a,semana("09:00","18:00")),horario(b,semana("09:00","18:00"))));assertThat(validacion().get("puntosDisponibles").size()).isEqualTo(1);
+        assertThat(calcular(punto,a,"2026-09-28T12:00:00Z").get("destinoPunto").get("costo").asString()).isEqualTo("12.50");
+        status(post(admin,ruta()+"/simular",ejemplo(punto,b,"2026-09-28T12:00:00Z")),409);
         jdbc.update("UPDATE lamontana.sucursal SET estado='DESACTIVADA',fecha_desactivacion=clock_timestamp() WHERE codigo_publico=?",UUID.fromString(b));assertThat(validacion().get("puntosDisponibles").size()).isEqualTo(1);status(post(admin,ruta()+"/simular",ejemplo(punto,b,"2026-09-28T12:00:00Z")),409);
     }
 

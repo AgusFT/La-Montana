@@ -151,7 +151,7 @@ class DisponibilidadPuntoIntegrationTest {
     private Map<String,Object> relacion(String sucursal,String costo,boolean habilitado,List<? extends Map<String,Object>> franjas){return new HashMap<>(Map.of("sucursal",sucursal,"costo",costo,"habilitado",habilitado,"franjas",franjas));}
     private Map<String,Object> edicion(List<? extends Map<String,Object>> relaciones){var p=comando();p.putAll(Map.of("nombre","Punto de prueba","calle","Calle","numero","456","localidad","Ciudad","provincia","Provincia","codigoPostal","1234","zonaHoraria","America/Argentina/Buenos_Aires","sucursales",relaciones));p.put("referencias",null);return p;}
     private Map<String,Object> alta(String codigo,List<? extends Map<String,Object>> relaciones){var p=edicion(relaciones);p.put("codigo",codigo);return p;}
-    private void guardarEntrega()throws Exception{var e=comando();e.putAll(Map.of("preparacionHoras","2","trasladoHoras","1","modalidades",List.of("RETIRO_PUNTO_ENTREGA"),"horariosPorSucursal",List.of()));aceptar(put(admin,base()+"/entrega",e));}
+    private void guardarEntrega()throws Exception{var e=comando();e.putAll(Map.of("matrizConfirmada",false,"preparacionHoras","2","trasladoHoras","1","modalidades",List.of("RETIRO_PUNTO_ENTREGA"),"horariosPorSucursal",List.of()));aceptar(put(admin,base()+"/entrega",e));}
     private JsonNode puntos(){return borrador.get("entrega").get("puntos");}
     private String primerId(){return puntos().get(0).get("codigoPublico").asString();}
     private JsonNode validacion()throws Exception{var r=get(admin,base()+"/entrega/validacion");status(r,200);return JSON.readTree(r.body());}

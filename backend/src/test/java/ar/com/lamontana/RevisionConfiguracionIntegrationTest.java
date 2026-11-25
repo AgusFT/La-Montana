@@ -150,11 +150,17 @@ class RevisionConfiguracionIntegrationTest {
     private Map<String,Object> ejemplo(String modalidad){var c=new HashMap<String,Object>();c.putAll(Map.of("version",borrador.get("version").asLong(),"revisionComercial",comercial,"sucursal",a,"item",Map.of("servicio",servicio,"formato",formato,"papel",papel,"color","BLANCO_NEGRO","paginas",3,"copias",2,"dobleFaz",true,"terminaciones",List.of(terminacion)),"modalidad",modalidad,"recibidoEn","2026-09-28T12:00:00Z"));if(modalidad.equals("ENVIO_DOMICILIO"))c.put("territorio",territorio());return c;}
     private JsonNode simular(Map<String,Object> e)throws Exception{var r=post(admin,base()+"/revision/simular",e);status(r,200);return JSON.readTree(r.body());}
     @Test void bloqueosVinculadosPreciosCapacidadesSucursalYAdvertencias()throws Exception{
-        var incompleta=revision();assertThat(incompleta.get("bloqueos").asInt()).isGreaterThan(0);assertThat(codigos(incompleta)).contains("PAGOS_PENDIENTES","SIN_IMPRESORA_OPERATIVA","CATALOGO_PENDIENTE");assertThat(incompleta.get("fase5Valida").asBoolean()).isFalse();
+        var incompleta=revision();assertThat(incompleta.get("bloqueos").asInt()).isGreaterThan(0);assertThat(codigos(incompleta)).contains("PAGOS_PENDIENTES","CATALOGO_PENDIENTE");assertThat(incompleta.get("fase5Valida").asBoolean()).isFalse();
         preparar();var lista=revision();assertThat(lista.get("bloqueos").asInt()).isZero();assertThat(lista.get("opciones").size()).isEqualTo(2);assertThat(lista.get("fase5Valida").asBoolean()).isTrue();
-        publicar(null,"2",false,false);assertThat(codigos(revision())).contains("SERVICIO_SIN_PRECIO_VIGENTE");status(post(admin,base()+"/revision/simular",ejemplo("RETIRO_SUCURSAL")),409);
-        publicar(null,"2",true,true);assertThat(revision().get("bloqueos").asInt()).isZero();assertThat(codigos(revision())).contains("TARIFAS_SIN_ORIGEN");
-        JsonNode printer=borrador.get("recursos").get("impresoras").get(1);var off=comando();off.putAll(Map.of("estado","DESHABILITADA","motivo","Mantenimiento de prueba"));aceptar(post(admin,base()+"/impresoras/"+printer.get("codigoPublico").asString()+"/estado",off));assertThat(codigos(revision())).contains("SERVICIO_SIN_CAPACIDAD");
+        publicar(null,"2",false,false);assertThat(revision().get("opciones").toString()).doesNotContain(terminacion);status(post(admin,base()+"/revision/simular",ejemplo("RETIRO_SUCURSAL")),409);
+        publicar(null,"2",true,true);assertThat(revision().get("bloqueos").asInt()).isZero();assertThat(codigos(revision())).contains("TARIFAS_SIN_CAPACIDAD");
+        for (var printer : borrador.get("recursos").get("impresoras")) {
+            var off=comando();
+            off.putAll(Map.of("estado","DESHABILITADA","motivo","Mantenimiento de prueba"));
+            aceptar(post(admin,base()+"/impresoras/"+printer.get("codigoPublico").asString()+"/estado",off));
+        }
+        assertThat(codigos(revision())).contains("SIN_IMPRESORA_OPERATIVA");
+        assertThat(revision().get("opciones").size()).isZero();
     }
     @Test void precioDobleFazD1CostoDeEntregaTiemposYLecturasSinEscrituras()throws Exception{
         preparar();String antes=estado().toString();int eventos=contar("evento_configuracion");
@@ -162,7 +168,10 @@ class RevisionConfiguracionIntegrationTest {
         var domicilio=simular(ejemplo("ENVIO_DOMICILIO"));assertThat(domicilio.get("total").asString()).isEqualTo("32.50");assertThat(domicilio.get("finanzas").get("senaRequerida").asString()).isEqualTo("8.13");assertThat(domicilio.get("finanzas").get("revisionHumana").asBoolean()).isFalse();assertThat(domicilio.get("finanzas").get("cargaRequiereAcreditacion").asBoolean()).isFalse();assertThat(domicilio.get("finanzas").get("momento").asString()).isEqualTo("ANTES_APROBACION_Y_PRODUCCION");assertInstante(domicilio.get("entrega"),"disponibleDesde","2026-09-28T15:00:00Z");
         assertThat(estado().toString()).isEqualTo(antes);assertThat(contar("evento_configuracion")).isEqualTo(eventos);
         app.close();arrancar();assertThat(simular(ejemplo("ENVIO_DOMICILIO"))).isEqualTo(domicilio);
-        var malo=ejemplo("RETIRO_SUCURSAL");malo.put("sucursal",b);status(post(admin,base()+"/revision/simular",malo),409);
+        var malo=ejemplo("RETIRO_SUCURSAL");malo.put("sucursal",b);
+        assertThat(simular(malo).get("precio")).isEqualTo(local.get("precio"));
+        malo.put("sucursal",UUID.randomUUID());
+        status(post(admin,base()+"/revision/simular",malo),409);
         var item=new HashMap<String,Object>(JSON.readValue(JSON.writeValueAsString(ejemplo("RETIRO_SUCURSAL").get("item")),Map.class));item.put("terminaciones",List.of(terminacion,terminacion));malo=ejemplo("RETIRO_SUCURSAL");malo.put("item",item);status(post(admin,base()+"/revision/simular",malo),400);item.put("paginas",0);status(post(admin,base()+"/revision/simular",malo),400);
     }
     @Test void revisionComercialIndependienteProgramadaYReconciliadaAunqueSimulacionFalle()throws Exception{
@@ -179,20 +188,25 @@ class RevisionConfiguracionIntegrationTest {
         for(String rol:List.of("CLIENTE","EMPLEADO","ADMIN_ADMIN")){String correo=rol.toLowerCase()+"-review@example.test";jdbc.update("INSERT INTO lamontana.usuario(codigo_publico,id_rol,correo,hash_contrasena,nombre,apellido,estado) SELECT ?,r.id_rol,?,u.hash_contrasena,'Interno','Test','ACTIVO' FROM lamontana.usuario u CROSS JOIN lamontana.rol r WHERE u.correo=? AND r.codigo=?",UUID.randomUUID(),correo,EMAIL,rol);var c=cliente();login(c,correo);status(get(c,review),403);status(post(c,review+"/simular",e),403);}
     }
 
+    private JsonNode paso(JsonNode mapa,String codigo) {
+        for (var paso : mapa.get("pasos")) if (paso.get("codigo").asString().equals(codigo)) return paso;
+        throw new AssertionError("Falta el paso "+codigo);
+    }
+
     @Test void mapaPreparacionReutilizaValidacionesYNoActivaBorrador()throws Exception{
         var incompleta=get(admin,"/api/admin/preparacion");status(incompleta,200);
         var antes=JSON.readTree(incompleta.body());assertThat(antes.get("activa").asBoolean()).isFalse();
-        assertThat(antes.get("pasos").get(3).get("completo").asBoolean()).isFalse();
+        assertThat(paso(antes,"modelo").get("completo").asBoolean()).isFalse();
         preparar();String configuracionAntes=estado().toString();int eventos=contar("evento_configuracion");
         var completa=JSON.readTree(get(admin,"/api/admin/preparacion").body());
-        for(int n=0;n<6;n++)assertThat(completa.get("pasos").get(n).get("completo").asBoolean()).isTrue();
-        assertThat(completa.get("pasos").get(3).get("estado").asString()).isEqualTo("Configurada en borrador");
-        assertThat(completa.get("pasos").get(6).get("completo").asBoolean()).isFalse();
+        for(String codigo:List.of("propietario","sucursal","catalogo","modelo","recursos","entrega"))assertThat(paso(completa,codigo).get("completo").asBoolean()).as(codigo).isTrue();
+        assertThat(paso(completa,"modelo").get("estado").asString()).isEqualTo("Configurada en borrador");
+        assertThat(paso(completa,"activacion").get("completo").asBoolean()).isFalse();
         assertThat(estado().toString()).isEqualTo(configuracionAntes);assertThat(contar("evento_configuracion")).isEqualTo(eventos);
-        publicar(null,"2",false,false);
-        var incompatible=JSON.readTree(get(admin,"/api/admin/preparacion").body());
-        assertThat(incompatible.get("pasos").get(2).get("completo").asBoolean()).isFalse();
-        assertThat(incompatible.get("pasos").get(2).get("detalle").asString()).contains("precio vigente");
+        jdbc.update("UPDATE lamontana.catalogo_revision SET vigente=false,estado='HISTORICA' WHERE vigente");
+        var sinCatalogo=JSON.readTree(get(admin,"/api/admin/preparacion").body());
+        assertThat(paso(sinCatalogo,"catalogo").get("completo").asBoolean()).isFalse();
+        assertThat(sinCatalogo.get("activa").asBoolean()).isFalse();
     }
 
     private void servicios(List<String> sucursales)throws Exception{var c=comando();c.put("metodoAsignacion","MANUAL");c.put("serviciosPorSucursal",sucursales.stream().map(s->Map.of("sucursal",s,"servicios",List.of(servicio))).toList());aceptar(put(admin,base()+"/recursos",c));}

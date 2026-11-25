@@ -53,7 +53,7 @@ class HorarioSucursalMigracionTest {
             var versiones=jdbc.queryForList("SELECT * FROM lamontana.configuracion_version ORDER BY id_configuracion_version");
             var horarios=jdbc.queryForList("SELECT * FROM lamontana.horario_sucursal ORDER BY id_configuracion_version,id_sucursal,dia_semana");
             var sucursales=jdbc.queryForList("SELECT * FROM lamontana.sucursal ORDER BY id_sucursal");
-            Flyway.configure().dataSource(db).defaultSchema("lamontana").schemas("lamontana").load().migrate();
+            Flyway.configure().dataSource(db).defaultSchema("lamontana").schemas("lamontana").target("36").load().migrate();
             assertThat(jdbc.queryForList("SELECT * FROM lamontana.configuracion_version ORDER BY id_configuracion_version")).isEqualTo(versiones);
             assertThat(jdbc.queryForList("SELECT * FROM lamontana.horario_sucursal ORDER BY id_configuracion_version,id_sucursal,dia_semana")).isEqualTo(horarios);
             assertThat(jdbc.queryForList("SELECT * FROM lamontana.sucursal ORDER BY id_sucursal")).isEqualTo(sucursales);
