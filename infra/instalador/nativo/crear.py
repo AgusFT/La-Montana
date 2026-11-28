@@ -13,7 +13,7 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
-VERSION = '0.1.8'
+VERSION = '0.1.9'
 
 
 def digest(path):
@@ -130,7 +130,7 @@ def build(deps, dest, tmp):
     manifest.write_bytes(gzip.compress(''.join(entries).encode('utf-8'),mtime=0))
     exe=dest/f'LaMontanaDemo-{VERSION}.exe'
     prefix='/' if os.name=='nt' else '-'
-    parameters={'VERSION':VERSION,'SALIDA':tmp/exe.name,'CONTENIDO':content,'NODE_SHA256':digest(app/'node/node.exe'),
+    parameters={'VERSION':VERSION,'SALIDA':tmp/exe.name,'CONTENIDO':content,'NODO':app/'node/node.exe',
                 'INVENTARIO':manifest,'TAMANO_BYTES':total,'TAMANO_KIB':(total+1023)//1024}
     subprocess.run(['makensis',prefix+'V2',*[prefix+'D'+k+'='+str(v) for k,v in parameters.items()],HERE/'demo.nsi'],check=True)
     # Publicar el binario y la suma juntos, también si dos compilaciones terminan a la vez.

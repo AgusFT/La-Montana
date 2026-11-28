@@ -25,6 +25,23 @@ if ([version]$version -ge [version]'0.1.7') {
         }
     }
 }
+if ([version]$version -ge [version]'0.1.9') {
+    $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $presencia = Join-Path $env:ProgramData "YG-Soluciones\LaMontanaDemo\nativa-$sid.instalada"
+    if ([IO.File]::ReadAllText($presencia) -cne "LaMontanaDemoNativa $sid") {
+        throw 'La ficha compartida debe identificar al usuario instalado.'
+    }
+    $carpeta = Split-Path $Raiz
+    $retirar = Join-Path $carpeta 'Desinstalar.exe'
+    if (!(Test-Path -LiteralPath $retirar -PathType Leaf) -or $registro.UninstallString -ne ('"' + $retirar + '"')) {
+        throw 'Aplicaciones instaladas debe abrir el desinstalador de esta carpeta.'
+    }
+    $marca = Join-Path $env:LOCALAPPDATA 'YG-Soluciones\LaMontanaDemo\nativa\.yg-demo-programa'
+    $copia = [IO.File]::ReadAllLines($marca, [Text.Encoding]::Unicode)
+    if ($copia.Count -ne 2 -or $copia[0] -ne $carpeta -or $copia[1] -ne [string]$registro.AccesoEscritorio) {
+        throw 'Los datos de recuperación deben coincidir con la instalación registrada.'
+    }
+}
 $todos = @(Get-CimInstance Win32_Process)
 $procesos = @($todos | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($Raiz+'\', [StringComparison]::OrdinalIgnoreCase) })
 # En rutas Unicode, Windows informa la letra temporal del binario de PostgreSQL.

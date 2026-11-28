@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream, promises as fs } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { gunzipSync } from 'node:zlib';
 import { pathToFileURL } from 'node:url';
 
@@ -79,10 +80,42 @@ export async function removeKnown(dir, allowed, directories = new Set()) {
     }
     else {
       const approved = allowed.get(rel.toLowerCase());
-      if (approved && await checksum(location) === approved) await fs.unlink(location);
+      if (approved) {
+        const digest = await checksum(location);
+        if (approved === digest || (approved instanceof Set && approved.has(digest))) await fs.unlink(location);
+      }
     }
   }
   await removeEmpty(dir);
+}
+
+// Windows puede conservar brevemente un identificador abierto después de extraer o cerrar archivos.
+async function moveDirectory(source, target) {
+  for (let attempt = 0; ; attempt++) {
+    try { await fs.rename(source, target); return; }
+    catch (err) {
+      if (process.platform !== 'win32' || !['EBUSY','EPERM','EACCES'].includes(err.code)) throw err;
+      if (attempt === 30 || await exists(target))
+        throw Error('Windows mantiene ocupada una carpeta. Cerrá las ventanas que la usan y reintentá: ' + source, {cause:err});
+      await delay(500);
+    }
+  }
+}
+
+// Un corte entre las dos versiones puede dejar componentes de cualquiera de las dos.
+export async function removeRecoveryFolders(base, manifestDir) {
+  if (!(await exists(base))) return;
+  const candidates = (await fs.readdir(base)).filter(name => /^\.yg-preparacion-[a-zA-Z0-9]{6}(-anterior)?$/.test(name));
+  if (!candidates.length) return;
+  const hashes = new Map();
+  for (const name of await fs.readdir(manifestDir)) {
+    if (name !== 'actual.gz' && !/^archivos-0\.1\.[5-8]\.sha256\.gz$/.test(name)) continue;
+    for (const [key, digest] of inventory(await fs.readFile(path.join(manifestDir,name)))) {
+      if (!hashes.has(key)) hashes.set(key,new Set());
+      hashes.get(key).add(digest);
+    }
+  }
+  for (const name of candidates) await removeKnown(path.join(base,name),hashes);
 }
 
 const journalName = '.yg-actualizacion-demo.json';
@@ -96,13 +129,13 @@ async function recover(base) {
   const backup = path.join(base, id + '-anterior');
   const app = path.join(base, 'app');
   const previous = await exists(backup);
-  if (!(await exists(app)) && previous?.isDirectory() && !previous.isSymbolicLink()) await fs.rename(backup, app);
+  if (!(await exists(app)) && previous?.isDirectory() && !previous.isSymbolicLink()) await moveDirectory(backup, app);
   // Las carpetas de una operación interrumpida pueden incluir archivos del usuario.
   // Nunca se borran automáticamente a partir del nombre guardado en el registro.
   await fs.unlink(journal);
 }
 
-export async function install(base, old, extract, requiredBytes = 0) {
+export async function install(base, old, extract, requiredBytes = 0, repair = false) {
   base = await localDirectory(base);
   await fs.mkdir(base, {recursive:true});
   const space = await fs.statfs(base);
@@ -132,6 +165,12 @@ export async function install(base, old, extract, requiredBytes = 0) {
         const digest = await checksum(source);
         const key = rel.toLowerCase();
         if (old.get(key) === digest) return;
+        // En reparación las rutas inventariadas pertenecen al programa. Una ruta nueva
+        // que coincida con un documento del usuario sigue siendo una colisión.
+        if (repair && old.has(key) && await exists(target)) {
+          preserved.set(key, digest);
+          return;
+        }
         const occupied = await exists(target);
         if (occupied) {
           if (!occupied.isFile() || await checksum(target) !== digest)
@@ -142,51 +181,90 @@ export async function install(base, old, extract, requiredBytes = 0) {
     }
     if (await exists(backup)) throw Error('Ya existe la carpeta de recuperación.');
     await fs.writeFile(journal, JSON.stringify({etapa:path.basename(stage)}), {flag:'wx'});
-    if (prior) await fs.rename(app,backup);
-    try { await fs.rename(stage,app); activated = true; }
-    catch (err) { if (prior) await fs.rename(backup,app); throw err; }
+    if (prior) await moveDirectory(app,backup);
+    try { await moveDirectory(stage,app); activated = true; }
+    catch (err) { if (prior) await moveDirectory(backup,app); throw err; }
     await fs.unlink(journal);
   } finally {
-    if (!activated) await fs.rm(stage,{recursive:true,force:true});
+    if (!activated) await fs.rm(stage,{recursive:true,force:true,maxRetries:5,retryDelay:200});
   }
   if (prior) {
-    try { await removeKnown(backup,preserved,copiedDirectories); }
-    catch (err) { console.error('Se conservó la carpeta de la versión anterior: ' + backup); }
+    await removeKnown(backup,preserved,copiedDirectories);
   }
+}
+
+// El perfil también puede contener documentos que el usuario guardó junto a la demo.
+const dataFolders = new Set(['postgres', 'archivos', 'imagenes-web', 'entrada', 'registros', 'firmas', 'freshclam']);
+const dataFiles = new Set(['.yg-demo-programa', 'postgres.key', 'sesion.lock', 'cerrar', 'mostrar', 'clamd.conf',
+  'correo.db', 'correo.db-shm', 'correo.db-wal', 'correo.db-journal',
+  'unidad-postgres-programa.txt', 'unidad-postgres-datos.txt',
+  ...['frontend', 'backend', 'correo', 'antivirus'].map(service => service + '.pid')]);
+
+export async function cleanData(dir, action) {
+  await localDirectory(dir);
+  if (!(await exists(dir))) return;
+  for (const name of await fs.readdir(dir)) {
+    const file = path.join(dir, name);
+    const stat = await fs.lstat(file);
+    const folder = dataFolders.has(name) || /^(pg-nuevo-|validar-cvd-)\d+$/.test(name);
+    const managed = dataFiles.has(name) || /^(frontend|backend|correo|antivirus|unidad-pg)-\d+\.tmp$/.test(name);
+    if (!folder && !managed) continue;
+    if (stat.isSymbolicLink() || (folder ? !stat.isDirectory() : !stat.isFile()))
+      throw Error('Revisá el enlace o archivo inesperado antes de continuar: ' + file);
+    if (folder && action === 'validar') await visit(file, () => {});
+    if (action === 'retirar') {
+      if (folder) await fs.rm(file, {recursive:true});
+      else if (name !== 'sesion.lock' && name !== '.yg-demo-programa') await fs.unlink(file);
+    }
+  }
+}
+
+function contains(directory, target) {
+  const rel = path.relative(directory, target);
+  return rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel));
 }
 
 async function run([action, root, activeManifest, zip, size]) {
   const known = activeManifest === '-' ? new Map() : inventory(await fs.readFile(activeManifest));
-  if (action === 'validar') {
+  const data = path.join(process.env.LOCALAPPDATA, 'YG-Soluciones', 'LaMontanaDemo', 'nativa');
+  if (root !== '-') {
     const base = await localDirectory(root);
-    await recover(base);
-    const app = path.join(base,'app');
-    if (await exists(app)) {
-      await localDirectory(app);
-      for (const name of ['panel.jar','java/bin/javaw.exe']) {
+    const app = path.join(base, 'app');
+    const trial = path.join(process.env.ProgramData, 'YG-Soluciones', 'LaMontanaDemo', 'vigencia');
+    if ([data, trial].some(dir => contains(dir, base) || contains(app, dir)))
+      throw Error('Elegí una carpeta de programa separada de los datos y de la vigencia.');
+    if (await exists(app)) await localDirectory(app);
+    if (action === 'reconocer') {
+      for (const name of ['panel.jar', 'montana.png', 'node/node.exe', 'backend.jar']) {
         const file = path.join(app,name);
         await localDirectory(path.dirname(file));
-        const info = await exists(file);
-        if (info && (!info.isFile() || await checksum(file) !== known.get(name)))
-          throw Error('No se reconoce el componente instalado. Mové el archivo antes de reparar: ' + name);
+        if ((await exists(file))?.isFile() && await checksum(file) === known.get(name)) return;
       }
+      throw Error('La ubicación recuperada no contiene componentes reconocibles de esta edición.');
     }
-    return;
+    if (action === 'retirar') {
+      await recover(base);
+      await removeKnown(app, known);
+      if (known.size) await removeRecoveryFolders(base, path.dirname(activeManifest));
+    }
   }
-  if (action === 'retirar') {
-    const base = await localDirectory(root);
-    await recover(base);
-    return removeKnown(path.join(base,'app'), known);
-  }
+  if (['ubicacion','validar','retirar'].includes(action)) return cleanData(data, action);
   if (action !== 'instalar') throw Error('Operación desconocida.');
-  return install(root, known, async stage => {
+  await install(root, known, async stage => {
     const tar = path.join(process.env.SystemRoot, 'System32','tar.exe');
     const result = spawnSync(tar, ['-xf', zip, '-C', stage], {stdio:'inherit',windowsHide:true});
     if (result.error || result.status !== 0) throw Error('Windows no pudo extraer los componentes.');
     if (!(await exists(path.join(stage,'panel.jar')))?.isFile()) throw Error('Falta el panel de la demo.');
-  },Number(size));
+  },Number(size),known.size > 0);
+  if (known.size) await removeRecoveryFolders(root, path.dirname(activeManifest));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  run(process.argv.slice(2)).catch(err => { console.error(err.message); process.exitCode=1; });
+  run(process.argv.slice(2)).catch(err => {
+    const message = ['EBUSY','EPERM','EACCES'].includes(err.code)
+      ? 'Windows mantiene un archivo en uso o restringe el acceso. Cerralo o revisá sus permisos y volvé a intentar. ' + (err.path || '')
+      : err.message;
+    console.log(message);
+    process.exitCode = 1;
+  });
 }
