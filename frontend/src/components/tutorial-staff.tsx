@@ -189,29 +189,29 @@ function EmployeeOrientation({permisos}: Pick<ScenarioProps,"permisos">) {
       : "En la ficha de impresiones de Centro todavía veo el precio anterior de A4 en blanco y negro. Revisé la variante y es la correcta. ¿Podés mirar la tarifa en Servicios y precios?";
 
   return <>
-    <section className="staff-orientation" {...segment("rol","Tu rol dentro del sistema","Entraste a La Montaña como **empleado**. Tu jefe te asigna las sucursales y los permisos que necesitás para tu puesto. Primero vas a ver qué está habilitado en **tu cuenta**. Después vas a practicar con un pedido ficticio.")}>
+    <section className="staff-orientation" {...segment("rol","Tu rol dentro del sistema","Entraste a La Montaña como **empleado**. El Administrador te asigna las sucursales y los permisos que necesitás para tu puesto. Primero vas a ver qué está habilitado en **tu cuenta**. Después vas a practicar con un pedido ficticio.")}>
       <h3>Quién hace qué en la imprenta</h3>
       <p><strong>Cliente.</strong> Prepara su archivo, acepta la cotización y confirma el pedido.</p>
       <p><strong>Empleado.</strong> Desde Operación y cobros, seguís el pedido en tu sucursal. Según tu puesto podés revisar el archivo, cobrar, imprimir, controlar la calidad o entregar.</p>
-      <p><strong>Tu jefe.</strong> Usa la cuenta de administrador para definir los servicios y precios de la empresa y asignarle a cada empleado sus sucursales y permisos.</p>
+      <p><strong>Administrador.</strong> Define los servicios y precios de la imprenta y asigna las sucursales y los permisos de cada cuenta.</p>
     </section>
     <section className="staff-orientation" {...segment("alcance","Cómo saber qué podés hacer con tu cuenta","Este panel usa los **permisos reales de la cuenta con la que ingresaste**. En **Operación y cobros** podés consultar los nombres de tus sucursales activas y las tareas habilitadas.")}>
       <h3>Acceso actual de tu cuenta</h3>
-      <p><strong>Tus sucursales activas.</strong> {hasBranch ? "Tenés acceso a una o más sucursales. En tu panel podés ver sus nombres y abrir la bandeja de cada una." : "Hoy tu cuenta no tiene una sucursal activa habilitada. Si necesitás operar en una sucursal, hablá con tu jefe para que revise tu asignación."}</p>
+      <p><strong>Tus sucursales activas.</strong> {hasBranch ? "Tenés acceso a una o más sucursales. En tu panel podés ver sus nombres y abrir la bandeja de cada una." : "Hoy tu cuenta no tiene una sucursal activa habilitada. Si necesitás operar en una sucursal, hablá con el Administrador para que revise tu asignación."}</p>
       <p><strong>Permisos asignados.</strong> {hasBranch ? (enabled.length ? "Estas son las tareas habilitadas para tu cuenta en esas sucursales." : "Podés abrir la bandeja de tu sucursal. Tu cuenta todavía no tiene permisos operativos adicionales.") : "Las acciones sobre pedidos requieren una sucursal activa asignada. En estos ejercicios vas a identificar quién puede atender cada tarea."}</p>
       {hasBranch && enabled.length > 0 && <ul aria-label="Tareas habilitadas para tu cuenta">{enabled.map(([code,label]) => <li key={code}>{label}</li>)}</ul>}
       <p>Registrar efectivo, acreditar una transferencia y registrar una devolución requieren permisos distintos. Entregar un pedido y cerrarlo también.</p>
     </section>
-    <section className="staff-orientation" {...segment("administracion","Cuándo interviene el administrador","Si un **pedido** necesita atención ahora, podés consultar a un compañero habilitado en esa sucursal. Si lo que necesitás es **un permiso para tu puesto**, hablá con tu jefe. Él puede revisar tu cuenta desde Administración.")}>
+    <section className="staff-orientation" {...segment("administracion","Cuándo interviene el Administrador","Si un **pedido** necesita atención ahora, podés consultar a un compañero habilitado en esa sucursal. Si lo que necesitás es **un permiso para tu puesto**, hablá con el Administrador para que revise tu cuenta.")}>
       <h3>A quién pedirle ayuda en tu empresa</h3>
-      <p><strong>Un pedido puntual.</strong> Si estás en mostrador y falta acreditar una transferencia, decile el número de pedido a un compañero que tenga el permiso «Acreditar pagos» en esa sucursal. Si no sabés quién puede hacerlo, preguntale a tu jefe.</p>
-      <p><strong>Tu puesto o sucursal.</strong> Si empezás a cubrir caja o a trabajar en otro local, contale a tu jefe qué tarea te toca y en qué sucursal. Con esos datos puede revisar tu ficha en Administración → Empleados.</p>
-      <p><strong>Una decisión de la empresa.</strong> Si detectás una tarifa desactualizada o un cambio de horarios o de medios de pago, conversalo con tu jefe. En la vidriera podés preparar las fotos y las fichas. El propietario revisa el borrador y decide cuándo publicarlo.</p>
+      <p><strong>Un pedido puntual.</strong> Si estás en mostrador y falta acreditar una transferencia, decile el número de pedido a un compañero que tenga el permiso «Acreditar pagos» en esa sucursal. Si no sabés quién puede hacerlo, preguntale al Administrador.</p>
+      <p><strong>Tu puesto o sucursal.</strong> Si empezás a cubrir caja o a trabajar en otro local, contale al Administrador qué tarea te toca y en qué sucursal. Con esos datos puede revisar tu ficha en Administración → Empleados.</p>
+      <p><strong>Una decisión de la empresa.</strong> Si detectás una tarifa desactualizada o un cambio de horarios o de medios de pago, conversalo con el Administrador. En la vidriera podés preparar las fotos y las fichas. El propietario revisa el borrador y decide cuándo publicarlo.</p>
     </section>
-    <section className="staff-orientation" {...segment("consulta-admin","Cómo plantearle una consulta a tu jefe","Hablá directamente con **tu jefe**, como acostumbran en tu empresa. Esa conversación ocurre **fuera de La Montaña**. Leé la conversación de ejemplo. Los nombres, los pedidos y los precios de la práctica son ficticios.")}>
-      <h3>Ejemplo de conversación con tu jefe</h3>
+    <section className="staff-orientation" {...segment("consulta-admin","Cómo plantearle una consulta al Administrador","Hablá directamente con el **Administrador**, como acostumbran en tu empresa. Esa conversación ocurre **fuera de La Montaña**. Leé la conversación de ejemplo. Los nombres, los pedidos y los precios de la práctica son ficticios.")}>
+      <h3>Ejemplo de conversación con el Administrador</h3>
       <blockquote>{example}</blockquote>
-      <p>Si tu jefe cambia tu acceso, volvé a Operación y cobros. En «Tus sucursales activas» y «Permisos asignados» podés comprobar qué quedó habilitado.</p>
+      <p>Si el Administrador cambia tu acceso, volvé a Operación y cobros. En «Tus sucursales activas» y «Permisos asignados» podés comprobar qué quedó habilitado.</p>
     </section>
   </>;
 }
@@ -244,7 +244,7 @@ function EmployeeWork({paso, elecciones, permisos, onChoice, onComplete}: Scenar
     </div>
     <Facts rows={task.facts}/>
     {!operational ? <div className="staff-segment" data-guide-resume={!!elecciones[referral] || undefined} {...segment("derivacion","Reconocé quién puede hacer esta tarea",task.handoff+" Elegí tu respuesta para completar el ejercicio.","accion")}>
-      <p>{!hasBranch ? "Tu cuenta no tiene una sucursal activa habilitada. Si necesitás atender pedidos en tu empresa, hablá con tu jefe para que revise tu asignación." : task.permission && <>Tu cuenta no tiene el permiso <strong>{permissionLabels[task.permission]}</strong>. Si esta tarea forma parte de tu puesto, explicale a tu jefe por qué necesitás ese permiso.</>}</p>
+      <p>{!hasBranch ? "Tu cuenta no tiene una sucursal activa habilitada. Si necesitás atender pedidos en tu empresa, hablá con el Administrador para que revise tu asignación." : task.permission && <>Tu cuenta no tiene el permiso <strong>{permissionLabels[task.permission]}</strong>. Si esta tarea forma parte de tu puesto, explicale al Administrador por qué necesitás ese permiso.</>}</p>
       <p>En el ejercicio, Mara necesita ayuda con el pedido ficticio <strong>PED-024</strong> en la sucursal Centro. Usá los datos del caso para elegir quién podría atenderla.</p>
       <Select label="¿A quién le corresponde este paso?" options={[["otro",task.other],["responsable",task.receiver]]}
         hint={!referralReady ? "Elegí el equipo autorizado para completar esta tarea." : undefined} value={elecciones[referral]} onChange={v=>onChoice(referral,v)}/>
@@ -299,7 +299,7 @@ function EmployeeEditing({elecciones: choices, onChoice, onComplete}: ScenarioPr
     <div className="staff-fields" data-guide-resume={started && !photos && copy || undefined} {...segment("ficha","Describí el servicio y la imagen","La **descripción breve** explica qué se ofrece. El **texto alternativo** describe lo que se ve en la foto para quien usa un lector de pantalla.",copy ? "accion" : "lectura")}>{items.slice(2,4).map(field)}</div>
     <div className="staff-segment" data-guide-resume={started && !photos && !copy && !choices.referencia || undefined} {...segment("referencia","De dónde sale el precio","Elegí la **tarifa base** que corresponde al servicio. La ficha mostrará ese valor como precio de partida. Sin referencia ofrecerá consultar el precio.",!choices.referencia ? "accion" : "lectura")}>
       {field(items[4])}<p className="staff-note">Precio en la ficha · <strong>{practicePrice(choices.referencia ?? "", undefined)}</strong></p>
-      <p>En el ejercicio elegís una tarifa de muestra. Si en tu empresa hace falta cambiar un precio, decile a tu jefe qué servicio y qué variante viste. Puede revisar la tarifa en Servicios y precios.</p>
+      <p>En el ejercicio elegís una tarifa de muestra. Si en tu empresa hace falta cambiar un precio, decile al Administrador qué servicio y qué variante viste. Puede revisar la tarifa en Servicios y precios.</p>
     </div>
     <div className="staff-segment" data-guide-resume={!missing || undefined} {...segment("guardar","Guardá el borrador de práctica","Ya preparaste la ficha. **Guardar borrador de práctica** deja los cambios listos para revisar cómo se verán en escritorio y móvil.","accion")}>
       <Proceed disabled={!!missing} onClick={() => onComplete()}>Guardar borrador de práctica</Proceed>
@@ -317,7 +317,7 @@ function EmployeePreview({elecciones, onChoice, onComplete}: ScenarioProps) {
   return <section><div className="staff-segment" {...segment("borrador","La vista previa es privada","Estás viendo el **borrador de práctica de Pliego Sur**, una imprenta ficticia. Compará su portada y sus fichas en escritorio y móvil.")}><p className="staff-path">Página de la imprenta → Vista previa</p><h3>Vista previa de la imprenta ficticia</h3><p>En la vidriera de tu empresa, el propietario revisa el borrador y decide cuándo publicarlo.</p></div>
     <SiteSample choices={elecciones} mobile={mobile} checked={checkedMobile}/>
     <div className="staff-segment" {...(!checkedMobile ? segment("tamano","Probá la pantalla del teléfono","Elegí **Móvil** para ver qué cambia al reducir el ancho de la portada y las fichas.","accion")
-      : segment("entregar","Terminá de revisar el borrador","Ya revisaste la portada y las fichas en los dos tamaños. En el trabajo, cuando terminás de revisar el borrador, podés conversar los cambios con tu jefe. El propietario decide cuándo publicarlos. Elegí **Terminar la práctica** para cerrar este ejercicio.","accion"))}>
+      : segment("entregar","Terminá de revisar el borrador","Ya revisaste la portada y las fichas en los dos tamaños. En el trabajo, cuando terminás de revisar el borrador, podés conversar los cambios con el Administrador. El propietario decide cuándo publicarlos. Elegí **Terminar la práctica** para cerrar este ejercicio.","accion"))}>
       {sizes}
       <Proceed disabled={!checkedMobile} hint={checkedMobile ? "La decisión final de publicación queda en manos del propietario." : undefined}
         onClick={() => onComplete({vista: "ambas"})}>Terminar la práctica</Proceed>
