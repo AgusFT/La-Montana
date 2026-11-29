@@ -1,0 +1,160 @@
+package ar.com.lamontana.tutorial;
+
+import ar.com.lamontana.organizacion.OrganizacionService;
+import ar.com.lamontana.web.PaginaWebService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import java.security.Principal;
+import java.util.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Prácticas de una cuenta autenticada. Sólo escribe en las dos tablas del tutorial. */
+@RestController
+@RequestMapping("/api/tutorial")
+public class TutorialController {
+    public record Orden(@NotNull UUID cuenta, @NotNull UUID operacion,
+            @NotNull @Pattern(regexp="iniciar|retomar|pausar|reiniciar|completar|guardar") String accion,
+            @NotNull @PositiveOrZero Long intento, @NotNull @PositiveOrZero Long revision,
+            @NotBlank @Size(max=24) String paso,
+            @NotNull @Size(max=5) Map<@NotBlank @Size(max=24) String,@NotBlank @Size(max=24) String> elecciones) {}
+    public record Vista(String recorrido, List<String> permisos, String estado, long intento, long revision,
+                        String paso, List<String> completados, Map<String,String> elecciones) {}
+    private record Cuenta(long id, UUID codigo, String rol) {}
+    private record Actor(long id, UUID codigo, String recorrido, List<String> permisos) {}
+    private record Guardado(long intento, long revision, String estado, int completados, Map<String,String> elecciones) {
+        static Guardado nuevo() { return new Guardado(0,0,"NUEVO",0,Map.of()); }
+
+        Vista vista(Actor actor) {
+            var pasos = Lecciones.de(actor.recorrido());
+            String actual = pasos.get(Math.min(completados, pasos.size()-1)).nombre();
+            var hechos = pasos.subList(0,completados).stream().map(Lecciones.Paso::nombre).toList();
+            return new Vista(actor.recorrido(),actor.permisos(),estado,intento,revision,actual,hechos,elecciones);
+        }
+    }
+    private static final String CLAVE = "id_usuario=? AND recorrido=? AND version_lecciones=?";
+    private static final TypeReference<Map<String,String>> ELECCIONES = new TypeReference<>() {};
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private final JdbcTemplate jdbc;
+    private final PaginaWebService sitio;
+    private final OrganizacionService organizacion;
+
+    public TutorialController(JdbcTemplate jdbc, PaginaWebService sitio, OrganizacionService organizacion) {
+        this.jdbc = jdbc;
+        this.sitio = sitio;
+        this.organizacion = organizacion;
+    }
+
+    private Actor actor(String correo) {
+        var cuenta = jdbc.query("""
+                SELECT u.id_usuario,u.codigo_publico,r.codigo FROM lamontana.usuario u JOIN lamontana.rol r USING(id_rol)
+                WHERE u.correo=? AND u.estado='ACTIVO' AND r.activo AND NOT u.es_soporte
+                """, (r,n) -> new Cuenta(r.getLong(1),r.getObject(2,UUID.class),r.getString(3)), correo)
+                .stream().findFirst().orElseThrow(TutorialController::sinRecorrido);
+        if (cuenta.rol().equals("CLIENTE")) return new Actor(cuenta.id(),cuenta.codigo(),"cliente",List.of());
+        var editor = sitio.editor(correo);
+        if (editor.puedePublicar()) return new Actor(cuenta.id(),cuenta.codigo(),"propietario",List.of());
+        if (!cuenta.rol().equals("EMPLEADO")) throw sinRecorrido();
+        var permisos = new ArrayList<String>();
+        organizacion.permisosConSucursalActiva(cuenta.id()).ifPresent(efectivos -> {
+            permisos.add(Lecciones.SUCURSAL);
+            permisos.addAll(efectivos);
+        });
+        return new Actor(cuenta.id(),cuenta.codigo(),"empleado",List.copyOf(permisos));
+    }
+
+    @GetMapping
+    @Transactional(readOnly=true)
+    public Vista leer(Principal sesion) {
+        var actor = actor(sesion.getName());
+        return leerGuardado(actor,false).vista(actor);
+    }
+
+    private Guardado leerGuardado(Actor actor, boolean bloquear) {
+        String sql = "SELECT intento,revision,estado,pasos_completados,elecciones FROM lamontana.tutorial_progreso WHERE "
+                + CLAVE + (bloquear ? " FOR UPDATE" : "");
+        return jdbc.query(sql, (r,n) -> new Guardado(r.getLong(1),r.getLong(2),r.getString(3),r.getInt(4),
+                        JSON.readValue(r.getString(5), ELECCIONES)), actor.id(),actor.recorrido(),Lecciones.VERSION)
+                .stream().findFirst().orElseGet(Guardado::nuevo);
+    }
+
+    @PostMapping
+    @Transactional
+    public Vista actuar(@Valid @RequestBody Orden orden, Principal sesion) {
+        var actor = actor(sesion.getName());
+        if (!actor.codigo().equals(orden.cuenta())) throw conflicto("Cambió la cuenta abierta. Volvé a entrar al tutorial.");
+        // La inserción única y el bloqueo serializan también dos primeras visitas simultáneas.
+        jdbc.update("""
+                INSERT INTO lamontana.tutorial_progreso(id_usuario,recorrido,version_lecciones)
+                VALUES(?,?,?) ON CONFLICT DO NOTHING
+                """, actor.id(),actor.recorrido(),Lecciones.VERSION);
+        var actual = leerGuardado(actor,true);
+        String solicitud = JSON.writeValueAsString(orden);
+        var recibos = jdbc.queryForList("SELECT solicitud = ?::jsonb FROM lamontana.tutorial_operacion WHERE "
+                + CLAVE + " AND operacion=?", Boolean.class, solicitud,actor.id(),actor.recorrido(),Lecciones.VERSION,orden.operacion());
+        if (!recibos.isEmpty()) {
+            if (!recibos.get(0)) throw conflicto("La operación ya se usó con otras decisiones.");
+            return actual.vista(actor);
+        }
+        var vista = actual.vista(actor);
+        if (actual.intento() != orden.intento() || actual.revision() != orden.revision() || !vista.paso().equals(orden.paso()))
+            throw conflicto("El tutorial cambió en otra pestaña. Recargá para retomar la versión guardada.");
+        var siguiente = transicion(actual,orden,actor);
+        jdbc.update("""
+                UPDATE lamontana.tutorial_progreso SET intento=?,revision=?,estado=?,pasos_completados=?,elecciones=?::jsonb
+                WHERE id_usuario=? AND recorrido=? AND version_lecciones=?
+                """, siguiente.intento(),siguiente.revision(),siguiente.estado(),siguiente.completados(),
+                JSON.writeValueAsString(siguiente.elecciones()),actor.id(),actor.recorrido(),Lecciones.VERSION);
+        if (orden.accion().equals("reiniciar")) {
+            jdbc.update("DELETE FROM lamontana.tutorial_operacion WHERE " + CLAVE, actor.id(),actor.recorrido(),Lecciones.VERSION);
+        }
+        jdbc.update("""
+                INSERT INTO lamontana.tutorial_operacion(id_usuario,recorrido,version_lecciones,operacion,solicitud)
+                VALUES(?,?,?,?,?::jsonb)
+                """, actor.id(),actor.recorrido(),Lecciones.VERSION,orden.operacion(),solicitud);
+        return siguiente.vista(actor);
+    }
+
+    private Guardado transicion(Guardado actual, Orden orden, Actor actor) {
+        long revision = actual.revision()+1;
+        boolean activo = actual.estado().equals("ACTIVO");
+        if (Set.of("iniciar","reiniciar","retomar").contains(orden.accion()) && !orden.elecciones().isEmpty())
+            throw Lecciones.invalido("Esta acción no recibe elecciones.");
+        switch (orden.accion()) {
+            case "iniciar", "reiniciar" -> {
+                boolean nuevo = actual.estado().equals("NUEVO");
+                if (orden.accion().equals("iniciar") != nuevo) throw conflicto("Comprobá el estado actual del tutorial.");
+                return new Guardado(actual.intento()+1,revision,"ACTIVO",0,Map.of());
+            }
+            case "retomar" -> {
+                if (!activo && !actual.estado().equals("PAUSADO")) throw conflicto("Este intento no se puede retomar.");
+                return new Guardado(actual.intento(),revision,"ACTIVO",actual.completados(),actual.elecciones());
+            }
+            case "pausar", "guardar", "completar" -> {
+                if (!activo) throw conflicto("Primero abrí el tutorial para practicar.");
+                boolean completar = orden.accion().equals("completar");
+                var lecciones = Lecciones.de(actor.recorrido());
+                var elecciones = Lecciones.aplicar(lecciones.get(actual.completados()),actor.permisos(),
+                        actual.elecciones(),orden.elecciones(),completar);
+                int completados = actual.completados() + (completar ? 1 : 0);
+                String estado = actual.estado();
+                if (orden.accion().equals("pausar")) estado = "PAUSADO";
+                if (completados == lecciones.size()) estado = "COMPLETO";
+                return new Guardado(actual.intento(),revision,estado,completados,elecciones);
+            }
+            default -> throw Lecciones.invalido("Acción desconocida.");
+        }
+    }
+
+    private static ResponseStatusException sinRecorrido() {
+        return new ResponseStatusException(HttpStatus.FORBIDDEN, "Esta cuenta no tiene un tutorial habilitado.");
+    }
+    private static ResponseStatusException conflicto(String mensaje) {
+        return new ResponseStatusException(HttpStatus.CONFLICT, mensaje);
+    }
+}

@@ -55,3 +55,18 @@ test('la carga de imágenes conserva los bytes, la identidad y el nombre; verifi
    assert.equal(calls.length,1);
  } finally {global.fetch=old;}
 });
+
+test('la ruta de práctica de un segmento permite leer y guardar sólo el avance propio',async()=>{
+ const old=global.fetch, received=[];
+ global.fetch=async(url,init)=>{
+   received.push([new URL(url).pathname,init.method]);
+   return Response.json({estado:'ACTIVO'});
+ };
+ try {
+   assert.equal((await proxy('GET',['tutorial'])).status,200);
+   assert.equal((await proxy('POST',['tutorial'],'{}',{'Content-Type':'application/json','X-CSRF-TOKEN':'prueba'})).status,200);
+   assert.equal((await proxy('PUT',['tutorial'],'{}')).status,405);
+   assert.equal((await proxy('GET',['tutorial','otra-cuenta'])).status,404);
+   assert.deepEqual(received,[['/api/tutorial','GET'],['/api/tutorial','POST']]);
+ }finally{global.fetch=old;}
+});

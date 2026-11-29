@@ -61,6 +61,8 @@ public class SeguridadConfiguration {
                         .requestMatchers(HttpMethod.GET, "/api/publico/pagina-web", "/api/publico/pagina-web/imagenes/*", "/api/publico/pagina-web/imagenes/*/miniatura", "/api/sistema/estado", "/api/sistema/entorno", "/actuator/health", "/actuator/health/**", "/api/setup/estado", "/api/auth/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/setup/propietario", "/api/auth/login", "/api/auth/registro", "/api/auth/recuperacion/solicitar", "/api/auth/recuperacion/confirmar").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/tutorial").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/tutorial").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/auth/contrasena", "/api/auth/correo/solicitar", "/api/auth/correo/confirmar").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/admin/pagina-web/origen", "/api/admin/pagina-web/origen/miniatura").hasRole("ADMIN_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/admin/pagina-web", "/api/admin/pagina-web/revision", "/api/admin/pagina-web/opciones", "/api/admin/pagina-web/imagenes", "/api/admin/pagina-web/imagenes/*", "/api/admin/pagina-web/imagenes/*/miniatura").hasAnyRole("ADMIN_ADMIN", "EMPLEADO")

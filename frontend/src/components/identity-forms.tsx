@@ -42,7 +42,7 @@ import { secureMutation as post } from "@/lib/secure-mutation";
 import {isRole} from "@/lib/roles";
 import {accessDestination, cardPath} from "@/lib/storefront-card";
 
-export function LoginForm({card, invite = false}: {card?: string; invite?: boolean} = {}) {
+export function LoginForm({card, invite = false, tutorial = false}: {card?: string; invite?: boolean; tutorial?: boolean} = {}) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const router = useRouter();
@@ -57,7 +57,7 @@ export function LoginForm({card, invite = false}: {card?: string; invite?: boole
       if (!response.ok) throw new Error("No pudimos verificar tu sesión. Intentá ingresar nuevamente.");
       const profile = await response.json();
       if (!isRole(profile?.rol) || typeof profile.debeCambiarContrasena !== "boolean" || typeof profile.correoVerificado !== "boolean") throw new Error("Esta cuenta no tiene un acceso habilitado.");
-      router.replace(accessDestination(profile, card)); router.refresh();
+      router.replace(accessDestination(profile, card, tutorial)); router.refresh();
     } catch (error) { setMessage(error instanceof Error ? error.message : "No pudimos iniciar sesión."); }
     finally { setBusy(false); }
   }

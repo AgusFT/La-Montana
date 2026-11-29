@@ -108,3 +108,11 @@ test('la portada conserva instalación, sitio genérico, errores y destino de se
   setup = null;
   assert.equal((await storefront()).props.unavailable, 'setup');
 });
+
+test('el enlace al tutorial recupera su destino tras ingresar y respeta el cambio obligatorio de clave', () => {
+  for (const rol of ['CLIENTE','EMPLEADO','ADMIN_ADMIN']) {
+    assert.equal(links.accessDestination({rol,debeCambiarContrasena:false},undefined,true),'/tutorial');
+    assert.equal(links.accessDestination({rol,debeCambiarContrasena:true},undefined,true),'/cuenta/seguridad');
+  }
+  assert.equal(links.accessDestination({rol:'CLIENTE',debeCambiarContrasena:false},id,true),'/cliente/cotizaciones/nueva?ficha='+id);
+});

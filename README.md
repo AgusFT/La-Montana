@@ -153,6 +153,12 @@ El historial permite filtros, paginación, detalle y comparación. **Usar como b
 
 **Reversión manual** publica una nueva versión con el contenido de la predecesora efectiva, validado contra las condiciones actuales. Conserva la historia y los precios comerciales actuales; no restaura una copia de la base ni modifica pedidos/pagos. Si hay una programación, su cancelación debe reconocerse y se confirma junto con la reversión. Un fallo conserva la activa y la programación anteriores.
 
+## Tutorial de práctica por rol
+
+En el menú de tu panel, elegí **Empezar tutorial**. También podés entrar por `/tutorial` e iniciar sesión. La guía del cliente acompaña un trabajo desde la vidriera hasta la cotización y el seguimiento. El empleado practica la operación de sucursal y prepara el borrador de la web según sus permisos. El propietario revisa la configuración, publica la vidriera de muestra y comprueba el efecto de cambiar o quitar una tarifa.
+
+**Modo práctica** usa fotos, un PDF, precios y pedidos ficticios incluidos en la aplicación. Las elecciones sólo se guardan en el recorrido de tu cuenta. Desde **Pausar** podés volver a tu panel y retomar en otro equipo de la misma instalación. **Reiniciar** pide confirmación y vuelve al primer paso del recorrido.
+
 ## Página web local e imágenes
 
 El propietario y el soporte habilitado acceden desde **Configurador de página web** en Administración (`/administracion/pagina-web`). El empleado activo entra desde **Editar página web** en Operación (`/operacion/pagina-web`). Pueden preparar el borrador, asociar fotos y revisarlo en privado. Sólo el propietario puede confirmar **Publicar página web**. La publicación registra autor, fecha y versión. Si dos personas editan a la vez, el editor conserva los cambios locales y permite compararlos con la versión guardada.

@@ -11,8 +11,9 @@ export function cardPath(path: "/acceso" | "/registro" | "/cliente/cotizaciones/
   return id ? `${path}?ficha=${id}` : path;
 }
 
-export function accessDestination(profile: {rol: Role; debeCambiarContrasena: boolean}, card?: string): string {
+export function accessDestination(profile: {rol: Role; debeCambiarContrasena: boolean}, card?: string, tutorial = false): string {
   const home = sessionHome(profile);
+  if (tutorial && !card && !profile.debeCambiarContrasena) return "/tutorial";
   return home === "/cliente" && cardId(card) ? cardPath("/cliente/cotizaciones/nueva", card) : home;
 }
 

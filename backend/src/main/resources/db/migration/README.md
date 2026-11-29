@@ -1045,7 +1045,7 @@ Agrega el estado activo del servicio base. Las referencias de configuraciones y 
 
 **Funciones declaradas:** ninguna.
 
-## Migraciones V40 a V46
+## Migraciones V40 a V47
 
 Todos los modos de instalación aplican los SQL de este directorio en el mismo orden. Flyway valida el historial antes de aplicar una actualización.
 
@@ -1058,3 +1058,4 @@ Todos los modos de instalación aplican los SQL de este directorio en el mismo o
 | V44 | Identidad del entorno de instalación |
 | V45 | Asistencia temporal de YG Soluciones |
 | V46 | Aceptación de reprogramaciones por el cliente en el historial del pedido |
+| V47 | Progreso individual y reintentos de los tutoriales con datos de práctica |

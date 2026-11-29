@@ -66,6 +66,7 @@ import java.time.LocalTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -242,6 +243,15 @@ public class OrganizacionService {
 
     public void exigirPermiso(String actor, String permiso) {
         if (!contexto(actor).permisos().contains(permiso)) throw error(HttpStatus.FORBIDDEN, "No tenés el permiso requerido.");
+    }
+
+    /** Proyección para prácticas individuales. Evita consultar nombres, domicilios y pedidos de la imprenta. */
+    public Optional<List<String>> permisosConSucursalActiva(long idEmpleado) {
+        boolean asignado = Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM lamontana.usuario_sucursal us JOIN lamontana.sucursal s USING(id_sucursal)
+                               WHERE us.id_usuario=? AND us.activa AND s.estado='ACTIVA')
+                """, Boolean.class, idEmpleado));
+        return asignado ? Optional.of(permisos(idEmpleado)) : Optional.empty();
     }
 
     private void validarAsignaciones(List<UUID> sucursales, List<String> permisos, String estado, List<UUID> existentes) {
