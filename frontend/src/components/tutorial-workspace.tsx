@@ -1,16 +1,17 @@
 "use client";
 
 import {useEffect, useRef, useState} from "react";
-import {lessons, roleTitles, roleIntros, isPracticeState, type PracticeState} from "@/lib/tutorial-practice";
+import {chapterExample, lessons, roleTitles, roleIntros, isPracticeState, type PracticeState} from "@/lib/tutorial-practice";
 import {secureMutation, MutationError} from "@/lib/secure-mutation";
 import {MountainMark} from "./mountain-brand";
 import {ThemeSwitch} from "./theme-switch";
 import {TutorialHighlight, focusTarget} from "./tutorial-highlight";
+import {OwnerScenario} from "./tutorial-owner";
 import {ClientScenario} from "./tutorial-client";
 import {StaffScenario} from "./tutorial-staff";
 
 type Action = "iniciar"|"retomar"|"pausar"|"reiniciar"|"guardar"|"completar";
-type Command = {accion:Action; elecciones:Record<string,string>; cuenta:string; paso:string; intento:number; revision:number; operacion:string};
+type Command = {version:2; accion:Action; elecciones:Record<string,string>; cuenta:string; paso:string; intento:number; revision:number; operacion:string};
 const target = "[data-practice-target]";
 
 function Instruction({fallback}:{fallback:string}) {
@@ -39,8 +40,13 @@ function RestartDialog({close,confirm}:{close:()=>void;confirm:()=>void}) {
 
 export function PracticeWorkspace({initial,home,account}:{initial:PracticeState;home:string;account:string}) {
   const [progress,setProgress]=useState(initial);
+  const [ready,setReady]=useState(false);
+  useEffect(()=>setReady(true),[]);
   const [opened,setOpened]=useState(false);
-  const [review,setReview]=useState<string|null>(null);
+  const [topic,setTopic]=useState<string|null>(null);
+  const [example,setExample]=useState<Record<string,string>>({});
+  const [topicDone,setTopicDone]=useState(false);
+  const topicsButton=useRef<HTMLButtonElement>(null);
   const [restart,setRestart]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
@@ -55,13 +61,13 @@ export function PracticeWorkspace({initial,home,account}:{initial:PracticeState;
   const focusStep=useRef<HTMLHeadingElement>(null);
   const [notice,setNotice]=useState("");
   const sequence=lessons[progress.recorrido];
-  const displayed=review || progress.paso;
+  const displayed=topic ?? progress.paso;
   const stepIndex=sequence.findIndex(([id])=>id===displayed);
   const [,title,hint]=sequence[Math.max(0,stepIndex)];
-  const active=(opened && progress.estado==="ACTIVO") || !!review;
+  const active=(opened && progress.estado==="ACTIVO") || !!topic;
   const complete=progress.estado==="COMPLETO";
   const role=roleTitles[progress.recorrido];
-  const Scenario=progress.recorrido==="cliente" ? ClientScenario : StaffScenario;
+  const Scenario={cliente:ClientScenario, empleado:StaffScenario, propietario:OwnerScenario}[progress.recorrido];
 
   useEffect(()=>{
     if (active) focusStep.current?.focus({preventScroll:true});
@@ -85,11 +91,11 @@ export function PracticeWorkspace({initial,home,account}:{initial:PracticeState;
       if (!isPracticeState(next)) throw new Error("No pudimos verificar el avance guardado.");
       latest.current=next;setProgress(next);
       if (command.accion==="guardar" && (next.estado!=="ACTIVO" || next.intento!==command.intento || next.paso!==command.paso)) {
-        buffered.current={};afterSave.current=null;setOpened(false);setReview(null);
+        buffered.current={};afterSave.current=null;setOpened(false);setTopic(null);
         setNotice("El recorrido cambió en otra pestaña. Podés retomar tu avance actual.");
       }
       if (command.accion!=="guardar") {
-        setReview(null);setShowIndex(false);
+        setTopic(null);setShowIndex(false);
         setOpened(next.estado==="ACTIVO");
       }
       if (command.accion==="pausar") setNotice("Tu avance quedó guardado.");
@@ -124,7 +130,7 @@ export function PracticeWorkspace({initial,home,account}:{initial:PracticeState;
 
   function makeCommand(action:Action,choices:Record<string,string>):Command {
     const current=latest.current;
-    return {accion:action,elecciones:choices,cuenta:account,paso:current.paso,intento:current.intento,revision:current.revision,operacion:crypto.randomUUID()};
+    return {version:current.version,accion:action,elecciones:choices,cuenta:account,paso:current.paso,intento:current.intento,revision:current.revision,operacion:crypto.randomUUID()};
   }
 
   function act(action:Action,choices:Record<string,string>={}) {
@@ -141,22 +147,27 @@ export function PracticeWorkspace({initial,home,account}:{initial:PracticeState;
     void send(makeCommand(action,choices));
   }
 
-  function inspect(id:string) {
-    setNotice("");setShowIndex(false);
-    if (id===progress.paso && !complete) {
-      setReview(null);
-      if (!opened) act(progress.estado==="NUEVO"?"iniciar":"retomar");
-      return;
-    }
-    if (progress.completados.includes(id)) {setReview(id);return;}
-    const current=sequence.find(([key])=>key===progress.paso);
-    setNotice(`Primero completá «${current?.[1]}» para llegar a este paso.`);
+  function consult(id:string) {
+    if (busy || retry || reloadRequired) return;
+    setExample(chapterExample(progress.recorrido,id));
+    setTopic(id);setTopicDone(false);setShowIndex(false);setNotice("");
+  }
+
+  function chooseTopic() {
+    setShowIndex(true);
+    topicsButton.current?.focus();
+    topicsButton.current?.scrollIntoView({block:"nearest"});
+  }
+
+  function returnToCourse() {
+    setTopic(null);setTopicDone(false);setShowIndex(false);setNotice("");
+    if (!opened && progress.estado!=="NUEVO" && !complete) act("retomar");
   }
 
   function renderIndex() {
     return <ol>{sequence.map(([id,label],index)=><li key={id}><button type="button"
-      disabled={busy || !!retry} onClick={()=>inspect(id)} aria-current={displayed===id && active ? "step" : undefined}>
-      <span className={progress.completados.includes(id) ? "practice-done" : ""} aria-label={progress.completados.includes(id)?"Completado":"Paso "+(index+1)}>
+      disabled={busy || !!retry || reloadRequired} onClick={()=>consult(id)} aria-current={displayed===id && active ? "step" : undefined}>
+      <span className={progress.completados.includes(id) ? "practice-done" : ""} aria-label={progress.completados.includes(id)?"Completado":"Capítulo "+(index+1)}>
         {progress.completados.includes(id) ? "✓" : index+1}</span>{label}</button></li>)}</ol>;
   }
 
@@ -171,41 +182,51 @@ export function PracticeWorkspace({initial,home,account}:{initial:PracticeState;
     <main className="practice-layout">
       <aside className="practice-index">
         <p className="practice-overline">Tutorial de {role.toLocaleLowerCase("es")}</p>
-        <div className="practice-index-heading"><h2>Tu recorrido</h2><button className="practice-index-toggle" aria-expanded={showIndex} aria-controls="practice-index-body" onClick={()=>setShowIndex(!showIndex)}>{showIndex?"Cerrar pasos":"Ver pasos"}</button></div>
-        <p className="practice-counter">{progress.completados.length} de {sequence.length} pasos completados</p>
+        <h2>Tu recorrido</h2>
+        <p className="practice-counter">{progress.completados.length} de {sequence.length} capítulos completados</p>
         <progress value={progress.completados.length} max={sequence.length} aria-label="Avance del recorrido"/>
-        <div id="practice-index-body" data-expanded={showIndex}>{renderIndex()}</div>
+        <button ref={topicsButton} disabled={!ready} className="practice-topics-toggle" aria-expanded={showIndex} aria-controls="practice-index-body"
+          onClick={()=>setShowIndex(!showIndex)}>{showIndex?"Cerrar índice":"Consultar por tema"}</button>
+        {showIndex && <nav id="practice-index-body" aria-label="Capítulos de consulta">{renderIndex()}</nav>}
+        {progress.anterior && <details className="practice-archive"><summary>Mi avance en la versión 1</summary>
+          <p>{progress.anterior.completados.length} de {progress.anterior.total} pasos completados.</p>
+          {progress.anterior.completados.length>0 && <ul>{progress.anterior.completados.map(title=><li key={title}>{title}</li>)}</ul>}
+        </details>}
       </aside>
       <section className="practice-work" aria-label="Espacio de práctica">
         {error && <div className="practice-alert" role="alert">{error} <button onClick={()=>retry ? void send(retry) : window.location.reload()}>{retry?"Reintentar guardado":"Actualizar recorrido"}</button></div>}
         {notice && <p className="practice-notice" role="status">{notice}</p>}
         {reloadRequired ? <p>Volvé a cargar el recorrido para comprobar tu cuenta y los permisos actuales.</p> : !active ? <>
           <div className="practice-intro">
-            <div><p className="practice-overline">Imprenta de práctica</p>
+            <div><p className="practice-overline">Manual interactivo · Edición 2</p>
               <h1>{complete ? "Recorrido completado" : progress.estado==="NUEVO" ? "Tu tutorial de "+role.toLocaleLowerCase("es") : "Retomá tu práctica"}</h1>
-              <p>{complete ? "Podés volver a revisar lo que hiciste o empezar otro intento." : roleIntros[progress.recorrido]}</p>
-              <p className="practice-caption">Vas a trabajar con un pedido, un catálogo y una vidriera ficticios. Tu avance se guarda en tu cuenta.</p>
-              <div className="practice-actions">{complete ? <button className="practice-primary" onClick={()=>setReview(sequence[0][0])}>Revisar mi recorrido</button> :
-                <button className="practice-primary" disabled={busy||!!retry} onClick={()=>act(progress.estado==="NUEVO"?"iniciar":"retomar")}>{progress.estado==="NUEVO"?"Empezar tutorial":"Retomar tutorial"}</button>}
-                {progress.estado!=="NUEVO" && <button disabled={busy||!!retry} onClick={()=>setRestart(true)}>Reiniciar</button>}</div>
+              <p>{complete ? "Podés volver a practicar cualquier capítulo desde el índice." : roleIntros[progress.recorrido]}</p>
+              <p className="practice-caption">Trabajás con datos ficticios. Tu avance se guarda en tu cuenta.</p>
+              <div className="practice-actions">{!complete &&
+                <button className="practice-primary" disabled={!ready||busy||!!retry} onClick={()=>act(progress.estado==="NUEVO"?"iniciar":"retomar")}>{progress.estado==="NUEVO"?"Empezar recorrido":"Retomar recorrido"}</button>}
+                <button disabled={!ready} onClick={chooseTopic}>Ver capítulos</button>
+                {progress.estado!=="NUEVO" && <button disabled={!ready||busy||!!retry} onClick={()=>setRestart(true)}>Reiniciar</button>}</div>
             </div><img src="/tutorial/taller.webp" alt="Muestras de impresión y papeles de color del taller"/>
           </div>
         </> : <>
           <div className="practice-step-head"><div>
-            <p className="practice-overline">{review?"Paso completado":`Paso ${stepIndex+1} de ${sequence.length}`}</p>
+            <p className="practice-overline">{topic?"Consulta por tema":`Capítulo ${stepIndex+1} de ${sequence.length}`}</p>
             <h1 tabIndex={-1} ref={focusStep}>{title}</h1></div>
-            <button disabled={busy||!!retry} onClick={()=>{
-              if (review) {setReview(null);return;}
-              act("pausar");
-            }}>{review?"Volver a mi avance":"Pausar"}</button>
+            <button disabled={busy||!!retry} onClick={()=>topic ? returnToCourse() : act("pausar")}>{topic?"Volver a mi recorrido":"Pausar"}</button>
           </div>
-          {review && <p className="practice-notice">Estás revisando este paso con las elecciones de tu intento.</p>}
-          <div className="practice-scenario"><Scenario key={displayed+":"+progress.intento} recorrido={progress.recorrido} paso={displayed}
-            elecciones={{...progress.elecciones,...editing}} permisos={progress.permisos} readOnly={!!review} disabled={(busy && inFlight.current!=="guardar")||!!retry||!!review}
-            onChoice={(key,value)=>{if (!review && (editing[key]??progress.elecciones[key])!==value) act("guardar",{[key]:value});}}
-            onComplete={choices=>{if (!review) act("completar",choices);}}/></div>
-          {!review && !restart && !error && <TutorialHighlight selector={target} anchorKey={progress.recorrido+"-"+displayed}>
-            <Instruction fallback={hint}/></TutorialHighlight>}
+          {topic && <p className="practice-notice">Practicás este tema con un ejemplo independiente. Tu recorrido conserva el avance que tenías al entrar.</p>}
+          {topic && topicDone ? <section className="practice-scenario" aria-label="Resultado de la consulta"><h2>Práctica del capítulo completada</h2>
+            <div className="practice-actions"><button onClick={()=>consult(topic)}>Repetir el ejemplo</button><button onClick={returnToCourse}>Volver al recorrido</button></div></section> : <>
+            <div className="practice-scenario"><Scenario key={(topic?"tema:":"curso:")+displayed+":"+progress.intento} recorrido={progress.recorrido} paso={displayed}
+              elecciones={topic ? example : {...progress.elecciones,...editing}} permisos={progress.permisos} disabled={(busy && inFlight.current!=="guardar")||!!retry}
+              onChoice={(key,value)=>{
+                if (topic) setExample(last=>({...last,[key]:value}));
+                else if ((editing[key]??progress.elecciones[key])!==value) act("guardar",{[key]:value});
+              }}
+              onComplete={choices=>{if (topic) setTopicDone(true);else act("completar",choices);}}/></div>
+            {!restart && !error && <TutorialHighlight selector={target} anchorKey={(topic?"tema":"curso")+progress.recorrido+displayed}>
+              <Instruction fallback={hint}/></TutorialHighlight>}
+          </>}
         </>}
       </section>
     </main>

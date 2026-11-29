@@ -18,23 +18,24 @@ import tools.jackson.databind.json.JsonMapper;
 @RestController
 @RequestMapping("/api/tutorial")
 public class TutorialController {
-    public record Orden(@NotNull UUID cuenta, @NotNull UUID operacion,
+    public record Orden(Integer version, @NotNull UUID cuenta, @NotNull UUID operacion,
             @NotNull @Pattern(regexp="iniciar|retomar|pausar|reiniciar|completar|guardar") String accion,
             @NotNull @PositiveOrZero Long intento, @NotNull @PositiveOrZero Long revision,
-            @NotBlank @Size(max=24) String paso,
-            @NotNull @Size(max=5) Map<@NotBlank @Size(max=24) String,@NotBlank @Size(max=24) String> elecciones) {}
-    public record Vista(String recorrido, List<String> permisos, String estado, long intento, long revision,
-                        String paso, List<String> completados, Map<String,String> elecciones) {}
+            @NotBlank @Size(max=48) String paso,
+            @NotNull @Size(max=32) Map<@NotBlank @Size(max=48) String,@NotNull @Size(max=256) String> elecciones) {}
+    public record Anterior(String estado, long intento, List<String> completados, int total) {}
+    public record Vista(int version, String recorrido, List<String> permisos, String estado, long intento, long revision,
+                        String paso, List<String> completados, Map<String,String> elecciones, Anterior anterior) {}
     private record Cuenta(long id, UUID codigo, String rol) {}
     private record Actor(long id, UUID codigo, String recorrido, List<String> permisos) {}
     private record Guardado(long intento, long revision, String estado, int completados, Map<String,String> elecciones) {
         static Guardado nuevo() { return new Guardado(0,0,"NUEVO",0,Map.of()); }
 
-        Vista vista(Actor actor) {
+        Vista vista(Actor actor, Anterior anterior) {
             var pasos = Lecciones.de(actor.recorrido());
             String actual = pasos.get(Math.min(completados, pasos.size()-1)).nombre();
             var hechos = pasos.subList(0,completados).stream().map(Lecciones.Paso::nombre).toList();
-            return new Vista(actor.recorrido(),actor.permisos(),estado,intento,revision,actual,hechos,elecciones);
+            return new Vista(Lecciones.VERSION,actor.recorrido(),actor.permisos(),estado,intento,revision,actual,hechos,elecciones,anterior);
         }
     }
     private static final String CLAVE = "id_usuario=? AND recorrido=? AND version_lecciones=?";
@@ -72,7 +73,15 @@ public class TutorialController {
     @Transactional(readOnly=true)
     public Vista leer(Principal sesion) {
         var actor = actor(sesion.getName());
-        return leerGuardado(actor,false).vista(actor);
+        return leerGuardado(actor,false).vista(actor, leerAnterior(actor));
+    }
+
+    private Anterior leerAnterior(Actor actor) {
+        var titulos = Lecciones.TITULOS_V1.get(actor.recorrido());
+        return jdbc.query("SELECT estado,intento,pasos_completados FROM lamontana.tutorial_progreso WHERE " + CLAVE,
+                (r,n) -> new Anterior(r.getString(1), r.getLong(2),
+                        titulos.subList(0, r.getInt(3)), titulos.size()),
+                actor.id(), actor.recorrido(), 1).stream().findFirst().orElse(null);
     }
 
     private Guardado leerGuardado(Actor actor, boolean bloquear) {
@@ -87,6 +96,8 @@ public class TutorialController {
     @Transactional
     public Vista actuar(@Valid @RequestBody Orden orden, Principal sesion) {
         var actor = actor(sesion.getName());
+        if (!Objects.equals(orden.version(), Lecciones.VERSION))
+            throw conflicto("La guía cambió de edición. Volvé a cargar la página antes de continuar.");
         if (!actor.codigo().equals(orden.cuenta())) throw conflicto("Cambió la cuenta abierta. Volvé a entrar al tutorial.");
         // La inserción única y el bloqueo serializan también dos primeras visitas simultáneas.
         jdbc.update("""
@@ -94,14 +105,15 @@ public class TutorialController {
                 VALUES(?,?,?) ON CONFLICT DO NOTHING
                 """, actor.id(),actor.recorrido(),Lecciones.VERSION);
         var actual = leerGuardado(actor,true);
+        var anterior = leerAnterior(actor);
         String solicitud = JSON.writeValueAsString(orden);
         var recibos = jdbc.queryForList("SELECT solicitud = ?::jsonb FROM lamontana.tutorial_operacion WHERE "
                 + CLAVE + " AND operacion=?", Boolean.class, solicitud,actor.id(),actor.recorrido(),Lecciones.VERSION,orden.operacion());
         if (!recibos.isEmpty()) {
             if (!recibos.get(0)) throw conflicto("La operación ya se usó con otras decisiones.");
-            return actual.vista(actor);
+            return actual.vista(actor, anterior);
         }
-        var vista = actual.vista(actor);
+        var vista = actual.vista(actor, anterior);
         if (actual.intento() != orden.intento() || actual.revision() != orden.revision() || !vista.paso().equals(orden.paso()))
             throw conflicto("El tutorial cambió en otra pestaña. Recargá para retomar la versión guardada.");
         var siguiente = transicion(actual,orden,actor);
@@ -117,7 +129,7 @@ public class TutorialController {
                 INSERT INTO lamontana.tutorial_operacion(id_usuario,recorrido,version_lecciones,operacion,solicitud)
                 VALUES(?,?,?,?,?::jsonb)
                 """, actor.id(),actor.recorrido(),Lecciones.VERSION,orden.operacion(),solicitud);
-        return siguiente.vista(actor);
+        return siguiente.vista(actor, anterior);
     }
 
     private Guardado transicion(Guardado actual, Orden orden, Actor actor) {
@@ -139,7 +151,7 @@ public class TutorialController {
                 if (!activo) throw conflicto("Primero abrí el tutorial para practicar.");
                 boolean completar = orden.accion().equals("completar");
                 var lecciones = Lecciones.de(actor.recorrido());
-                var elecciones = Lecciones.aplicar(lecciones.get(actual.completados()),actor.permisos(),
+                var elecciones = Lecciones.aplicar(actor.recorrido(),lecciones.get(actual.completados()),actor.permisos(),
                         actual.elecciones(),orden.elecciones(),completar);
                 int completados = actual.completados() + (completar ? 1 : 0);
                 String estado = actual.estado();

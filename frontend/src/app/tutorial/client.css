@@ -170,3 +170,8 @@
   .pc-document img { max-width: 155px; }
   .pc-actions { align-items: stretch; flex-direction: column; }
 }
+
+.pc-check { display: flex; align-items: baseline; gap: .65rem; line-height: 1.45; }
+.pc-check input { flex: none; width: 1.05rem; height: 1.05rem; }
+.pc-field > select { padding: .5rem; max-width: 100%; min-height: 42px; border-radius: 6px; border: 1px solid var(--pc-line); background: var(--pc-panel); color: var(--pc-fg); font: inherit; }
+.practice-customer blockquote { margin: 0; border-left: 3px solid var(--ui-link,#185c78); }

@@ -65,7 +65,7 @@ class TutorialIndividualIntegrationTest {
         return respuesta(get(sesion.http(),RUTA),200);
     }
     private Map<String,Object> orden(Sesion s, JsonNode v, String accion, Map<String,String> elecciones) {
-        return new HashMap<>(Map.of("cuenta",s.cuenta(),"operacion",UUID.randomUUID(),"accion",accion,
+        return new HashMap<>(Map.of("version",v.get("version").asInt(),"cuenta",s.cuenta(),"operacion",UUID.randomUUID(),"accion",accion,
                 "paso",v.get("paso").asString(),"revision",v.get("revision").asLong(),"intento",v.get("intento").asLong(),"elecciones",elecciones));
     }
     private HttpRequest solicitud(Sesion s, Map<String,Object> orden, boolean conCsrf) throws Exception {
@@ -88,36 +88,96 @@ class TutorialIndividualIntegrationTest {
                 .stream().map(tabla -> jdbc.queryForList("SELECT to_jsonb(t)::text FROM lamontana."+tabla+" t ORDER BY 1",String.class)).toList();
     }
 
+    private void sembrarPrimeraEdicion(Sesion s, String estado, int pasos) {
+        long usuario = jdbc.queryForObject("SELECT id_usuario FROM lamontana.usuario WHERE codigo_publico=?", Long.class, s.cuenta());
+        jdbc.update("""
+                INSERT INTO lamontana.tutorial_progreso(id_usuario,recorrido,version_lecciones,intento,revision,estado,pasos_completados,elecciones)
+                VALUES(?,'cliente',1,1,8,?,?,'{"ficha":"impresiones"}'::jsonb)
+                """,usuario,estado,pasos);
+        jdbc.update("""
+                INSERT INTO lamontana.tutorial_operacion(id_usuario,recorrido,version_lecciones,operacion,solicitud)
+                VALUES(?,'cliente',1,gen_random_uuid(),'{"accion":"guardar"}'::jsonb)
+                """,usuario);
+    }
+
+    private List<List<String>> primeraEdicion(Sesion s) {
+        return List.of("tutorial_progreso", "tutorial_operacion").stream().map(tabla -> jdbc.queryForList(
+                "SELECT to_jsonb(t)::text FROM lamontana."+tabla+
+                " t JOIN lamontana.usuario u USING(id_usuario) WHERE t.version_lecciones=1 AND u.codigo_publico=? ORDER BY 1",
+                String.class, s.cuenta())).toList();
+    }
+
+    @Test void conservaElAvanceDeLaPrimeraEdicionYDescartaPestanasAntiguas() throws Exception {
+        for (int hechos : List.of(0, 2, 6)) {
+            String correo = "archivo-" + hechos + "@example.test";
+            cuenta(correo, "CLIENTE");
+            var s = sesion(correo);
+            if (hechos > 0) sembrarPrimeraEdicion(s, hechos == 2 ? "PAUSADO" : "COMPLETO", hechos);
+            var historico = primeraEdicion(s);
+            var nueva = leer(s);
+            assertThat(nueva.get("estado").asString()).isEqualTo("NUEVO");
+            assertThat(nueva.get("version").asInt()).isEqualTo(2);
+            assertThat(nueva.get("intento").asLong()).isZero();
+            assertThat(nueva.get("completados").size()).isZero();
+            assertThat(nueva.get("elecciones").size()).isZero();
+            var archivo = nueva.get("anterior");
+            if (hechos == 0) assertThat(archivo.isNull()).isTrue();
+            else {
+                assertThat(archivo.get("total").asInt()).isEqualTo(6);
+                assertThat(archivo.get("completados").size()).isEqualTo(hechos);
+                assertThat(archivo.get("completados").get(0).asString()).isEqualTo("Elegir en la vidriera");
+                assertThat(archivo.get("completados").get(hechos-1).asString())
+                        .isEqualTo(hechos == 2 ? "Entrar con una cuenta" : "Seguir el trabajo");
+            }
+            var vieja = orden(s,nueva,"iniciar",Map.of());
+            vieja.remove("version"); // Formato que envía una pestaña abierta antes de actualizar.
+            respuesta(post(s,vieja),409);
+            vieja.put("version",1);
+            respuesta(post(s,vieja),409);
+            assertThat(leer(s)).isEqualTo(nueva);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.tutorial_progreso t JOIN lamontana.usuario u USING(id_usuario) WHERE u.codigo_publico=? AND version_lecciones=2",Integer.class,s.cuenta())).isZero();
+            var activa = paso(s,nueva,"iniciar",Map.of());
+            var reinicio = paso(s,activa,"reiniciar",Map.of());
+            assertThat(reinicio.get("anterior")).isEqualTo(archivo);
+            assertThat(primeraEdicion(s)).isEqualTo(historico);
+        }
+    }
+
     @Test void clienteCompletaConArchivoYRetomaEnOtroEquipoSinCambiosEnElNegocio() throws Exception {
         String correo = "tutorial-cliente@example.test";
         cuenta(correo,"CLIENTE");
         cuenta("tutorial-otra@example.test","CLIENTE");
         var s = sesion(correo);
         var otra = sesion("tutorial-otra@example.test");
+        sembrarPrimeraEdicion(s,"PAUSADO",3);
+        var historico = primeraEdicion(s);
         var inicial = leer(s);
         assertThat(inicial.get("estado").asString()).isEqualTo("NUEVO");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.tutorial_progreso t JOIN lamontana.usuario u USING(id_usuario) WHERE u.codigo_publico=?",Integer.class,s.cuenta())).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.tutorial_progreso t JOIN lamontana.usuario u USING(id_usuario) WHERE u.codigo_publico=? AND version_lecciones=2",Integer.class,s.cuenta())).isZero();
         var v = paso(s,inicial,"iniciar",Map.of());
         assertThat(v.get("intento").asLong()).isOne();
         v = paso(s,v,"completar",Map.of("ficha","impresiones"));
         v = paso(s,v,"pausar",Map.of("acceso","registro"));
-        assertThat(leer(otra)).isEqualTo(inicial);
+        assertThat(leer(otra).get("estado").asString()).isEqualTo("NUEVO");
+        assertThat(leer(otra).get("anterior").isNull()).isTrue();
         assertThat(leer(sesion(correo))).isEqualTo(v);
         // La misma pestaña pudo haber cambiado de sesión entre un GET y la acción del formulario.
         respuesta(post(otra,orden(s,inicial,"iniciar",Map.of())),409);
         var antes = negocio();
         v = paso(s,v,"retomar",Map.of());
-        v = paso(s,v,"completar",Map.of());
+        respuesta(post(s,orden(s,v,"completar",Map.of())),400);
+        v = paso(s,v,"completar",Map.of("correoPractica","mara","clavePractica","si","nombreMara","4","apellidoPaz","3","alta","creada"));
         respuesta(post(s,orden(s,v,"guardar",Map.of("archivo","contraseña-o-correo-real"))),400);
         respuesta(post(s,orden(s,v,"completar",Map.of("archivo","pdf-practica"))),400);
-        v = paso(s,v,"completar",Map.of("archivo","pdf-practica","lectura","revisado"));
+        v = paso(s,v,"completar",Map.of("rechazo","editable","archivo","pdf-practica","lectura","revisado"));
         v = paso(s,v,"completar",Map.of("copias","2","caras","simple"));
         respuesta(post(s,orden(s,v,"completar",Map.of("salida","confirmar"))),400);
-        v = paso(s,v,"completar",Map.of("salida","confirmar","entrega","sucursal","pago","efectivo"));
+        v = paso(s,v,"completar",Map.of("salida","confirmar","entrega","sucursal","pago","efectivo","franja","manana","acepta","si"));
         respuesta(post(s,orden(s,v,"completar",Map.of("revisionCliente","preparacion"))),400);
-        v = paso(s,v,"completar",Map.of("revisionCliente","pedido"));
+        v = paso(s,v,"completar",Map.of("bandejaCliente","pedido","revisionCliente","pedido"));
+        v = paso(s,v,"completar",Map.of("reemplazo","margen","revisoCorreccion","si","respuestaCliente","enviada"));
         assertThat(v.get("estado").asString()).isEqualTo("COMPLETO");
-        assertThat(v.get("completados").size()).isEqualTo(6);
+        assertThat(v.get("completados").size()).isEqualTo(7);
         var reinicio = orden(s,v,"reiniciar",Map.of());
         var nuevo = respuesta(post(s,reinicio),200);
         assertThat(nuevo.get("elecciones").size()).isZero();
@@ -125,6 +185,7 @@ class TutorialIndividualIntegrationTest {
         assertThat(respuesta(post(s,reinicio),200)).isEqualTo(nuevo);
         respuesta(post(s,orden(s,v,"reiniciar",Map.of())),409);
         assertThat(negocio()).isEqualTo(antes);
+        assertThat(primeraEdicion(s)).isEqualTo(historico);
     }
 
     @Test void autorizaCadaAccionConCuentaSesionCsrfYPermisoRevalidado() throws Exception {
@@ -140,8 +201,10 @@ class TutorialIndividualIntegrationTest {
         assertThat(s.http().send(sinCsrf,HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(403);
         var v = paso(s,inicio,"iniciar",Map.of());
         respuesta(post(s,orden(s,v,"completar",Map.of("sucursal","hecho"))),403);
-        v = paso(s,v,"completar",Map.of("sucursal","explicado"));
-        v = paso(s,v,"completar",Map.of("archivo","explicado"));
+        respuesta(post(s,orden(s,v,"guardar",Map.of("sede","centro"))),403);
+        v = paso(s,v,"completar",Map.of("deriva-sucursal","responsable","sucursal","explicado"));
+        v = paso(s,v,"completar",Map.of("deriva-archivo","responsable","archivo","explicado"));
+        v = paso(s,v,"completar",Map.of("deriva-respuesta","responsable","respuesta","explicado"));
         long usuario = jdbc.queryForObject("SELECT id_usuario FROM lamontana.usuario WHERE correo=?",Long.class,correo);
         long admin = jdbc.queryForObject("SELECT id_usuario FROM lamontana.usuario WHERE correo=?",Long.class,DUENO);
         long sucursal = jdbc.queryForObject("""
@@ -152,14 +215,14 @@ class TutorialIndividualIntegrationTest {
         jdbc.update("INSERT INTO lamontana.usuario_sucursal(id_usuario,id_sucursal) VALUES(?,?)",usuario,sucursal);
         jdbc.update("INSERT INTO lamontana.usuario_permiso(id_usuario,id_usuario_otorgante,id_permiso) SELECT ?,?,id_permiso FROM lamontana.permiso WHERE codigo='REGISTRAR_COBRO'",usuario,admin);
         assertThat(leer(s).get("permisos").toString()).contains("SUCURSAL_ACTIVA","REGISTRAR_COBRO");
-        v = paso(s,v,"guardar",Map.of("cobro","hecho"));
+        v = paso(s,v,"guardar",Map.of("cobro","hecho","importeCobro","21","medioCobro","efectivo"));
         jdbc.update("UPDATE lamontana.usuario_permiso SET fecha_revocacion=now() WHERE id_usuario=?",usuario);
         respuesta(post(s,orden(s,v,"completar",Map.of("cobro","hecho"))),403);
         v = paso(s,v,"pausar",Map.of());
         v = paso(s,v,"retomar",Map.of());
         var antes = negocio();
         for (String tarea : List.of("cobro","produccion","calidad","entrega"))
-            v = paso(s,v,"completar",Map.of(tarea,"explicado"));
+            v = paso(s,v,"completar",Map.of("deriva-"+tarea,"responsable",tarea,"explicado"));
         v = paso(s,v,"completar",Map.of("portada","papel","foto","impresos","descripcion","simple","alternativo","muestras","referencia","a4"));
         respuesta(post(s,orden(s,v,"guardar",Map.of("publicacion","publicada"))),400);
         v = paso(s,v,"completar",Map.of("vista","ambas"));
@@ -170,7 +233,7 @@ class TutorialIndividualIntegrationTest {
         assertThat(get(s.http(),RUTA).statusCode()).isEqualTo(401);
     }
 
-    @Test void propietarioReintentaSinDuplicarCambiaPrecioYReiniciaEnParalelo() throws Exception {
+    @Test void propietarioReintentaSinDuplicarRecuperaLaSucursalParcialYReiniciaEnParalelo() throws Exception {
         var s = sesion(DUENO);
         var v = leer(s);
         var iniciar = orden(s,v,"iniciar",Map.of());
@@ -179,27 +242,26 @@ class TutorialIndividualIntegrationTest {
         v = respuesta(a.get(),200);
         assertThat(respuesta(b.get(),200)).isEqualTo(v);
         var antes = negocio();
-        var original = orden(s,v,"completar",Map.of("tablero","revisado"));
-        var paralelo = orden(s,v,"completar",Map.of("tablero","revisado"));
+        var original = orden(s,v,"completar",Map.of("inicioDestino","Sucursales","inicioVisto","si"));
+        var paralelo = orden(s,v,"completar",Map.of("inicioDestino","Sucursales","inicioVisto","si"));
         var r1 = s.http().sendAsync(solicitud(s,original,true),HttpResponse.BodyHandlers.ofString());
         var r2 = s.http().sendAsync(solicitud(s,paralelo,true),HttpResponse.BodyHandlers.ofString());
         assertThat(List.of(r1.get().statusCode(),r2.get().statusCode())).containsExactlyInAnyOrder(200,409);
         v = leer(s);
         assertThat(v.get("revision").asLong()).isEqualTo(2);
-        v = paso(s,v,"completar",Map.of("horario","tarde"));
+        assertThat(v.get("paso").asString()).isEqualTo("sucursal");
+        v = paso(s,v,"guardar",Map.of("sucCodigo","SU","sucNombre","Taller"));
+        assertThat(leer(s).get("elecciones").get("sucNombre").asString()).isEqualTo("Taller");
+        respuesta(post(s,orden(s,v,"completar",Map.of())),400);
         assertThat(respuesta(post(s,iniciar),200)).isEqualTo(v);
         var reutilizada = new HashMap<>(iniciar);
         reutilizada.put("accion","reiniciar");
         respuesta(post(s,reutilizada),409);
-        v = paso(s,v,"completar",Map.of("portada","taller","contacto","con"));
-        v = paso(s,v,"completar",Map.of("orden","folletos","ficha","visible"));
-        v = paso(s,v,"completar",Map.of("revision","comparada"));
-        v = paso(s,v,"completar",Map.of("publicacion","publicada"));
-        respuesta(post(s,orden(s,v,"completar",Map.of("valor","ausente"))),400);
-        v = paso(s,v,"guardar",Map.of("valor","12"));
-        v = paso(s,v,"completar",Map.of("valor","ausente"));
-        v = paso(s,v,"completar",Map.of("historial","revisado"));
-        assertThat(v.get("completados").size()).isEqualTo(8);
+        // El ejemplo conserva una edición parcial al volver al mismo capítulo.
+        v = paso(s,v,"pausar",Map.of("sucNombre","Taller Sur"));
+        assertThat(leer(s).get("elecciones").get("sucNombre").asString()).isEqualTo("Taller Sur");
+        v = paso(s,v,"retomar",Map.of());
+        assertThat(v.get("completados").size()).isEqualTo(1);
         var reiniciar = orden(s,v,"reiniciar",Map.of());
         var solicitudReinicio = solicitud(s,reiniciar,true);
         var reinicio1 = s.http().sendAsync(solicitudReinicio,HttpResponse.BodyHandlers.ofString());

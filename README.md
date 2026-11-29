@@ -155,9 +155,9 @@ El historial permite filtros, paginación, detalle y comparación. **Usar como b
 
 ## Tutorial de práctica por rol
 
-En el menú de tu panel, elegí **Empezar tutorial**. También podés entrar por `/tutorial` e iniciar sesión. La guía del cliente acompaña un trabajo desde la vidriera hasta la cotización y el seguimiento. El empleado practica la operación de sucursal y prepara el borrador de la web según sus permisos. El propietario revisa la configuración, publica la vidriera de muestra y comprueba el efecto de cambiar o quitar una tarifa.
+Desde tu panel elegí **Empezar tutorial**, o iniciá sesión en `/tutorial`. **Empezar recorrido** abre la guía de tu rol. Como propietario, empezás con una imprenta ficticia vacía. La línea de tiempo **Prepará tu imprenta, paso a paso** te lleva desde el alta de la primera sucursal hasta la activación y la primera cotización. Después podés interpretar los pedidos del tablero, preparar la vidriera y comprobar cómo se actualiza su precio. Como cliente, practicás desde el ingreso por una ficha hasta el seguimiento y la respuesta a una corrección. Como empleado, revisás un pedido, su cobro, impresión y entrega según tus permisos, y preparás el borrador de la vidriera.
 
-**Modo práctica** usa fotos, un PDF, precios y pedidos ficticios incluidos en la aplicación. Las elecciones sólo se guardan en el recorrido de tu cuenta. Desde **Pausar** podés volver a tu panel y retomar en otro equipo de la misma instalación. **Reiniciar** pide confirmación y vuelve al primer paso del recorrido.
+**Pausar** guarda el punto al que llegaste. **Retomar recorrido** recupera tus elecciones, incluso desde otro equipo de la misma instalación. **Consultar por tema** abre un capítulo independiente con datos de ejemplo. Al volver encontrás el recorrido donde lo dejaste. La segunda edición empieza de cero. Si ya practicaste con la primera, podés revisar sus pasos en **Mi avance en la versión 1**. Reiniciar requiere confirmación y afecta al intento de la edición actual.
 
 ## Página web local e imágenes
 

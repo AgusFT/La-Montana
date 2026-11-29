@@ -4,9 +4,9 @@ import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Lista cerrada de decisiones ficticias. Ningún paso acepta datos libres de la imprenta. */
+/** Manifiestos del recorrido vigente y títulos históricos de la edición anterior. */
 final class Lecciones {
-    static final int VERSION = 1;
+    static final int VERSION = 2;
     static final String SUCURSAL = "SUCURSAL_ACTIVA";
     private Lecciones() {}
 
@@ -14,73 +14,53 @@ final class Lecciones {
         Paso(String nombre, Map<String, Set<String>> opciones) { this(nombre, opciones, null); }
     }
 
-    private static Paso accionEmpleado(String nombre, String permiso) {
-        return new Paso(nombre, Map.of(nombre, Set.of("hecho","explicado")), permiso);
-    }
-
-    private static final Map<String,List<Paso>> RECORRIDOS = Map.of(
-        "cliente", List.of(
-            new Paso("vidriera", Map.of("ficha", Set.of("impresiones","folletos"))),
-            new Paso("acceso", Map.of("acceso", Set.of("registro","ingreso"))),
-            new Paso("archivo", Map.of("archivo", Set.of("pdf-practica"), "lectura", Set.of("revisado"))),
-            new Paso("presupuesto", Map.of("copias", Set.of("1","2","3","5"), "caras", Set.of("simple","doble"))),
-            new Paso("pedido", Map.of("salida", Set.of("guardar","confirmar"), "entrega", Set.of("sucursal","domicilio"),
-                    "pago", Set.of("efectivo","transferencia"))),
-            new Paso("seguimiento", Map.of("revisionCliente", Set.of("preparacion","pedido")))),
-        "empleado", List.of(
-            accionEmpleado("sucursal", SUCURSAL), accionEmpleado("archivo", "GESTIONAR_PEDIDOS"),
-            accionEmpleado("cobro", "REGISTRAR_COBRO"), accionEmpleado("produccion", "GESTIONAR_PRODUCCION"),
-            accionEmpleado("calidad", "CONTROLAR_CALIDAD"), accionEmpleado("entrega", "GESTIONAR_ENTREGAS"),
-            new Paso("edicion", Map.of("portada", Set.of("taller","papel"), "foto", Set.of("impresos","papel"),
-                    "descripcion", Set.of("simple","rapida"), "alternativo", Set.of("muestras","papeles"),
-                    "referencia", Set.of("a4","ninguna"))),
-            new Paso("vista", Map.of("vista", Set.of("ambas")))),
-        "propietario", List.of(
-            new Paso("tablero", Map.of("tablero", Set.of("revisado"))),
-            new Paso("configuracion", Map.of("horario", Set.of("manana","tarde"))),
-            new Paso("identidad", Map.of("contacto", Set.of("con","sin"), "portada", Set.of("taller","papel"))),
-            new Paso("catalogo", Map.of("orden", Set.of("impresion","folletos"), "ficha", Set.of("visible","retirada"))),
-            new Paso("revision", Map.of("revision", Set.of("comparada"))),
-            new Paso("publicacion", Map.of("publicacion", Set.of("publicada"))),
-            new Paso("tarifa", Map.of("valor", Set.of("12","ausente"))),
-            new Paso("historial", Map.of("historial", Set.of("revisado"))))
+    // La edición 1 guardaba un contador de pasos. Sus títulos y orden son parte de ese formato.
+    static final Map<String,List<String>> TITULOS_V1 = Map.of(
+            "cliente", List.of("Elegir en la vidriera", "Entrar con una cuenta", "Preparar el archivo",
+                    "Calcular el presupuesto", "Decidir cómo seguir", "Seguir el trabajo"),
+            "empleado", List.of("Leer la bandeja", "Revisar el archivo", "Revisar el cobro", "Preparar la impresión",
+                    "Controlar la calidad", "Entregar el pedido", "Preparar la vidriera", "Revisar el borrador"),
+            "propietario", List.of("Interpretar el tablero", "Revisar la configuración", "Revisar la portada",
+                    "Preparar el catálogo", "Comparar las versiones", "Publicar la vidriera",
+                    "Actualizar una tarifa", "Consultar el historial")
     );
 
-    static List<Paso> de(String recorrido) { return RECORRIDOS.get(recorrido); }
+    static List<Paso> de(String recorrido) {
+        return recorrido.equals("propietario") ? PropietarioV2.pasos() : RolesV2.pasos(recorrido);
+    }
 
-    static Map<String,String> aplicar(Paso paso, List<String> permisos, Map<String,String> anteriores,
+    static Map<String,String> aplicar(String recorrido, Paso paso, List<String> permisos, Map<String,String> anteriores,
                                       Map<String,String> cambios, boolean completar) {
         for (var cambio : cambios.entrySet()) {
             var valores = paso.opciones().get(cambio.getKey());
-            if (valores == null || cambio.getValue() == null || !valores.contains(cambio.getValue()))
+            if (valores == null || !valores.contains(cambio.getValue()))
                 throw invalido("Elegí uno de los ejemplos disponibles para este paso.");
         }
+
         var resultado = new HashMap<>(anteriores);
         resultado.putAll(cambios);
+        if (paso.permiso() != null) {
+            boolean habilitado = permisos.contains(paso.permiso()) && permisos.contains(SUCURSAL);
+            String derivacion = "deriva-" + paso.nombre();
+            if (!habilitado && !Set.of(paso.nombre(), derivacion).containsAll(cambios.keySet()))
+                throw permisoCambiado();
+            if (habilitado && cambios.containsKey(derivacion)) throw permisoCambiado();
+            if (completar || cambios.containsKey(paso.nombre())) {
+                var accion = resultado.get(paso.nombre());
+                if (accion != null && !(habilitado ? "hecho" : "explicado").equals(accion)) throw permisoCambiado();
+            }
+        }
 
-        // Una revocación impide ejecutar la acción. Siempre se puede pausar y retomar en modo lectura.
-        if (paso.permiso() != null && (completar || cambios.containsKey(paso.nombre())) && resultado.containsKey(paso.nombre())) {
-            String autorizado = permisos.contains(paso.permiso()) ? "hecho" : "explicado";
-            if (!autorizado.equals(resultado.get(paso.nombre())))
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tus permisos cambiaron. Volvé a abrir el paso.");
-        }
-        if (paso.nombre().equals("seguimiento") && resultado.containsKey("revisionCliente")) {
-            String destino = "guardar".equals(resultado.get("salida")) ? "preparacion" : "pedido";
-            if (!destino.equals(resultado.get("revisionCliente"))) throw invalido("Revisá el resultado de tu preparación.");
-        }
-        if (paso.nombre().equals("tarifa") && "ausente".equals(resultado.get("valor"))
-                && !anteriores.containsKey("valor")) throw invalido("Aplicá primero la tarifa de $12.");
-        if (completar) {
-            var requeridas = paso.opciones().keySet();
-            if (paso.nombre().equals("pedido") && "guardar".equals(resultado.get("salida"))) requeridas = Set.of("salida");
-            if (!resultado.keySet().containsAll(requeridas)) throw invalido("Completá la práctica antes de continuar.");
-            if (paso.nombre().equals("tarifa") && !"ausente".equals(resultado.get("valor")))
-                throw invalido("Comprobá también qué muestra la ficha cuando falta una tarifa.");
-        }
+        if (recorrido.equals("propietario")) PropietarioV2.validar(paso, resultado, anteriores, completar);
+        else RolesV2.validar(recorrido, paso, resultado, anteriores, completar);
         return Map.copyOf(resultado);
     }
 
     static ResponseStatusException invalido(String mensaje) {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, mensaje);
+    }
+
+    private static ResponseStatusException permisoCambiado() {
+        return new ResponseStatusException(HttpStatus.FORBIDDEN, "Tus permisos cambiaron. Volvé a abrir el paso.");
     }
 }

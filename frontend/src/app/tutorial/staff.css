@@ -97,3 +97,8 @@
   .staff-tabs button { flex: 1 1 auto; }
   .staff-primary { width: 100%; text-align: center; }
 }
+
+.staff-work-field { display: grid; min-width: 0; gap: .45rem; }
+.staff-work .staff-path,.staff-scenario .staff-path { color: var(--staff-muted); font-size: .86rem; }
+.staff-pdf-crop { width: min(76%,10.5rem); overflow: hidden; margin-inline: auto; border-inline-end: 2px dashed var(--staff-muted); }
+.staff-pdf .staff-pdf-crop img { display: block; width: 135%; height: auto; max-height: none; max-width: none; }

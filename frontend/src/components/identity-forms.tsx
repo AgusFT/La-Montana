@@ -34,7 +34,7 @@
 "use client";
 import {useConfirmNavigation} from "@/components/navigation-boundary";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { clearPreparedFiles } from "@/lib/prepared-files";
 import { useRouter } from "next/navigation";
 
@@ -46,6 +46,8 @@ export function LoginForm({card, invite = false, tutorial = false}: {card?: stri
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const router = useRouter();
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -66,11 +68,11 @@ export function LoginForm({card, invite = false, tutorial = false}: {card?: stri
       <p>Con tu cuenta podés cotizar y seguir tus pedidos.</p>
       <a className="refresh" href={cardPath("/registro", card)}>Crear cuenta de cliente</a>
     </section><h2 className="storefront-existing" id="login-existente">¿Ya tenés cuenta?</h2></>}
-    <form className="identity-form" aria-labelledby={invite ? "login-existente" : undefined} onSubmit={submit}>
+    <form method="post" className="identity-form" aria-labelledby={invite ? "login-existente" : undefined} onSubmit={submit}>
     <label>Correo electrónico<input name="correo" type="email" autoComplete="username" required maxLength={254} /></label>
     <label>Contraseña<input name="contrasena" type="password" autoComplete="current-password" required maxLength={128} /></label>
     {message && <p className="form-message error-message" role="alert">{message}</p>}
-    <button className="refresh" disabled={busy}>{busy ? "Ingresando…" : "Iniciar sesión"}</button>
+    <button className="refresh" disabled={!ready || busy}>{busy ? "Ingresando…" : "Iniciar sesión"}</button>
     {!invite && <a className="secondary-link access-register" href={cardPath("/registro", card)}>Crear una cuenta de cliente</a>}
     <a className="secondary-link access-recovery" href="/recuperar">Olvidé mi contraseña</a>
   </form></>;
@@ -94,7 +96,7 @@ export function RegistrationForm({card}: {card?: string} = {}) {
     finally { setBusy(false); }
   }
   if (created) return <div role="status"><h2>Cuenta de cliente creada</h2><p className="empty-note">Ya podés iniciar sesión. Después verificá tu correo desde Seguridad de la cuenta.</p><a className="refresh" href={cardPath("/acceso", card)}>Iniciar sesión</a></div>;
-  return <form className="identity-form" onSubmit={submit}>
+  return <form method="post" className="identity-form" onSubmit={submit}>
     <p className="empty-note">Registro de clientes particulares. Podrás verificar tu correo después de iniciar sesión.</p>
     <div className="form-columns"><label>Nombre<input name="nombre" autoComplete="given-name" required maxLength={100} /></label><label>Apellido<input name="apellido" autoComplete="family-name" required maxLength={100} /></label></div>
     <label>Correo electrónico<input name="correo" type="email" autoComplete="username" required maxLength={254} /></label>
@@ -125,7 +127,7 @@ export function InstallationForm() {
     finally { setBusy(false); }
   }
   if (created) return <div role="status"><h2>Propietario creado</h2><p className="empty-note">Ya podés ingresar con tu correo y contraseña.</p><a className="refresh" href="/acceso">Iniciar sesión</a></div>;
-  return <form className="identity-form" onSubmit={submit}>
+  return <form method="post" className="identity-form" onSubmit={submit}>
     <p className="empty-note">Esta alta se realiza una sola vez. El operador debe ingresar el token de instalación configurado en el archivo .env del servidor.</p>
     <label>Token de instalación<input name="token" type="password" autoComplete="off" required maxLength={512} /></label>
     <div className="form-columns"><label>Nombre<input name="nombre" autoComplete="given-name" required maxLength={100} /></label><label>Apellido<input name="apellido" autoComplete="family-name" required maxLength={100} /></label></div>

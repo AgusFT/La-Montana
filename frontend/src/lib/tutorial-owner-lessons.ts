@@ -1,0 +1,161 @@
+// Cada bloque termina con una operación observable. Los ejemplos sueltos reconstruyen
+// los requisitos anteriores a partir de estas mismas decisiones de la imprenta ficticia.
+export type OwnerField = {
+  key: string;
+  label: string;
+  help: string;
+  answer: string;
+  options?: readonly string[];
+  anyOption?: boolean;
+  check?: boolean;
+};
+type Group = {key: string; title: string; intro: string; fields: OwnerField[]; action: string; result: string};
+type Chapter = {id: string; title: string; path: string; intro: string; groups: Group[]};
+
+function choice(key: string, label: string, help: string, answer: string, ...other: string[]): OwnerField {
+  return {key, label, help, answer, options: [...other.slice(0, 1), answer, ...other.slice(1)]};
+}
+function sample(key: string, label: string, help: string, answer: string): OwnerField {
+  return {key, label, help, answer};
+}
+function check(key: string, label: string, help: string): OwnerField {
+  return {key, label, help, answer: "si", check: true};
+}
+
+const branch = "Taller Sur";
+export const ownerChapters: Chapter[] = [
+  {id: "inicio", title: "Orientarte en el Dashboard administrativo", path: "Administración › Dashboard administrativo",
+    intro: "Ya tenés tu cuenta de propietario. Al instalar La Montaña, esa cuenta se crea una vez y se verifica su correo para autorizar cambios. Acabás de entrar a una imprenta de práctica vacía. Tu primer objetivo es ofrecer retiro en el local.",
+    groups: [{key:"inicioVisto", title:"¿Por dónde empezarías?", intro:"Las bandejas cuentan pedidos. El mapa de primera instalación indica qué datos necesita la imprenta. Buscá la etapa que permite registrar el lugar de retiro.",
+      fields:[choice("inicioDestino","Primer destino","Elegí la sección que guarda la ubicación y los días de atención.","Sucursales","Pendientes de revisión","Página de la imprenta")],
+      action:"Abrir sección elegida", result:"Abriste Sucursales. Todavía no hay sucursales registradas. Ahora vas a crear la primera con los datos del ejercicio."}]},
+  {id:"sucursal",title:"Preparar sucursal para atención o retiro",path:"Administración › Sucursales › Nueva sucursal",
+    intro:"Todavía no hay sucursales registradas. Usá la ficha ficticia del Taller Sur para aprender qué dato identifica la sede, dónde aparecerá su dirección y en qué horario atenderá a tus clientes.",
+    groups:[{key:"sucursalDatos",title:"Ubicación y contacto",intro:"Escribí los datos de ejemplo indicados debajo de cada campo. El código queda fijo después del alta. La dirección permite identificar el lugar de retiro.",
+      fields:[sample("sucCodigo","Código","Identificador interno de ejemplo.","SUR-01"),sample("sucNombre","Nombre","Nombre que reconocerá quien elija retirar en la sucursal.",branch),
+        sample("sucCalle","Calle","Dirección ficticia del local.","Olmo"),sample("sucNumero","Número","Altura del domicilio de práctica.","120"),
+        choice("sucProvincia","Provincia","La provincia de esta sede determina el huso horario.","Buenos Aires","Córdoba"),
+        sample("sucLocalidad","Localidad","Localidad de la sucursal.","La Plata"),sample("sucCp","Código postal","Código postal del domicilio de práctica.","1900")],
+      action:"Revisar ubicación", result:"SUR-01 · Taller Sur · Olmo 120, La Plata, Buenos Aires (1900). Zona horaria automática de la sucursal: UTC−03:00."},
+      {key:"sucursalCreada",title:"Días y horario de atención",intro:"El local abre los lunes a las 09:00 y atiende hasta las 17:00. Corregí la propuesta de cierre de las 08:00. El configurador podrá copiar este horario cuando prepares el retiro.",
+        fields:[check("sucLunes","Abierto el lunes","Habilitá al menos un día de atención."),
+          choice("sucDesde","Desde el lunes","Elegí la apertura prevista por el taller.","09:00","10:00"),
+          choice("sucHasta","Hasta el lunes","El cierre debe ser posterior a las 09:00. El taller cierra a las 17:00.","17:00","08:00"),
+          check("sucPropuesta","Proponer esta sucursal como casa matriz","La elección definitiva se confirma en la fase de horarios y entrega.")],
+        action:"Crear sucursal",result:"Sucursal guardada. Taller Sur figura como sede activa, con atención los lunes de 09:00 a 17:00. El mapa de preparación ya registra este paso."}]},
+  {id:"papeles",title:"Elegir papeles",path:"Administración › Servicios y precios › Catálogo base › Papeles",
+    intro:"Una tarifa necesita una variante de papel concreta. Para tus fotocopias vas a habilitar papel A4 de 80 g/m².",
+    groups:[{key:"papelActivo",title:"Papeles de la imprenta",intro:"Elegí el tamaño y el gramaje que el taller tiene disponibles.",
+      fields:[choice("papelTam","Tamaño de hoja","La muestra usa formato A4.","A4","A3"),choice("papelPeso","Gramaje","Elegí el papel estándar de 80 gramos por metro cuadrado.","80 g/m²","120 g/m²")],action:"Habilitar variante de papel",result:"A4 · 80 g/m² está activo. Ahora puede seleccionarse al crear la tarifa y al declarar capacidades de una impresora."}]},
+  {id:"servicios",title:"Crear al menos un servicio base",path:"Administración › Servicios y precios › Catálogo base › Servicios",
+    intro:"El papel describe el material. El servicio indica qué trabajo puede pedir el cliente. Definí el trabajo principal que vas a cotizar.",
+    groups:[{key:"servicioCreado",title:"Nuevo servicio",intro:"Para sacar copias se usa un servicio de impresión. El color y las caras se eligen en sus tarifas.",
+      fields:[sample("servNombre","Nombre del servicio","Nombre del servicio de práctica.","Impresión"),
+        choice("servTipo","Tipo de trabajo","Seleccioná el tipo que admite las tarifas por papel y caras.","Impresión","Terminación")],
+      action:"Crear servicio",result:"Impresión aparece en el catálogo base. El próximo paso le dará un precio vigente para la variante A4."}]},
+  {id:"precios",title:"Guardar tarifas y servicios",path:"Administración › Servicios y precios › Tarifas de impresión",
+    intro:"Vas a poner precio a una carilla A4 a simple faz. La cobertura indica qué variantes puede cotizar el sistema.",
+    groups:[{key:"precioAplicado",title:"Tarifa de impresión",intro:"Aplicá la tarifa al borrador comercial que estás preparando.",
+      fields:[choice("precioModo","Tipo de impresión","Las copias del ejemplo son monocromáticas.","Blanco y negro","Color"),
+        choice("precioPapel","Papel y variante","Seleccioná el papel que habilitaste en el catálogo.","A4 · 80 g/m²","A3 · 120 g/m²"),
+        sample("precioBase","Simple faz · ARS por carilla","Importe de la tarifa base del ejemplo.","10"),
+        choice("precioDoble","Regla de doble faz","En este taller se cobra cada cara impresa.","Cobrar por cara","Precio fijo por hoja")],
+      action:"Aplicar tarifa al borrador",result:"El borrador cubre A4 · 80 g/m² en B/N. Una carilla simple cuesta $10 ARS. Falta hacer vigente esta configuración para usarla al cotizar."},
+      {key:"precioVigente",title:"Revisión comercial",intro:"Revisá la cobertura del borrador y habilitá el servicio en tu oferta.",
+        fields:[check("ofertaImpresion","Habilitar Impresión con la tarifa A4","Guardá la oferta para que las nuevas cotizaciones usen este precio.")],
+        action:"Guardar nueva configuración",result:"Ya hay una tarifa comercial vigente de $10 ARS por carilla. El siguiente borrador define cómo se reciben y producen los pedidos."}]},
+  {id:"modelo",title:"Guardar modelo operativo",path:"Administración › Configurador › Fases 1 y 2",
+    intro:"La configuración operativa gobierna la aprobación, el pago y la entrega. El primer borrador empieza con el modelo que usarás para revisar los pedidos.",
+    groups:[{key:"modeloAbierto",title:"Crear el primer borrador",intro:"Tu tarifa comercial ya está vigente. Abrí una versión de trabajo para las reglas del taller.",fields:[],action:"Crear borrador inicial",result:"Borrador operativo 1 abierto. Se pueden guardar las fases antes de activar sus reglas."},
+      {key:"modeloGuardado",title:"Modelo operativo y aprobación",intro:"El taller quiere que una persona revise el PDF antes de aprobarlo.",
+        fields:[choice("modeloHumano","Modelo de aprobación","Elegí revisión humana para el caso del taller.","Revisión humana","Aprobación automática"),
+          choice("modeloBandeja","¿Dónde aparece el pedido al confirmarlo?","Hasta que alguien revise el archivo, el pedido espera revisión.","Pendientes de revisión","En producción")],
+        action:"Guardar modelo operativo",result:"El borrador usa revisión humana. El primer pedido confirmado ingresará en Pendientes de revisión."}]},
+  {id:"pagos",title:"Guardar pagos y reglas",path:"Administración › Configurador › Fase 3 · Pagos y reglas",
+    intro:"El taller admite una transferencia de muestra y solicita el 20 % como seña. En un pedido de $10 ARS eso representa $2 de seña y $8 pendientes.",
+    groups:[{key:"pagosGuardados",title:"Cobro y condiciones de aprobación",intro:"Configurá el medio de pago y comprobá qué importes tendrá que ver el cliente.",
+      fields:[choice("pagoMedio","Medio habilitado","Seleccioná el medio que usará el cliente en este ejemplo.","Transferencia","Efectivo"),
+        sample("pagoInstr","Instrucciones de transferencia","En la práctica se usan instrucciones ficticias.","ALIAS.TALLER.EJEMPLO"),
+        choice("pagoSena","Seña requerida","El anticipo del ejemplo equivale a una quinta parte del precio.","20 %","Pago previo total"),
+        choice("pagoSaldo","Saldo para un pedido de $10 ARS","Descontá la seña de $2 del importe total.","$8 ARS","$2 ARS","$10 ARS")],
+      action:"Guardar pagos y reglas",result:"El cliente verá $2 ARS de seña y $8 ARS de saldo. Una transferencia informada requiere verificación. El pedido conserva la revisión humana que elegiste."}]},
+  {id:"recursos",title:"Configurar impresoras globales y asignación",path:"Administración › Configurador › Fase 4 · Recursos",
+    intro:"El parque de impresoras es de toda la imprenta. El equipo debe admitir los trabajos que ofrecés y el personal decide cuál usar entre los compatibles.",
+    groups:[{key:"equipoGuardado",title:"Capacidades y asignación",intro:"Registrá la impresora ficticia del taller. Si solo admite A5, quedará sin cubrir el A4 del catálogo.",
+      fields:[sample("equipoNombre","Nombre de la impresora","Nombre interno del equipo de práctica.","Laser Sur"),choice("equipoPapel","Papel admitido por el equipo","La tarifa vigente es de A4 a simple faz.","A4 · B/N","A5 · B/N"),
+        check("equipoAsignacion","Confirmar asignación manual","Al producir, el personal seleccionará una impresora compatible.")],action:"Guardar recursos",result:"Laser Sur puede producir las copias A4 en blanco y negro. La asignación manual está confirmada para el borrador."}]},
+  {id:"entrega",title:"Completar horarios y entrega",path:"Administración › Configurador › Fase 5 · Horarios y entrega",
+    intro:"La casa matriz fija el calendario de preparación. La franja de retiro indica cuándo se entrega un pedido listo. El cupo indica cuántos pedidos completos admite esa franja.",
+    groups:[{key:"matrizLista",title:"Casa matriz y calendario",intro:"Recuperá el horario de atención que cargaste al crear la sucursal y usalo como calendario de preparación del ejemplo.",
+      fields:[choice("matrizSede","Casa matriz","Elegí la sede activa que propusiste en su ficha.",branch,"Sin confirmar"),check("matrizHorario","Copiar lunes de 09:00 a 17:00","Esta ventana cuenta horas disponibles para preparar la impresión.")],
+      action:"Confirmar casa matriz y calendario",result:"Taller Sur es la matriz del borrador y prepara trabajos los lunes de 09:00 a 17:00."},
+      {key:"entregaLista",title:"Retiro en sucursal",intro:"Configurá la ventana que verá el cliente al preparar su pedido.",
+        fields:[check("retiroActivo","Habilitar retiro en Taller Sur","Ofrece el local como destino de pedidos listos."),choice("retiroFranja","Franja de retiro","En el caso de práctica hay personal para entregar el lunes de 15:00 a 17:00.","Lunes de 15:00 a 17:00","Lunes de 07:00 a 08:00"),sample("retiroCupo","Cupo de pedidos","Cantidad de pedidos que podrán reservar esta franja.","3")],
+        action:"Guardar horarios y entrega",result:"El retiro ofrece tres plazas el lunes de 15:00 a 17:00. La plaza se reserva al crear el pedido."}]},
+  {id:"activacion",title:"Revisar y activar",path:"Administración › Configurador › Revisión integral y activación",
+    intro:"En este ejercicio el equipo Laser Sur quedó fuera de servicio después de guardar los recursos. La revisión detectó que el servicio A4 perdió su única impresora compatible.",
+    groups:[{key:"conflictoUbicado",title:"Revisión integral · 1 bloqueo",intro:"Buscá la fase que permite recuperar la capacidad de impresión.",
+      fields:[choice("bloqueoDestino","Ir a la fase que requiere corrección","El papel y la tarifa están vigentes. El problema está en el equipo.","Recursos e impresoras","Servicios y precios","Pagos y reglas")],
+      action:"Ir al campo indicado",result:"Fase 4 · Recursos. Laser Sur figura fuera de servicio. En esta práctica el técnico ya la revisó y autorizó que vuelva a operar."},
+      {key:"conflictoResuelto",title:"Corregir el recurso",intro:"Volvé a habilitar Laser Sur y repetí la revisión.",
+        fields:[check("bloqueoEquipo","Habilitar Laser Sur","Verificá que siga admitiendo el A4 B/N del catálogo.")],action:"Guardar y volver a revisar",result:"Revisión actualizada. Bloqueos: 0. Advertencia: sólo hay una impresora compatible con A4."},
+      {key:"versionActiva",title:"Activación de la versión",intro:"Leé la advertencia y elegí cuándo entra en vigor la versión. En la imprenta real esta operación pide tu contraseña y un código por correo. Aquí la autorización es ficticia.",
+        fields:[check("avisoLeido","Revisé la advertencia de equipo único","Una eventual falla de ese equipo podría detener la producción A4."),choice("momento","Momento de activación","El ejercicio necesita comenzar a cotizar con estas reglas.","Activar ahora","Programar para más adelante"),check("autorizar","Confirmar con autorización de práctica","Este control representa la comprobación de identidad del propietario.")],
+        action:"Activar versión de práctica",result:"Historial del Configurador · Versión 1 activa. Ya podés ensayar la primera cotización con las reglas y el precio que acabás de configurar."}]},
+  {id:"cotizacion",title:"Comprobar la primera cotización",path:"Configurador › Historial y vista de cliente de práctica",
+    intro:"La versión operativa 1 está activa. Comprobá qué puede elegir ahora el cliente con un PDF de una carilla y la configuración que armaste.",
+    groups:[{key:"cotizacionLista",title:"Cotización del PDF de muestra",intro:"Revisá la carilla A4 y elegí el trabajo, el importe y el destino que deberían ofrecerse.",
+      fields:[choice("cotiPapel","Papel disponible","Buscá la variante de tu tarifa.","A4 · 80 g/m²","A4 · 120 g/m²"),
+        choice("cotiPrecio","Precio de una copia simple faz","Una carilla usa una unidad de tu tarifa B/N.","$10 ARS","$20 ARS"),choice("cotiRetiro","Retiro ofrecido","Elegí la franja del taller que configuraste.","Taller Sur · lunes de 15:00 a 17:00","Taller Sur · lunes de 07:00 a 08:00")],
+      action:"Comprobar cotización",result:"Cotización de muestra disponible. A4 · 80 g/m², una carilla B/N, $10 ARS y retiro en Taller Sur. La consulta aún deja las tres plazas libres."}]},
+  {id:"tablero",title:"Leer los pedidos del tablero",path:"Administración › Dashboard administrativo › Todos los pedidos de la imprenta",
+    intro:"Un cliente ficticio confirmó la primera cotización. Identificá qué necesita atención y qué información está pendiente de actualizar.",
+    groups:[{key:"pedidoEncontrado",title:"Localizar el pedido",intro:"En «Pendientes de revisión» hay un pedido. Abrí esa bandeja con «Ver todos» y localizalo por su identificador.",
+      fields:[check("pedidoBandeja","Ver todos","Abrí la bandeja Pendientes de revisión."),choice("pedidoId","Pedido pendiente","Elegí el número que muestra la bandeja de revisión.","PED-24","PED-42")],action:"Abrir detalle del pedido",result:"PED-24 · Pendiente de revisión. El total de $10 ARS es el valor del trabajo. El detalle de pagos permite comprobar si se acreditó su seña."},
+      {key:"tableroLeido",title:"Interpretar los indicadores",intro:"Un cero indica que esa bandeja está vacía. Un guion indica que la consulta de ese estado aún no pudo completarse.",
+        fields:[choice("tableroActualizar","¿Qué hacés si aparece «—» en Entregas pendientes?","Podés volver a consultar esa información.","Actualizar resumen","Dar por hecho que hay cero entregas"),choice("tableroPago","¿Dónde verificás el importe acreditado?","El total de la bandeja expresa el valor del trabajo.","Detalle de pagos del pedido","Total de la bandeja")],
+        action:"Actualizar resumen y comprobar",result:"Entregas pendientes: 0. En el detalle del pedido figuran $10 ARS de trabajo y $0 acreditados. El cobro puede verificarse también en Caja cuando se registre."}]},
+  {id:"empleados",title:"Asignar sucursal y permisos al personal",path:"Administración › Empleados · Complemento opcional",
+    intro:"Una vez activa la imprenta podés sumar personal. Su sucursal determina dónde opera y cada permiso habilita acciones concretas.",
+    groups:[{key:"personalListo",title:"Asignación de práctica",intro:"La empleada de mostrador del ejemplo debe revisar archivos de Taller Sur. Identificá dónde trabajará y la tarea que necesita.",
+      fields:[choice("personalSede","Sucursal asignada","Elegí la sede de trabajo.",branch,"Sin sucursal activa"),choice("personalPermiso","Permiso que necesita","El trabajo consiste en revisar y gestionar pedidos.","Gestionar pedidos","Registrar cobros")],action:"Comprobar acceso del empleado",result:"La empleada puede revisar pedidos de Taller Sur. Los cobros y la publicación web tienen sus propios permisos."}]},
+  {id:"identidad",title:"Preparar identidad, contacto y fotos",path:"Administración › Página de la imprenta · Complemento opcional",
+    intro:"La guía empieza con una vidriera genérica. En su borrador vas a cargar el nombre público, un contacto de práctica y las imágenes que verá el visitante.",
+    groups:[{key:"identidadLista",title:"Portada y contacto",intro:"Usá exclusivamente los datos de muestra. El nombre público y el WhatsApp se administran en esta pantalla.",
+      fields:[sample("webNombre","Nombre público","Nombre de la imprenta ficticia.","Pliego Sur"),sample("webContacto","Texto de contacto","Nombre público del lugar de atención.",branch),sample("webWhatsapp","WhatsApp de muestra","Número ficticio sin enlace externo.","5491100000000"),
+        {...choice("webPortada","Foto de portada","Elegí una de las fotos de la biblioteca.", "Muestras del taller","Papelería del taller"), anyOption:true},{...choice("webFoto","Foto de la ficha","Elegí una foto de los servicios de impresión.","Muestra de impresos","Muestra de papel"), anyOption:true}],
+      action:"Guardar borrador de identidad",result:"La vista previa usa Pliego Sur, el contacto del Taller Sur y sus fotos. El público todavía encuentra la portada genérica."}]},
+  {id:"catalogo",title:"Vincular las fichas a sus precios",path:"Administración › Página de la imprenta › Catálogo público",
+    intro:"La descripción y la imagen pertenecen a la ficha. Su precio se consulta en la tarifa vigente cada vez que se abre la página.",
+    groups:[{key:"catalogoListo",title:"Ficha de impresiones",intro:"Publicarás dos fichas. Impresiones tiene precio base y Folletos se ofrece a consulta.",
+      fields:[choice("webRef","Tarifa de la ficha Impresiones","Vinculá la tarifa comercial de tu primera cotización.","A4 B/N · Simple faz","Sin tarifa"),
+        choice("webOrden","Primera ficha visible","El caso propone destacar primero las impresiones.","Impresiones","Folletos"),check("webFolletos","Mostrar también la ficha Folletos","Una ficha puede mostrarse aunque todavía falte una tarifa.")],
+      action:"Guardar catálogo del borrador",result:"Impresiones muestra «Desde $10 ARS» por carilla. Folletos muestra «Consultá el precio». Las dos fichas forman parte del borrador."}]},
+  {id:"revision",title:"Comparar la portada pública y el borrador",path:"Administración › Página de la imprenta › Vista previa",
+    intro:"Compará la vista pública y la vista privada. El primer borrador sigue en revisión.",
+    groups:[{key:"webComparada",title:"Vista previa privada",intro:"Abrí el borrador debajo de esta indicación. Identificá cuál de las dos vistas muestra las imágenes y la tarifa que preparaste.",
+      fields:[check("webBorrador","Abrir borrador","Revisá la vista previa privada."),choice("webVista","¿Qué vista muestra la ficha configurada?","La versión privada permite revisar los cambios guardados.","Borrador","Portada pública actual")],action:"Terminar comparación",result:"Revisaste el borrador que vas a publicar. La portada pública seguirá mostrando su presentación genérica hasta que confirmes."}]},
+  {id:"publicacion",title:"Publicar y abrir la vidriera",path:"Administración › Página de la imprenta › Publicación",
+    intro:"Publicar hace visible el borrador revisado. Las reglas operativas y la tarifa comercial ya están vigentes por las acciones que practicaste antes.",
+    groups:[{key:"webPublicada",title:"Primera publicación",intro:"Comprobá qué versión se mostrará al visitante y confirmá la publicación de práctica.",
+      fields:[check("webConfirma","Revisé las fichas, los precios y el contacto","La decisión de publicar corresponde al propietario.")],action:"Publicar vidriera de práctica",result:"Publicación 1 disponible. Abrila desde el punto de vista de un visitante y comprobá que ofrece ambas fichas."},
+      {key:"webVisitada",title:"Portada publicada",intro:"Entrá como visitante para confirmar el resultado.",fields:[],action:"Abrir vidriera publicada",result:"Esta es la primera publicación del taller. El visitante ya puede encontrar el catálogo y el contacto."}]},
+  {id:"tarifa",title:"Ver cómo cambia el precio de una ficha",path:"Administración › Servicios y precios › Vidriera publicada",
+    intro:"Vas a actualizar la tarifa comercial de la ficha publicada y a comprobar qué sucede cuando queda sin precio de referencia.",
+    groups:[{key:"precioNuevo",title:"Ajustar la tarifa comercial",intro:"La publicación 1 usa la tarifa A4. Actualizá el precio por carilla y hacelo vigente.",
+      fields:[sample("webValor","Nuevo precio base · ARS","Importe de muestra para la actualización.","12")],action:"Guardar tarifa de $12",result:"El precio base del catálogo pasó a $12 ARS. Abrí otra vez la publicación 1 para consultar la tarifa actual."},
+      {key:"precioVisible",title:"Consultar la misma ficha",intro:"El cambio de precio conserva la misma publicación.",fields:[],action:"Volver a abrir la vidriera",result:"Publicación 1 · Impresiones muestra el nuevo precio por carilla."},
+      {key:"precioRetirado",title:"Consultar una ficha sin tarifa vigente",intro:"Retirá la tarifa A4 de este ejercicio y volvé a consultar la publicación.",fields:[check("retirarTarifa","Retirar la tarifa A4 de práctica","La ficha seguirá visible con su foto y su descripción.")],action:"Retirar tarifa y abrir la ficha",result:"Publicación 1 · Impresiones ahora invita a consultar el precio. Terminaste el recorrido del propietario."}]},
+];
+export const ownerLessons = ownerChapters.map(({id,title,intro}) => [id,title,intro] as const);
+export function ownerExamples(paso: string): Record<string,string> {
+  const state: Record<string,string> = {};
+  for (const chapter of ownerChapters) {
+    if (chapter.id === paso) break;
+    for (const group of chapter.groups) {
+      for (const field of group.fields) state[field.key] = field.answer;
+      state[group.key] = "si";
+    }
+  }
+  return state;
+}

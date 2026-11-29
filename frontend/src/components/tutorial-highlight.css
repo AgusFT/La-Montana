@@ -104,12 +104,18 @@ body:has(.tutorial-highlight-area) .guided-tour-help {
   font-size: 0.8rem;
   text-decoration: underline;
 }
-.tutorial-callout[data-compact="true"] .tutorial-callout-content {
-  padding: 0;
+.tutorial-reopen {
+  margin-top: .5rem;
+  padding: .45rem .7rem;
+  color: var(--ui-text, #17372f);
+  border: 1px solid var(--ui-border, #7b928b);
+  border-radius: .4rem;
+  background: var(--ui-surface, #fff);
+  font: inherit;
+  font-size: .88rem;
+  cursor: pointer;
 }
-.tutorial-callout[data-compact="true"] .tutorial-fold {
-  float: none;
-  width: 100%;
-  margin: 0;
-  padding: 0.55rem;
+.tutorial-reopen:focus-visible {
+  outline: 3px solid var(--ui-focus, #c98311);
+  outline-offset: 2px;
 }

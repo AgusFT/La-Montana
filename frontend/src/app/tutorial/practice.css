@@ -76,3 +76,8 @@
   .practice-step-head {align-items:start;}
   .practice-step-head>button {padding:.35rem .6rem;}
 }
+.practice-topics-toggle {display:block;margin-top:1rem;padding:.45rem .75rem;border:1px solid var(--pr-border);border-radius:6px;background:var(--pr-surface);color:var(--pr-link);font-weight:650;}
+.practice-index nav {max-height:58vh;overflow:auto;overscroll-behavior:contain;}
+.practice-archive {font-size:.87rem;color:var(--pr-muted);border-top:1px solid var(--pr-border);margin-top:1rem;padding-top:.7rem;}
+.practice-archive summary {cursor:pointer;color:var(--pr-ink);}
+.practice-archive ul {padding-left:1.3rem;}

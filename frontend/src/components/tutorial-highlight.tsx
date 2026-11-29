@@ -94,12 +94,11 @@ function position(
   area: Box,
   target: Box | undefined,
   naturalHeight: number,
-  compact: boolean,
 ) {
   const inset = 10,
     gap = 24;
   let width = Math.min(
-    compact ? 154 : 352,
+    352,
     Math.max(1, area.width - 2 * inset),
   );
   const height = Math.min(naturalHeight, Math.max(1, area.height - 2 * inset));
@@ -116,28 +115,6 @@ function position(
     bottom = target.top + target.height;
   const cx = target.left + target.width / 2,
     cy = target.top + target.height / 2;
-  // Plegada, la ayuda queda en el borde opuesto de la pantalla y deja libre el formulario.
-  if (compact) {
-    const left = cx < area.width / 2 ? area.width - width - inset : inset;
-    const top = cy < area.height / 2 ? area.height - height - inset : inset;
-    const belowTarget = top >= bottom;
-    if (
-      left + width <= target.left ||
-      left >= right ||
-      top + height <= target.top ||
-      top >= bottom
-    )
-      return {
-        card: { left, top, width, maxHeight: area.height - 2 * inset },
-        arrow: [
-          {
-            x: clamp(cx, left + 8, left + width - 8),
-            y: belowTarget ? top : top + height,
-          },
-          { x: cx, y: belowTarget ? bottom + 2 : target.top - 2 },
-        ] as [Point, Point],
-      };
-  }
   const above = target.top - gap - inset,
     below = area.height - bottom - gap - inset;
   const alignX = clamp(cx - width / 2, inset, area.width - width - inset);
@@ -226,7 +203,17 @@ export function TutorialHighlight({
   const resizeContent = useRef<() => void>(() => {});
   const [layout, setLayout] = useState<Layout | null>(null);
   const [compact, setCompact] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+  function fold(next: boolean) {
+    restoreFocus.current = true;
+    setCompact(next);
+  }
   useEffect(() => {
+    if (compact) {
+      setLayout(null);
+      return;
+    }
     let frame = 0,
       first = true,
       framed = false;
@@ -384,8 +371,7 @@ export function TutorialHighlight({
       const naturalHeight =
         card.current?.firstElementChild?.getBoundingClientRect().height ?? 260;
       const measuredCard = card.current;
-      const compactView = measuredCard?.dataset.compact === "true";
-      const placement = position(area, target, naturalHeight + 4, compactView);
+      const placement = position(area, target, naturalHeight + 4);
       if (
         !framed &&
         element &&
@@ -394,7 +380,6 @@ export function TutorialHighlight({
       ) {
         framed = true;
         if (
-          !compactView &&
           placement.card.maxHeight < naturalHeight + 4 &&
           !document.activeElement?.matches(
             "input, textarea, select, [contenteditable=true]",
@@ -515,14 +500,26 @@ export function TutorialHighlight({
       window.visualViewport?.removeEventListener("scroll", schedule);
       resizeContent.current = () => {};
     };
-  }, [selector, anchorKey]);
+  }, [selector, anchorKey, compact]);
   const host = layout?.host;
   useEffect(() => {
     if (!card.current) return;
     const observe = new ResizeObserver(() => resizeContent.current());
     observe.observe(card.current.firstElementChild ?? card.current);
     return () => observe.disconnect();
-  }, [host]);
+  }, [host, compact]);
+  useEffect(() => {
+    if (restoreFocus.current && toggle.current) {
+      toggle.current.focus({preventScroll: true});
+      restoreFocus.current = false;
+    }
+  }, [compact, host]);
+  if (compact) {
+    const heading = document.querySelector(".practice-step-head h1")?.parentElement;
+    const button = <button ref={toggle} type="button" className="tutorial-reopen" aria-expanded={false}
+      onClick={() => fold(false)}>Mostrar explicación</button>;
+    return heading ? createPortal(button, heading) : button;
+  }
   if (!layout) return null;
   return createPortal(
     <div
@@ -562,22 +559,22 @@ export function TutorialHighlight({
       <section
         ref={card}
         className="tutorial-callout"
-        data-compact={compact}
         data-anchor={anchorKey}
         aria-label="Indicación del tutorial"
         style={layout.card}
       >
         <div className="tutorial-callout-content">
           <button
+            ref={toggle}
             type="button"
             className="tutorial-fold"
-            aria-expanded={!compact}
+            aria-expanded={true}
             aria-controls="tutorial-explicacion"
-            onClick={() => setCompact(!compact)}
+            onClick={() => fold(true)}
           >
-            {compact ? "Mostrar explicación" : "Minimizar"}
+            Minimizar
           </button>
-          <div id="tutorial-explicacion" hidden={compact}>
+          <div id="tutorial-explicacion">
             {children}
           </div>
         </div>
