@@ -9,7 +9,7 @@ export const clientLessons = [
 ] as const;
 
 export const employeeLessons = [
-  ["sucursal", "Mi rol, mis permisos y mi sucursal", "Reconocé qué tareas podés hacer, cuándo acudir a Administración y cómo encontrar un pedido en tu sucursal."],
+  ["sucursal", "Mi rol, mis permisos y mi sucursal", "Reconocé qué tareas podés hacer, cuándo hablar con tu jefe y cómo encontrar un pedido en tu sucursal."],
   ["archivo", "Detectar y pedir una corrección de PDF", "Revisá los márgenes y prepará la indicación que recibirá el cliente."],
   ["respuesta", "Revisar el archivo corregido", "El cliente respondió. Contrastá el nuevo PDF con la observación y decidí si se puede aprobar."],
   ["cobro", "Comprobar el cobro y el saldo", "Leé el dinero ya acreditado y registrá sólo el efectivo que recibiste."],
@@ -17,7 +17,7 @@ export const employeeLessons = [
   ["calidad", "Corregir un defecto de impresión", "Inspeccioná la copia, registrá el defecto y controlá la nueva tirada."],
   ["entrega", "Entregar en la sucursal", "Verificá destino, autorización y saldo antes de registrar la entrega física."],
   ["edicion", "Preparar el borrador de la vidriera", "Elegí la portada, la ficha y su referencia de precio en Página de la imprenta."],
-  ["vista", "Comprobar el borrador en dos tamaños", "Revisá fotos, descripción y tarifa en móvil y escritorio antes de derivar la publicación."],
+  ["vista", "Comprobar el borrador en dos tamaños", "Comprobá cómo se ven las fotos, la descripción y la tarifa antes de que el propietario publique el borrador."],
 ] as const;
 
 export function roleExamples(role: "cliente" | "empleado", step: string): Record<string,string> {
