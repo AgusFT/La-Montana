@@ -1,7 +1,7 @@
 "use client";
 
 import {useEffect, useEffectEvent, useRef, useState} from "react";
-import {chapterExample, lessons, roleTitles, roleIntros, isPracticeState, type PracticeState} from "@/lib/tutorial-practice";
+import {chapterExample, lessons, roleTitles, isPracticeState, type PracticeState} from "@/lib/tutorial-practice";
 import {secureMutation, MutationError} from "@/lib/secure-mutation";
 import {MountainMark} from "./mountain-brand";
 import {ThemeSwitch} from "./theme-switch";
@@ -69,18 +69,12 @@ export function PracticeWorkspace({initial,home,account}:{initial:PracticeState;
   const role=roleTitles[progress.recorrido];
   const Scenario={cliente:ClientScenario, empleado:StaffScenario, propietario:OwnerScenario}[progress.recorrido];
 
-  const openPanelChoice=useEffectEvent((choice:string)=>{
-    if (choice==="#retomar" && inProgress) act("retomar");
-    if (choice==="#empezar-de-nuevo" && progress.estado!=="NUEVO") setRestart(true);
+  const startFirstVisit=useEffectEvent(()=>{
+    if (progress.estado==="NUEVO") act("iniciar");
   });
   useEffect(()=>{
     setReady(true);
-    const choice=window.location.hash;
-    if (choice==="#retomar" || choice==="#empezar-de-nuevo") {
-      // Tras usar el acceso del panel, recargar vuelve al selector del tutorial.
-      window.history.replaceState(window.history.state,"",window.location.pathname+window.location.search);
-      openPanelChoice(choice);
-    }
+    startFirstVisit();
   },[]);
 
   useEffect(()=>{
@@ -198,7 +192,7 @@ export function PracticeWorkspace({initial,home,account}:{initial:PracticeState;
         <h2>Tu recorrido</h2>
         <p className="practice-counter">{progress.completados.length} de {sequence.length} capítulos completados</p>
         <progress value={progress.completados.length} max={sequence.length} aria-label="Avance del recorrido"/>
-        <button ref={topicsButton} disabled={!ready} className="practice-topics-toggle" aria-expanded={showIndex} aria-controls="practice-index-body"
+        <button ref={topicsButton} disabled={!ready || progress.estado==="NUEVO"} className="practice-topics-toggle" aria-expanded={showIndex} aria-controls="practice-index-body"
           onClick={()=>setShowIndex(!showIndex)}>{showIndex?"Cerrar índice":"Consultar por tema"}</button>
         {showIndex && <nav id="practice-index-body" aria-label="Capítulos de consulta">{renderIndex()}</nav>}
         {progress.anterior && <details className="practice-archive"><summary>Mi avance en la versión 1</summary>
@@ -209,16 +203,16 @@ export function PracticeWorkspace({initial,home,account}:{initial:PracticeState;
       <section className="practice-work" aria-label="Espacio de práctica">
         {error && <div className="practice-alert" role="alert">{error} <button onClick={()=>retry ? void send(retry) : window.location.reload()}>{retry?"Reintentar guardado":"Actualizar recorrido"}</button></div>}
         {notice && <p className="practice-notice" role="status">{notice}</p>}
-        {reloadRequired ? <p>Volvé a cargar el recorrido para comprobar tu cuenta y los permisos actuales.</p> : !active ? <>
+        {reloadRequired ? <p>Volvé a cargar el recorrido para comprobar tu cuenta y los permisos actuales.</p> : progress.estado==="NUEVO" ? (error ? null : <p role="status">Abriendo el primer capítulo…</p>) : !active ? <>
           <div className="practice-intro">
             <div><p className="practice-overline">Manual interactivo · Edición 2</p>
               <h1>{complete ? "Recorrido completado" : "Tu tutorial de "+role.toLocaleLowerCase("es")}</h1>
-              <p>{inProgress ? `Quedaste en «${title}». Podés retomar desde ahí o empezar desde el primer capítulo.` : complete ? "Podés volver a practicar cualquier capítulo desde el índice." : roleIntros[progress.recorrido]}</p>
+              <p>{inProgress ? `Quedaste en «${title}». Podés retomar desde ahí o empezar desde el primer capítulo.` : "Podés volver a practicar cualquier capítulo desde el índice."}</p>
               <p className="practice-caption">Trabajás con datos ficticios. Tu avance se guarda en tu cuenta.</p>
-              <div className="practice-actions">{!complete &&
-                <button className="practice-primary" disabled={!ready||busy||!!retry} onClick={()=>act(progress.estado==="NUEVO"?"iniciar":"retomar")}>{progress.estado==="NUEVO"?"Empezar recorrido":"Retomar recorrido"}</button>}
-                {progress.estado!=="NUEVO" && <button disabled={!ready||busy||!!retry} onClick={()=>setRestart(true)}>Empezar de nuevo</button>}
-                <button disabled={!ready} onClick={chooseTopic}>Ver capítulos</button></div>
+              <div className="practice-actions">
+                {inProgress && <button className="practice-primary" disabled={!ready||busy||!!retry} onClick={()=>act("retomar")}>Retomar</button>}
+                {complete && <button className="practice-primary" disabled={!ready} onClick={chooseTopic}>Ver capítulos</button>}
+                <button disabled={!ready||busy||!!retry} onClick={()=>setRestart(true)}>Empezar de nuevo</button></div>
             </div><img src="/tutorial/taller.webp" alt="Muestras de impresión y papeles de color del taller"/>
           </div>
         </> : <>

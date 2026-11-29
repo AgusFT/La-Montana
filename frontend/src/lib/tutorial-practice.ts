@@ -10,11 +10,6 @@ export function chapterExample(role:PracticeRole, chapter:string):Record<string,
   return role==="propietario" ? ownerExamples(chapter) : roleExamples(role,chapter);
 }
 export const roleTitles = {cliente:"Cliente", empleado:"Empleado", propietario:"Propietario"};
-export const roleIntros = {
-  cliente:"Entrá por la vidriera, cotizá un trabajo y seguí tu pedido hasta responder una corrección.",
-  empleado:"Encontrá el pedido en tu sucursal, revisá su archivo y acompañalo hasta la entrega. Después prepará el borrador de la vidriera.",
-  propietario:"Tu imprenta de práctica empieza vacía. Seguí la línea de tiempo del Dashboard administrativo desde la primera sucursal hasta la primera cotización.",
-};
 type ProgressStatus = "NUEVO" | "ACTIVO" | "PAUSADO" | "COMPLETO";
 type PreviousProgress = {estado:ProgressStatus; intento:number; completados:string[]; total:number};
 export type PracticeState = {
