@@ -15,12 +15,12 @@ const target = (hint?: string) => hint ? {"data-practice-target": "", "data-prac
 const solved = (field: OwnerField, value: string) => value === field.answer || !!(field.anyOption && field.options?.includes(value));
 const sampleValue = (field: OwnerField, choices: Choices) => choices[field.key] ?? (field.key === "sucHasta" ? "08:00" : "");
 
-function SetupMap({choices, start}: {choices: Choices; start?: (index: number) => void}) {
+function SetupMap({choices}: {choices: Choices}) {
   const firstPending = setup.findIndex(c => !choices[c.groups[c.groups.length-1].key]);
   return <div className="owner-map">
     <p className="owner-eyebrow">Tu primera instalación</p>
     <h3>Prepará tu imprenta, paso a paso</h3>
-    <p>{choices.sucursalCreada ? "La sucursal ya está guardada. El mapa indica qué sigue pendiente para recibir el primer pedido." : "Cada etapa indica qué guardaste y qué podés preparar ahora. Para ofrecer retiros en este local, empezá por registrar la primera sucursal."}</p>
+    <p>«Pendiente» marca una etapa que ya podés preparar. «Bloqueado» indica que falta un paso anterior. Cuando terminás una etapa, pasa a «Guardado».</p>
     <ol>{setup.map((chapter, i) => {
       const saved = choices[chapter.groups[chapter.groups.length-1].key] === "si";
       const available = i === firstPending || (i === 1 && firstPending === 0);
@@ -28,8 +28,6 @@ function SetupMap({choices, start}: {choices: Choices; start?: (index: number) =
       return <li key={chapter.id} className={saved ? "done" : available ? "ready" : ""}>
         <span className="owner-map-marker" aria-hidden="true">{saved ? "✓" : i + 1}</span>
         <div><strong>{chapter.title}</strong><small>{status}</small></div>
-        {start && available && <button className={i === 0 ? "staff-primary" : "owner-link"} onClick={() => start(i)}
-          aria-label={i === 0 ? "Continuar a Sucursales" : "Continuar a Papeles"} {...target(i === 0 ? "Seguí la etapa de atención o retiro para crear la primera sucursal." : undefined)}>Continuar →</button>}
       </li>;
     })}</ol>
     <p className="staff-note">Complementos opcionales · Empleados y Página de la imprenta se pueden preparar después de la primera activación.</p>
@@ -38,25 +36,34 @@ function SetupMap({choices, start}: {choices: Choices; start?: (index: number) =
 
 function Queues({withOrder, refreshed, findOrder, open}: {withOrder?: boolean; refreshed?: boolean; findOrder?: boolean; open: (i:number)=>void}) {
   return <div className="owner-queues"><h3>Todos los pedidos de la imprenta</h3>
-    <p>Este resumen reúne los pedidos de todos los destinos. Abrí una bandeja para ver el detalle de ese estado.</p>
+    <p>{withOrder ? "Cada bandeja cuenta los pedidos que se encuentran en ese estado. Abrí una para ver cuáles son." : "Cada número cuenta los pedidos que se encuentran en ese estado. Las cinco bandejas están en cero porque la imprenta de práctica todavía no recibió pedidos."}</p>
     <div className="owner-metrics">{states.map((s,i) =>
-      <article key={s}><h4>{s}</h4><strong>{withOrder && i === 0 ? "1" : withOrder && i === 4 && !refreshed ? "—" : "0"}</strong>
-        <button className="owner-link" type="button" id={withOrder && i===0 ? fieldId("pedidoBandeja") : undefined} aria-label={"Ver todos · " + s} onClick={()=>open(i)}
-          {...target(findOrder && i === 0 ? "Abrí «Pendientes de revisión» para localizar el pedido recién confirmado." : undefined)}>Ver todos →</button></article>)}</div>
+      <article key={s} {...target(findOrder && i === 0 ? "Mirá el contador de «Pendientes de revisión». Después elegí «Ver todos» en esa bandeja y buscá el número de pedido." : undefined)}>
+        <h4>{s}</h4><strong>{withOrder && i === 0 ? "1" : withOrder && i === 4 && !refreshed ? "—" : "0"}</strong>
+        <button className="owner-link" type="button" id={withOrder && i===0 ? fieldId("pedidoBandeja") : undefined} aria-label={"Ver todos · " + s} onClick={()=>open(i)}>Ver todos →</button></article>)}</div>
   </div>;
 }
 
 function FirstDashboard(props: ScenarioProps) {
   const [queue, setQueue] = useState("");
+  const [papers, setPapers] = useState(false);
   return <><div className="owner-intro">
     <p className="owner-path">{ownerChapters[0].path}</p>
     <p>{ownerChapters[0].intro}</p></div>
-    <SetupMap choices={props.elecciones} start={i=>{
-      if (i === 0) props.onComplete({inicioDestino:"Sucursales",inicioVisto:"si"});
-      else setQueue("Papeles está disponible para preparar el catálogo en paralelo. Para ubicar el local de retiro, abrí la etapa de Sucursales.");
-    }}/>
-    {queue && <p className="staff-note" role="status">{queue}</p>}
-    <Queues open={i=>setQueue(states[i]+" · No hay pedidos en este estado. Para configurar el retiro, usá la línea de tiempo de la primera instalación.")}/>
+    <section className="owner-intro" aria-label="Tablero de la imprenta de práctica"
+      {...target("Primero leé los contadores de pedidos. Después buscá en la línea de tiempo qué etapa permite ofrecer retiro en el local. Al final del tablero podés abrir esa sección.")}>
+      <Queues open={i=>setQueue(states[i]+" · Todavía no hay pedidos en esta bandeja.")}/>
+      {queue && <p className="staff-note" role="status">{queue}</p>}
+      <SetupMap choices={props.elecciones}/>
+    </section>
+    <div className="owner-finish"><h3>¿Por dónde empezarías para ofrecer retiro?</h3>
+      <p>La primera sucursal guarda la dirección del mostrador y sus horarios. Para cargar esos datos, elegí «Continuar a Sucursales».</p>
+      <div className="practice-actions">
+        <button type="button" className="staff-primary" onClick={()=>props.onComplete({inicioDestino:"Sucursales",inicioVisto:"si"})}>Continuar a Sucursales</button>
+        <button type="button" className="owner-link" onClick={()=>setPapers(true)}>Continuar a Papeles</button>
+      </div>
+      {papers && <p className="staff-note" role="status">Podés preparar los papeles en paralelo. Para definir dónde se retiran los pedidos del ejercicio, abrí Sucursales.</p>}
+    </div>
   </>;
 }
 
@@ -78,7 +85,7 @@ function OwnerFieldControl({field, value, indicated, error, update}: {
 }) {
   const id=fieldId(field.key);
   const shared={id,"aria-describedby":id+"-help","aria-invalid":error || undefined,
-    ...target(indicated ? field.help + (!field.options && !field.check ? " Escribí "+field.answer+"." : "") : undefined)};
+    ...target(indicated ? (field.check ? "Marcá" : field.options ? "Elegí una opción en" : "Completá")+" «"+field.label+"». "+field.help + (!field.options && !field.check ? " Escribí "+field.answer+"." : "") : undefined)};
   const helper=<small id={id+"-help"}>{field.help}{!field.options && !field.check && <> Usá <b>{field.answer}</b>.</>}</small>;
   if (field.check) return <div className="owner-check"><label><input {...shared} type="checkbox" checked={value === "si"}
     onChange={e=>update(e.target.checked ? "si" : "")}/><span>{field.label}</span></label>{helper}</div>;
@@ -149,14 +156,19 @@ function GuidedChapter({chapter, ...props}: ScenarioProps & {chapter: typeof own
     {chapter.id === "cotizacion" && <figure className="staff-pdf"><img src="/tutorial/practica.webp" alt="Página A4 del PDF de práctica"/><figcaption>PDF de práctica · 1 carilla · A4</figcaption></figure>}
     {chapter.id === "tablero" && <><Queues withOrder refreshed={!!choices.tableroLeido} findOrder={!choices.pedidoBandeja} open={openQueue}/>
       {queue !== null && <div className="owner-queue-detail" aria-live="polite"><h4>{states[queue]}</h4><p>{queue === 0 ? "PED-24 · Pliego Sur · Taller Sur · Retiro · $10 ARS" : queue === 4 && !choices.tableroLeido ? "No disponible. Actualizá el resumen para volver a consultar." : "No hay pedidos en este estado."}</p></div>}</>}
-    {chapter.id === "revision" && <><div className="staff-tabs" role="group" aria-label="Versión de la vidriera">
+    {chapter.id === "revision" && <>
+      {preview ? <WebsiteSample choices={choices}/> : <div className="staff-site staff-empty-site"
+        {...target(nextField==="webBorrador" ? "Leé la portada pública actual. Después elegí «Abrir borrador» para comparar el catálogo y las fotos." : undefined)}><strong>Tu imprenta</strong><p>Tus impresiones en línea</p><p>La primera versión del sitio todavía está en el borrador.</p></div>}
+      <div className="staff-tabs" role="group" aria-label="Versión de la vidriera">
       <button type="button" aria-pressed={!preview} onClick={()=>setPreview(false)}>Portada pública actual</button>
-      <button type="button" id={fieldId("webBorrador")} aria-pressed={preview} onClick={openPreview}
-        {...target(!choices.webBorrador ? "Abrí el borrador para compararlo con la portada pública." : undefined)}>Abrir borrador</button></div>
-      {preview ? <WebsiteSample choices={choices}/> : <div className="staff-site staff-empty-site"><strong>Tu imprenta</strong><p>Tus impresiones en línea</p><p>La primera versión del sitio todavía está en el borrador.</p></div>}</>}
-    {chapter.groups.slice(0,groupIndex).map(group=>
-      <p className="staff-result" role="status" key={group.key}><strong>✓ {group.title}.</strong> {group.result}</p>)}
-    {current && <form className="owner-task" onSubmit={submit} noValidate>
+      <button type="button" id={fieldId("webBorrador")} aria-pressed={preview} onClick={openPreview}>Abrir borrador</button></div></>}
+    {(chapter.id === "publicacion" && choices.webVisitada || chapter.id === "tarifa") && <WebsiteSample choices={choices} published/>}
+    {groupIndex > 0 && <div className="owner-intro" {...target(finished ? "Leé el resultado y comprobá qué cambió en la práctica. Después elegí «Completar capítulo»." : undefined)}>
+      {finished && <h3 ref={heading} tabIndex={-1}>Resultado del capítulo</h3>}
+      {chapter.groups.slice(0,groupIndex).map(group=>
+        <p className="staff-result" role="status" key={group.key}><strong>✓ {group.title}.</strong> {group.result}</p>)}</div>}
+    {current && <form className="owner-task" onSubmit={submit} noValidate
+      {...target(!nextField ? "Revisá «"+current.title+"». Después elegí «"+current.action+"»." : undefined)}>
       <h3 ref={heading} tabIndex={-1}>{current.title}</h3><p>{current.intro}</p>
       <div className="staff-fields">{current.fields.filter(f=>f.key !== "pedidoBandeja" && f.key !== "webBorrador").map(f=>
         <OwnerFieldControl key={f.key} field={f} value={sampleValue(f,visible)} indicated={nextField === f.key} error={error?.field===f.key}
@@ -165,11 +177,9 @@ function GuidedChapter({chapter, ...props}: ScenarioProps & {chapter: typeof own
       {imageStep && <div className="staff-media-pair"><figure><img src={'/tutorial/'+(visible.webPortada === "Papelería del taller" ? "papel" : "taller")+'.webp'} alt="Foto elegida para la portada"/><figcaption>Portada</figcaption></figure>
         <figure><img src={'/tutorial/'+(visible.webFoto === "Muestra de papel" ? "papel" : "impresos")+'.webp'} alt="Foto elegida para el catálogo"/><figcaption>Ficha de impresión</figcaption></figure></div>}
       {error && <p className="owner-error" role="alert">{error.text}</p>}
-      <button className="staff-primary" type="submit" {...target(!nextField ? "Cuando hayas revisado esta sección, elegí «"+current.action+"»." : undefined)}>{current.action}</button>
+      <button className="staff-primary" type="submit">{current.action}</button>
     </form>}
-    {(chapter.id === "publicacion" && choices.webVisitada || chapter.id === "tarifa") && <WebsiteSample choices={choices} published/>}
-    {finished && <div className="owner-finish"><h3 ref={heading} tabIndex={-1}>Resultado del capítulo</h3>
-      <button className="staff-primary" type="button" {...target("Continuá después de comprobar el resultado en la práctica.")} onClick={()=>props.onComplete()}>Completar capítulo</button></div>}
+    {finished && <div className="owner-finish"><button className="staff-primary" type="button" onClick={()=>props.onComplete()}>Completar capítulo</button></div>}
   </>;
 }
 

@@ -41,16 +41,16 @@ function Proceed({children, onClick, hint, disabled}: {children: ReactNode; onCl
   return <button type="button" className="staff-primary" onClick={onClick} disabled={disabled} {...instruction(hint)}>{children}</button>;
 }
 
-function Facts({rows}: {rows: readonly (readonly [string, string])[]}) {
-  return <dl className="staff-facts">{rows.map(([label, value]) =>
+function Facts({rows, hint}: {rows: readonly Option[]; hint?: string}) {
+  return <dl className="staff-facts" {...instruction(hint)}>{rows.map(([label, value]) =>
     <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
 }
 
-function Result({children}: {children: ReactNode}) {
-  return <p className="staff-result" role="status">{children}</p>;
+function Result({children, hint}: {children: ReactNode; hint?: string}) {
+  return <p className="staff-result" role="status" {...instruction(hint)}>{children}</p>;
 }
 
-function SiteSample({choices: content, mobile}: {choices: Choices; mobile: boolean}) {
+function SiteSample({choices: content, mobile, hint}: {choices: Choices; mobile: boolean; hint: string}) {
   const print = <div className="staff-site-item" key="impresion">
     <img src={photo(content.foto ?? "impresos")} alt={optionLabel(altOptions, content.alternativo)}/>
     <div><small>Servicio</small><strong>Impresiones en blanco y negro</strong><p>{optionLabel(descriptionOptions, content.descripcion)}</p>
@@ -59,7 +59,7 @@ function SiteSample({choices: content, mobile}: {choices: Choices; mobile: boole
   const leaflets = <div className="staff-site-item" key="folletos"><img src={photo("papel")} alt="Papelería impresa de muestra"/>
     <div><small>Producto</small><strong>Folletos</strong><p>Piezas a color para dar a conocer tu proyecto.</p>
       <b>{practicePrice(null)}</b></div></div>;
-  return <div className={`staff-site${mobile ? " staff-site-phone" : ""}`} data-sample-version="borrador">
+  return <div className={`staff-site${mobile ? " staff-site-phone" : ""}`} data-sample-version="borrador" {...instruction(hint)}>
     <div className="staff-site-bar"><strong>Pliego Sur</strong><span>Borrador privado</span></div>
     <div className="staff-site-hero"><div><span>Imprenta Pliego Sur</span><b>Tus ideas, en papel.</b></div>
       <img alt={optionLabel(coverOptions, content.portada)} src={photo(content.portada ?? "papel")}/></div>
@@ -151,8 +151,8 @@ const workSteps: Record<string, WorkStep> = {
   },
 };
 
-function DocumentSample({cropped = false}: {cropped?: boolean}) {
-  return <figure className="staff-pdf">
+function DocumentSample({cropped = false, hint}: {cropped?: boolean; hint?: string}) {
+  return <figure className="staff-pdf" {...instruction(hint)}>
     <div className={cropped ? "staff-pdf-crop" : undefined}><img src="/tutorial/practica.webp" alt={cropped ? "Afiche de muestra con el borde derecho del título recortado" : "Afiche corregido con el título Encuentro de caminantes completo"}/></div>
     <figcaption>{cropped ? "Original observado · página 1 de 1 · el borde derecho quedó afuera al exportar" : "Versión corregida · página 1 de 1 · A4"}</figcaption></figure>;
 }
@@ -163,37 +163,46 @@ function EmployeeWork({paso, elecciones, permisos, onChoice, onComplete}: Scenar
   const referral = "deriva-" + paso;
   const done = elecciones[paso] === "hecho";
   const incident = elecciones.incidencia === "registrada";
-  const ready = task.fields.every(field => elecciones[field.key] === field.correct);
   const firstMissing = task.fields.find(field => elecciones[field.key] !== field.correct);
+  const ready = !firstMissing;
+  // En la primera elección se lee la fuente. Si hace falta corregirla, la pista acompaña al campo.
+  const reading = operational && !done && firstMissing && !elecciones[firstMissing.key] ? firstMissing.key : undefined;
+  const readFacts = reading === task.fields[0].key && paso !== "archivo";
+  const readPdf = reading === "adjunto" || reading === "decisionPdf";
+  const readInspection = reading === "controlNuevo" && incident;
+  const referralReady = elecciones[referral] === "responsable";
   const choose = (field: WorkField) => <div className="staff-work-field" key={field.key}>
     <Select label={field.label} value={elecciones[field.key]} options={field.options}
-      hint={!done && firstMissing?.key === field.key ? field.label + ". Consultá los datos del pedido antes de elegir." : undefined}
+      hint={firstMissing === field && !readFacts && !readPdf && !readInspection
+        ? elecciones[field.key] ? field.feedback : "Usá los datos del pedido para completar «"+field.label+"»." : undefined}
       onChange={value => onChoice(field.key, value)}/>
     {elecciones[field.key] && elecciones[field.key] !== field.correct && <p role="status" className="staff-note">{field.feedback}</p>}
   </div>;
   return <section className="staff-work"><p className="staff-path">{task.path}</p><h3>{task.title}</h3>
-    <p>{operational ? task.intro : task.handoff}</p><Facts rows={task.facts}/>
+    <p {...instruction(!operational && referralReady ? "Revisá qué datos vas a comunicar al equipo elegido. Después elegí «Confirmar derivación»." : undefined)}>{operational ? task.intro : task.handoff}</p>
+    <Facts rows={task.facts} hint={readFacts ? "Leé los datos del pedido. Con esa información, completá «"+task.fields[0].label+"»." :
+      !operational && !elecciones[referral] ? "Leé los datos que vas a derivar y elegí quién puede hacerse cargo de este paso." : undefined}/>
     {!operational ? <>
       <p>Tu cuenta puede reconocer esta situación y derivarla a la persona autorizada. El capítulo siguiente incluye la respuesta de ese equipo.</p>
       <Select label="¿A quién le corresponde este paso?" options={[["otro",task.other],["responsable",task.receiver]]}
-        value={elecciones[referral]} onChange={v=>onChoice(referral,v)} hint={elecciones[referral] !== "responsable" ? "Elegí quién tiene la función necesaria según el pedido." : undefined}/>
-      {elecciones[referral] === "otro" && <Result>Revisá qué permiso requiere esta tarea y a qué equipo pertenece.</Result>}
-      <Proceed disabled={elecciones[referral] !== "responsable"} hint={elecciones[referral] === "responsable" ? "Comprobá a quién debés comunicar los datos del pedido." : undefined} onClick={()=>onComplete({[paso]:"explicado"})}>Confirmar derivación</Proceed>
-    </> : done ? <><Result>{task.result}</Result>
-      <Proceed hint="Comprobá el estado obtenido y continuá con tu recorrido." onClick={() => onComplete()}>Continuar</Proceed></>
+        value={elecciones[referral]} onChange={v=>onChoice(referral,v)}/>
+      {elecciones[referral] === "otro" && <Result hint={"Revisá a quién le corresponde la tarea. En este caso, elegí «"+task.receiver+"»."}>Revisá qué permiso requiere esta tarea y a qué equipo pertenece.</Result>}
+      <Proceed disabled={!referralReady} onClick={()=>onComplete({[paso]:"explicado"})}>Confirmar derivación</Proceed>
+    </> : done ? <><Result hint="Leé el resultado para comprobar qué quedó registrado en el pedido. Después elegí «Continuar».">{task.result}</Result>
+      <Proceed onClick={() => onComplete()}>Continuar</Proceed></>
     : <>
-      {paso === "archivo" && <DocumentSample cropped/>}
-      {paso === "respuesta" && elecciones.versionPdf === "corregido" && <DocumentSample/>}
+      {paso === "archivo" && <DocumentSample cropped hint={readPdf ? "Mirá el borde derecho del título del afiche. Después elegí el PDF afectado en «PDF que se debe corregir»." : undefined}/>}
+      {paso === "respuesta" && elecciones.versionPdf === "corregido" && <DocumentSample hint={readPdf ? "Comprobá en el afiche corregido que el título se vea completo. Después elegí la decisión de revisión." : undefined}/>}
       {task.fields.map((field, index) => {
         if (paso === "sucursal" && index === 1 && elecciones.sede !== "centro") return null;
         if (paso === "respuesta" && index === 1 && elecciones.versionPdf !== "corregido") return null;
         if (paso === "calidad" && index === 1 && !incident) return null;
-        if (paso === "calidad" && index === 0 && incident) return <Result key={field.key}>Incidencia registrada. Producción repitió la tirada del ejemplo. La nueva muestra tiene tres afiches sin bandas, con el título completo.</Result>;
+        if (paso === "calidad" && index === 0 && incident) return <Result key={field.key} hint={readInspection ? "Compará la cantidad y la legibilidad de la nueva tirada con la orden. Después elegí el resultado de la inspección." : undefined}>Incidencia registrada. Producción repitió la tirada del ejemplo. La nueva muestra tiene tres afiches sin bandas, con el título completo.</Result>;
         return choose(field);
       })}
       {paso === "calidad" && !incident
         ? <Proceed disabled={elecciones.accionCalidad !== "reimpresion"} hint={elecciones.accionCalidad === "reimpresion" ? "Registrá el defecto observado para comenzar la repetición." : undefined} onClick={()=>onChoice("incidencia","registrada")}>Registrar incidencia y repetir la tirada</Proceed>
-        : <Proceed disabled={!ready} hint={ready ? "Aplicá las decisiones que acabás de revisar y comprobá el resultado." : undefined}
+        : <Proceed disabled={!ready} hint={ready ? "Ya completaste los datos. Elegí «"+task.action+"» para registrar la operación." : undefined}
           onClick={() => onChoice(paso, "hecho")}>{task.action}</Proceed>}
     </>}
   </section>;
@@ -213,8 +222,8 @@ function EmployeeEditing({elecciones: choices, onChoice, onComplete}: ScenarioPr
       hint={missing?.key === key ? `Elegí una opción en «${label}».` : undefined} onChange={value => onChoice(key, value)}/>)}</div>
     <div className="staff-media-pair">{[[choices.portada ?? "taller", "Portada"], [choices.foto ?? "impresos", "Ficha"]].map(([key, label]) =>
       <figure key={label}><img src={photo(key)} alt={label === "Ficha" ? optionLabel(altOptions, choices.alternativo) : optionLabel(coverOptions, choices.portada)}/><figcaption>{label}</figcaption></figure>)}</div>
-    <p className="staff-note">Precio en la ficha · <strong>{practicePrice(choices.referencia ?? "", undefined)}</strong></p>
-    <Proceed hint={missing ? undefined : "Guardá el borrador. El público seguirá viendo la última publicación."} disabled={!!missing} onClick={() => onComplete()}>Guardar borrador de práctica</Proceed>
+    <p className="staff-note" {...instruction(!missing ? "Revisá las imágenes y el precio que muestra la ficha con la tarifa elegida. Después elegí «Guardar borrador de práctica»." : undefined)}>Precio en la ficha · <strong>{practicePrice(choices.referencia ?? "", undefined)}</strong></p>
+    <Proceed disabled={!!missing} onClick={() => onComplete()}>Guardar borrador de práctica</Proceed>
   </section>;
 }
 
@@ -224,10 +233,12 @@ function EmployeePreview({elecciones, onComplete}: ScenarioProps) {
   return <section><p className="staff-path">Página de la imprenta → Vista previa</p><h3>Vista previa privada</h3><p>El borrador guardado ya está disponible para el propietario. Comprobá la presentación en ambos tamaños antes de terminar.</p>
     <div className="staff-tabs" role="group" aria-label="Tamaño de vista previa">
       <button type="button" aria-pressed={!mobile} onClick={() => setMobile(false)}>Escritorio</button>
-      <button type="button" aria-pressed={mobile} {...instruction(!checkedMobile ? "Abrí la vista móvil para comprobar que la ficha se lea completa." : undefined)}
+      <button type="button" aria-pressed={mobile}
         onClick={() => {setMobile(true); setCheckedMobile(true);}}>Móvil</button></div>
-    <SiteSample choices={elecciones} mobile={mobile}/>
-    <Proceed disabled={!checkedMobile} hint={checkedMobile ? "Dejá el borrador listo para que lo revise el propietario." : undefined}
+    <SiteSample choices={elecciones} mobile={mobile} hint={checkedMobile
+      ? "Comprobá que se lean la descripción y el precio, y que se vean las fotos. Después elegí «Dejar listo para el propietario»."
+      : "Revisá la portada, la descripción y el precio en escritorio. Después elegí «Móvil» para comparar cómo se ve la misma ficha."}/>
+    <Proceed disabled={!checkedMobile}
       onClick={() => onComplete({vista: "ambas"})}>Dejar listo para el propietario</Proceed>
   </section>;
 }

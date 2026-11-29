@@ -133,7 +133,7 @@ export const ownerChapters: Chapter[] = [
       action:"Guardar catálogo del borrador",result:"Impresiones muestra «Desde $10 ARS» por carilla. Folletos muestra «Consultá el precio». Las dos fichas forman parte del borrador."}]},
   {id:"revision",title:"Comparar la portada pública y el borrador",path:"Administración › Página de la imprenta › Vista previa",
     intro:"Compará la vista pública y la vista privada. El primer borrador sigue en revisión.",
-    groups:[{key:"webComparada",title:"Vista previa privada",intro:"Abrí el borrador debajo de esta indicación. Identificá cuál de las dos vistas muestra las imágenes y la tarifa que preparaste.",
+    groups:[{key:"webComparada",title:"Vista previa privada",intro:"Compará la portada pública con el borrador. Elegí la vista en la que aparecen las fotos y la tarifa que preparaste.",
       fields:[check("webBorrador","Abrir borrador","Revisá la vista previa privada."),choice("webVista","¿Qué vista muestra la ficha configurada?","La versión privada permite revisar los cambios guardados.","Borrador","Portada pública actual")],action:"Terminar comparación",result:"Revisaste el borrador que vas a publicar. La portada pública seguirá mostrando su presentación genérica hasta que confirmes."}]},
   {id:"publicacion",title:"Publicar y abrir la vidriera",path:"Administración › Página de la imprenta › Publicación",
     intro:"Publicar hace visible el borrador revisado. Las reglas operativas y la tarifa comercial ya están vigentes por las acciones que practicaste antes.",

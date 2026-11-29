@@ -5,28 +5,13 @@ import {chapterExample, lessons, roleTitles, isPracticeState, type PracticeState
 import {secureMutation, MutationError} from "@/lib/secure-mutation";
 import {MountainMark} from "./mountain-brand";
 import {ThemeSwitch} from "./theme-switch";
-import {TutorialHighlight, focusTarget} from "./tutorial-highlight";
+import {TutorialInstruction} from "./tutorial-instruction";
 import {OwnerScenario} from "./tutorial-owner";
 import {ClientScenario} from "./tutorial-client";
 import {StaffScenario} from "./tutorial-staff";
 
 type Action = "iniciar"|"retomar"|"pausar"|"reiniciar"|"guardar"|"completar";
 type Command = {version:2; accion:Action; elecciones:Record<string,string>; cuenta:string; paso:string; intento:number; revision:number; operacion:string};
-const target = "[data-practice-target]";
-
-function Instruction({fallback}:{fallback:string}) {
-  const [hint,setHint]=useState(fallback);
-  useEffect(()=>{
-    const work=document.querySelector(".practice-work");
-    if (!work) return;
-    const update=()=>setHint(work.querySelector(target)?.getAttribute("data-practice-hint") || fallback);
-    update();
-    const observer=new MutationObserver(update);
-    observer.observe(work,{subtree:true,childList:true,attributes:true,attributeFilter:["data-practice-hint","data-practice-target"]});
-    return ()=>observer.disconnect();
-  },[fallback]);
-  return <><p id="tutorial-indicacion" aria-live="polite">{hint}</p><button type="button" onClick={()=>focusTarget(target)}>Ir al control</button></>;
-}
 
 function RestartDialog({close,confirm}:{close:()=>void;confirm:()=>void}) {
   const ref=useRef<HTMLDialogElement>(null);
@@ -78,8 +63,14 @@ export function PracticeWorkspace({initial,home,account}:{initial:PracticeState;
   },[]);
 
   useEffect(()=>{
-    if (active) focusStep.current?.focus({preventScroll:true});
-  },[active,displayed]);
+    const heading=focusStep.current;
+    if (!active || !heading) return;
+    heading.focus({preventScroll:true});
+    const bounds=heading.getBoundingClientRect();
+    if (window.matchMedia("(max-width:900px)").matches || bounds.top < 0 || bounds.bottom > window.innerHeight) {
+      heading.scrollIntoView({block:"start"});
+    }
+  },[active,displayed,topic]);
 
   useEffect(()=>{
     function protect(event:BeforeUnloadEvent) {
@@ -223,17 +214,15 @@ export function PracticeWorkspace({initial,home,account}:{initial:PracticeState;
           </div>
           {topic && <p className="practice-notice">Practicás este tema con un ejemplo independiente. Tu recorrido conserva el avance que tenías al entrar.</p>}
           {topic && topicDone ? <section className="practice-scenario" aria-label="Resultado de la consulta"><h2>Práctica del capítulo completada</h2>
-            <div className="practice-actions"><button onClick={()=>consult(topic)}>Repetir el ejemplo</button><button onClick={returnToCourse}>Volver al recorrido</button></div></section> : <>
-            <div className="practice-scenario"><Scenario key={(topic?"tema:":"curso:")+displayed+":"+progress.intento} recorrido={progress.recorrido} paso={displayed}
+            <div className="practice-actions"><button onClick={()=>consult(topic)}>Repetir el ejemplo</button><button onClick={returnToCourse}>Volver al recorrido</button></div></section> : <TutorialInstruction fallback={hint}>
+            <Scenario key={(topic?"tema:":"curso:")+displayed+":"+progress.intento} recorrido={progress.recorrido} paso={displayed}
               elecciones={topic ? example : {...progress.elecciones,...editing}} permisos={progress.permisos} disabled={(busy && inFlight.current!=="guardar")||!!retry}
               onChoice={(key,value)=>{
                 if (topic) setExample(last=>({...last,[key]:value}));
                 else if ((editing[key]??progress.elecciones[key])!==value) act("guardar",{[key]:value});
               }}
-              onComplete={choices=>{if (topic) setTopicDone(true);else act("completar",choices);}}/></div>
-            {!restart && !error && <TutorialHighlight selector={target} anchorKey={(topic?"tema":"curso")+progress.recorrido+displayed}>
-              <Instruction fallback={hint}/></TutorialHighlight>}
-          </>}
+              onComplete={choices=>{if (topic) setTopicDone(true);else act("completar",choices);}}/>
+          </TutorialInstruction>}
         </>}
       </section>
     </main>
