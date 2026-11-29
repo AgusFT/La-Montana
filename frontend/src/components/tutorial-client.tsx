@@ -36,11 +36,11 @@ function Showroom({disabled, onComplete}: ScenarioProps) {
   const [chat, setChat] = useState(false);
   const cards = catalog.filter(card => filter === "Todo" || filter === card.type);
   return <>
-    <div className="pc-hero" {...segment("imprenta","La vidriera de la imprenta","El nombre **Pliego Sur** identifica el taller. Desde esta dirección podés conocer su oferta y entrar al portal para preparar un trabajo.")}>
+    <div className="pc-hero" {...segment("imprenta","Reconocé la imprenta","Buscá el nombre **Pliego Sur** sobre la foto. Te indica en qué imprenta vas a cotizar. Estás en su vidriera pública y todavía podés mirar la oferta sin iniciar sesión.")}>
       <img src="/tutorial/taller.webp" alt="Trabajo gráfico de la imprenta de práctica"/>
       <div><p>Imprenta de práctica</p><h3>Pliego Sur</h3></div>
     </div>
-    <p {...segment("precios","Qué significa el precio de una ficha","**Desde** indica lo que cuesta la variante de referencia. **Consultá el precio** aparece cuando falta una tarifa publicada. En el portal vas a calcular el importe con tu PDF y la cantidad de copias.")}>En la vidriera, <strong>Desde</strong> es la tarifa para la variante indicada. <strong>Consultá el precio</strong> permite consultar una categoría sin tarifa publicada.</p>
+    <p {...segment("precios","Cómo leer el precio antes de elegir","Fijate en las dos leyendas. **Desde** te da un punto de partida para comparar. Si leés **Consultá el precio**, la ficha todavía no muestra un importe. Cuando cotices con tu PDF y la cantidad de copias vas a ver el total de tu trabajo.")}>En la vidriera, <strong>Desde</strong> es la tarifa para la variante indicada. <strong>Consultá el precio</strong> permite consultar una categoría sin tarifa publicada.</p>
     <div className="pc-segment" {...segment("catalogo","Elegí qué querés imprimir","Compará la variante y el precio de las fichas. Elegí **Impresiones en blanco y negro** o **Folletos** para llevar esa categoría al portal. También podés usar los filtros o consultar por WhatsApp.","accion")}>
     <div className="pc-toolbar">
       <div role="group" aria-label="Filtrar el catálogo" className="pc-pills">
@@ -174,6 +174,9 @@ function PracticeBudget({elecciones, disabled, onChoice, onComplete}: ScenarioPr
 function PracticeCheckout({elecciones, disabled, onChoice, onComplete}: ScenarioProps) {
   const delivery = elecciones.entrega || "";
   const payment = elecciones.pago || "";
+  const price = Number(elecciones.copias) * sampleBaseRates.a4;
+  const deposit = money(String(price * .3));
+  const balance = money(String(price * .7));
   return <>
     <p className="pc-context" {...segment("trabajo","De la cotización al pedido","En el **resumen de la cotización** vas a decidir si guardás lo preparado o lo enviás al taller. Primero revisá el importe y sus condiciones.")}>Mi portal · <strong>Resumen de la cotización</strong></p>
     <h3>Entrega y pago</h3>
@@ -181,8 +184,8 @@ function PracticeCheckout({elecciones, disabled, onChoice, onComplete}: Scenario
       <legend className="pc-legend">{practicePdf.title} · {elecciones.copias} {elecciones.copias === "1" ? "copia" : "copias"}</legend>
       <dl className="pc-receipt">
         <div {...segment("precio","El precio del trabajo completo","Este es el **precio aceptado** por todas las copias de tu PDF. Sirve de referencia para calcular la seña y el saldo.")}><dt>Precio aceptado</dt><dd>{total(elecciones)} ARS</dd></div>
-        <div {...segment("sena","Cuánto adelantar","Esta imprenta pide una **seña del 30 %**. Se calcula sobre el precio aceptado y forma parte del total del pedido.")}><dt>Seña requerida</dt><dd>{money(String(Number(elecciones.copias) * sampleBaseRates.a4 * .3))} ARS</dd></div>
-        <div {...segment("saldo","Cuánto quedará por pagar","Al acreditar la seña, el taller descuenta ese importe del total. **Saldo** es lo que todavía quedará por pagar.")}><dt>Saldo tras acreditar la seña</dt><dd>{money(String(Number(elecciones.copias) * sampleBaseRates.a4 * .7))} ARS</dd></div>
+        <div {...segment("sena","Cuánto adelantar",`Buscá **Seña requerida**. De los ${total(elecciones)} ARS del pedido, esta imprenta pide adelantar **${deposit} ARS**. Ese importe cubre el 30 % del total.`)}><dt>Seña requerida</dt><dd>{deposit} ARS</dd></div>
+        <div {...segment("saldo","Cuánto quedará por pagar",`Leé el **saldo**. Cuando el taller acredite los ${deposit} ARS de la seña, te quedarán **${balance} ARS** por pagar. Así podés distinguir cuánto adelantar ahora y cuánto reservar para después.`)}><dt>Saldo tras acreditar la seña</dt><dd>{balance} ARS</dd></div>
       </dl>
       <p className="pc-note" {...segment("franja","Cuándo se reserva el retiro o el envío","Una **franja de entrega** combina día y horario. La cotización consulta el cupo y el pedido confirmado reserva esa franja para tu trabajo.")}>La franja queda reservada al elegir <strong>Crear pedido</strong>.</p>
       <div className="pc-segment" data-guide-resume={!!(delivery || payment) || undefined} {...segment("decision","Guardar o enviar al taller","Para confirmar, elegí **entrega, medio de pago y franja**. Revisá las condiciones y creá el pedido. Si preferís decidir más tarde, elegí **Guardar la preparación**.","accion")}>

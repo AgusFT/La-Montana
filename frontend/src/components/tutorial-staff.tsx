@@ -79,82 +79,96 @@ type WorkField = {
   key: string; label: string; options: readonly Option[]; correct: string; feedback: string;
 };
 type WorkStep = {
-  path: string; title: string; intro: string; facts: readonly WorkFact[]; fields: WorkField[];
-  action: string; result: string; receiver: string; other: string; handoff: string; permission?: string;
+  path: string; title: string; intro: string; orientation: string; facts: readonly WorkFact[]; fields: WorkField[];
+  action: string; result: string; readResult: string; receiver: string; other: string; handoff: string; permission?: string;
 };
 
 const workSteps: Record<string, WorkStep> = {
   sucursal: {
     path: "Operación → Tus sucursales activas → Ver sucursal", title: "Encontrá el pedido de Mara",
-    intro: "Atendés el mostrador de Centro. Mara consulta por el afiche del pedido PED-024. Abrí esa sucursal y buscá el número y el estado que corresponden.",
+    intro: "Estás en el mostrador de Centro. Mara pregunta por su afiche, el pedido PED-024.",
+    orientation: "Ubicá **Tus sucursales activas** en la ruta. Ahí empieza la búsqueda. En la consulta de Mara, **Centro** indica dónde buscar y **PED-024** identifica el trabajo.",
     facts: [["Sucursal asignada en el ejemplo", "Centro", "La sucursal **Centro** es el local que atiende a Mara. Tu cuenta muestra las sucursales asignadas a tu puesto."], ["Trabajo", "Encuentro de caminantes", "El nombre **Encuentro de caminantes** te ayuda a comprobar que el pedido PED-024 es el afiche correcto."]],
     fields: [
       {key:"sede",label:"Tus sucursales activas",options:[["centro","Centro · Ver sucursal"],["sur","Sur · Ver sucursal"]],correct:"centro",feedback:"El ejercicio transcurre en Centro. En la app tu cuenta muestra las sucursales que te asignaron."},
       {key:"pedidoBandeja",label:"Pedidos de esta sucursal",options:[["025","PED-025 · En producción · Talonarios"],["024","PED-024 · Pendiente de revisión · Afiche"]],correct:"024",feedback:"Comprobá el número y el título. Los talonarios ya están en producción."},
     ],
     action:"Abrir pedido",result:"Pedido PED-024 abierto · Pendiente de revisión. En el detalle podés consultar los archivos, pagos y estado.",
-    receiver:"Personal asignado a Centro",other:"Visitante de la vidriera",handoff:"Derivá el número PED-024 y el nombre del cliente al equipo habilitado en Centro.",
+    readResult:"Buscá **Pendiente de revisión** junto al número del pedido. Significa que el equipo de Centro ya puede abrir los archivos para revisarlos.",
+    receiver:"Personal asignado a Centro",other:"Visitante de la vidriera",handoff:"Mara consulta por **PED-024**. ¿Qué equipo puede buscarlo en la sucursal Centro?",
   },
   archivo: {
     path: "Operación → Pedido PED-024 → Correcciones", title:"Revisá el afiche original",
-    intro:"El borde derecho del PDF corta el título del encuentro. Comprobá la vista de la carilla y prepará una solicitud que Mara pueda resolver.",
+    intro:"El título del encuentro queda cortado en el borde derecho del PDF que envió Mara.",
+    orientation:"Leé el problema que aparece en **Correcciones**. El título sale cortado en el archivo original. Ese detalle explica por qué el taller necesita una nueva versión.",
     facts:[["Trabajo cotizado","3 copias · A4 de 80 g/m² · Simple faz", "La orden indica **tres copias A4**. Leé el papel y las caras para identificar el trabajo afectado."],["Tipo de corrección","Archivo PDF", "El defecto está en el **archivo PDF**. La solicitud debe identificar la carilla para que Mara sepa qué volver a exportar."]],
     fields:[
       {key:"adjunto",label:"PDF que se debe corregir",options:[["orden","Orden de retiro"],["afiche","Afiche-original.pdf"]],correct:"afiche",feedback:"La corrección se vincula al PDF afectado. La orden de retiro corresponde a la entrega."},
       {key:"mensaje",label:"Mensaje para el cliente",options:[["interno","Dejar en bandeja de preimpresión"],["margen","¿Podés exportar el afiche con el título completo dentro del margen?"]],correct:"margen",feedback:"Mara necesita saber qué cambiar en su archivo. La bandeja es un dato del taller."},
       {key:"motivo",label:"Motivo interno",options:[["preimpresion","Preimpresión detectó texto fuera del área imprimible"],["entrega","Destinatario ausente en la entrega"]],correct:"preimpresion",feedback:"Dejá constancia del defecto observado en el PDF para quien continúe la revisión."},
     ],permission:"GESTIONAR_PEDIDOS",action:"Solicitar corrección",result:"Corrección solicitada. Mara ve el mensaje y el archivo observado. El motivo interno queda para el personal.",
-    receiver:"Personal que gestiona pedidos",other:"Personal de entrega",handoff:"Enviá el número y el PDF observado a quien revisa los archivos, para que pueda solicitar la corrección.",
+    readResult:"Buscá **Corrección solicitada**. Mara recibe el mensaje y puede reemplazar el archivo. El **motivo interno** queda disponible para el taller.",
+    receiver:"Personal que gestiona pedidos",other:"Personal de entrega",handoff:"El equipo que revise **PED-024** necesita el PDF y la ubicación del título cortado. ¿Quién puede solicitarle un reemplazo a Mara?",
   },
   respuesta: {
     path:"Operación → Pedido PED-024 → Correcciones",title:"Decidí si el archivo ya puede aprobarse",
-    intro:"Mara respondió en este ejemplo independiente. Reemplazó el PDF y confirmó el mismo precio y retiro. El pedido volvió a revisión humana.",
+    intro:"Mara reemplazó el PDF y confirmó el mismo precio y retiro. El pedido volvió a revisión.",
+    orientation:"Buscá qué cambió en la respuesta de Mara. Hay un **PDF de reemplazo** para revisar. El precio y las condiciones de retiro siguen acordados.",
     facts:[["Respuesta del cliente","Reexporté el afiche con el título completo", "Mara informa que **reexportó el afiche**. Su mensaje orienta la revisión del archivo nuevo."],["Muestra corregida","Las tres copias conservan el tamaño A4 solicitado", "Las tres copias siguen siendo **A4**. Falta comprobar en la imagen que el título ahora entre en el margen."]],
     fields:[
       {key:"versionPdf",label:"Versión que vas a revisar",options:[["original","Afiche-original.pdf · observado"],["corregido","Afiche-corregido.pdf · respuesta del cliente"]],correct:"corregido",feedback:"Abrí la versión enviada en respuesta y verificá que resolvió la observación."},
       {key:"decisionPdf",label:"Decisión de revisión",options:[["retener","Volver a pedir el mismo cambio"],["aprobar","Aprobar el pedido con el PDF corregido"]],correct:"aprobar",feedback:"El título se ve completo y los datos coinciden. Revisá el nuevo PDF antes de aprobar."},
     ],permission:"GESTIONAR_PEDIDOS",action:"Guardar revisión del pedido",result:"Pedido aprobado con el archivo corregido. Ahora puede prepararse el trabajo de producción.",
-    receiver:"Personal que gestiona pedidos",other:"Responsable de reparto",handoff:"Avisá a revisión que llegó el PDF corregido y qué problema se había observado.",
+    readResult:"Leé **Pedido aprobado** y comprobá a qué versión se refiere. Producción puede preparar la tirada con el archivo corregido.",
+    receiver:"Personal que gestiona pedidos",other:"Responsable de reparto",handoff:"Mara envió un **PDF corregido**. ¿A quién le avisarías que ya puede volver a revisar el margen?",
   },
   cobro: {
     path:"Operación → Pedido PED-024 → Pagos",title:"Registrá el efectivo recibido",
-    intro:"Una seña ya está acreditada por transferencia. Mara acaba de entregar el resto en efectivo. Registrá el importe de esta nueva operación.",
+    intro:"Mara ya pagó una seña por transferencia. Hoy vino al mostrador y entregó el resto en efectivo.",
+    orientation:"Distinguí los dos movimientos que describe Mara. La **seña por transferencia** ya figura acreditada. El **efectivo de hoy** es el movimiento que falta registrar.",
     facts:[["Total del pedido",money("30")+" ARS", "Estos **$30 ARS** corresponden al pedido completo. Usá el total como punto de partida para leer los pagos."],["Seña acreditada",money("9")+" ARS", "Estos **$9 ARS** ya ingresaron por transferencia y reducen lo que falta cobrar."],["Efectivo recibido hoy",money("21")+" ARS", "De los $30 ARS, $9 ARS ya estaban acreditados. Hoy recibiste los **$21 ARS** del saldo. Ese es el nuevo cobro."]],
     fields:[
       {key:"medioCobro",label:"Medio de este cobro",options:[["transferencia","Transferencia"],["efectivo","Efectivo"]],correct:"efectivo",feedback:"La transferencia está acreditada. Hoy recibiste efectivo."},
       {key:"importeCobro",label:"Importe recibido",options:[["30","$30 ARS"],["9","$9 ARS"],["21","$21 ARS"]],correct:"21",feedback:"Restá la seña ya acreditada al total. El nuevo cobro corresponde a los $21 que recibiste."},
     ],permission:"REGISTRAR_COBRO",action:"Registrar efectivo",result:"Se acreditaron $21 ARS en efectivo. Pagos acreditados $30 ARS · saldo $0 ARS. El pedido conserva su estado operativo.",
-    receiver:"Personal con permiso de registrar cobros",other:"Cliente del pedido",handoff:"Indicá el pedido, la seña acreditada, el medio y el efectivo recibido a quien registra los cobros.",
+    readResult:"Comprobá el **saldo de $0 ARS**. La seña y el nuevo cobro cubren los $30 ARS del pedido.",
+    receiver:"Personal con permiso de registrar cobros",other:"Cliente del pedido",handoff:"Al derivar, informá la **seña acreditada** y el **efectivo recibido hoy**. ¿Quién puede registrar ese efectivo?",
   },
   produccion: {
     path:"Operación → Pedido PED-024 → Producción",title:"Prepará la tirada del afiche",
-    intro:"El PDF corregido está aprobado. Contrastá la orden con las capacidades de las impresoras y elegí el equipo y la cantidad.",
+    intro:"El taller aprobó el PDF corregido. La orden ya está disponible para preparar la tirada del afiche.",
+    orientation:"Fijate en **Producción** y en el estado del archivo. La aprobación habilita la impresión. La orden indica con qué papel y en qué cantidad se prepara.",
     facts:[["Archivo","Afiche-corregido.pdf", "La orden identifica **Afiche-corregido.pdf**. Usá la versión aprobada al elegir qué imprimir."],["Orden","3 copias · B/N · A4 de 80 g/m² · Simple faz", "El trabajo requiere **A4 de 80 g/m²**, blanco y negro y simple faz. El equipo debe admitir esa combinación."]],
     fields:[
       {key:"equipo",label:"Impresora o recurso manual",options:[["etiquetas","Etiquetadora · rollo de 62 mm"],["a4","Láser del taller · A4 de 80 g/m²"]],correct:"a4",feedback:"El afiche requiere hojas A4. El ancho de la etiquetadora admite únicamente etiquetas."},
       {key:"tirada",label:"Tirada para esta orden",options:[["una","1 copia A4"],["tres","3 copias A4"]],correct:"tres",feedback:"El pedido pide tres copias del mismo archivo, cada una de una carilla."},
     ],permission:"GESTIONAR_PRODUCCION",action:"Imprimir y registrar la tirada de muestra",result:"La tirada ficticia terminó con 3 copias. El trabajo pasó a control de calidad.",
-    receiver:"Personal de producción",other:"Cliente del pedido",handoff:"Derivá la orden aprobada con papel, tamaño y cantidad al equipo que puede comenzar la impresión.",
+    readResult:"Fijate en **3 copias** y en el destino de la tirada. Ahora control de calidad debe compararla con lo que pidió Mara.",
+    receiver:"Personal de producción",other:"Cliente del pedido",handoff:"La **orden aprobada** identifica el archivo, el papel y la cantidad. ¿Qué equipo necesita esos datos para imprimir?",
   },
   calidad: {
     path:"Operación → Pedido PED-024 → Control de calidad",title:"Inspeccioná las tres copias",
-    intro:"El PDF aprobado se ve completo. Dos copias salieron limpias y la tercera tiene una banda de tinta que tapa el título. Elegí cómo registrar el hallazgo.",
+    intro:"El PDF aprobado se ve completo. Dos copias salieron limpias y la tercera tiene una banda de tinta que tapa el título.",
+    orientation:"Compará el **PDF aprobado** con la **tercera copia**. La banda solo aparece en el papel. Esa diferencia te ayuda a ubicar en qué etapa se produjo el defecto.",
     facts:[["Archivo aprobado","Título completo y legible", "El título se ve completo en el **PDF aprobado**. Es tu referencia para comparar las copias impresas."],["Defecto en papel","Banda de tinta en la tercera copia", "La **tercera copia** tiene una banda de tinta. Como el PDF se ve bien, la corrección corresponde a la impresión."]],
     fields:[
       {key:"accionCalidad",label:"Resultado de calidad",options:[["aprobar","Aprobar calidad"],["cliente","Pedir al cliente que cambie el PDF"],["reimpresion","Registrar incidencia para repetir el trabajo"]],correct:"reimpresion",feedback:"La banda apareció al imprimir. Repetí el trabajo afectado y revisá la nueva tirada antes de habilitar su entrega."},
       {key:"controlNuevo",label:"Resultado de la nueva inspección",options:[["antes","Aprobar basándome en la primera tirada"],["conforme","Comprobé cantidad, márgenes y legibilidad en la nueva tirada"]],correct:"conforme",feedback:"Compará la tirada nueva con la orden antes de aprobar la calidad."},
     ],permission:"CONTROLAR_CALIDAD",action:"Aprobar calidad de la nueva tirada",result:"Calidad aprobada. El pedido queda listo para entrega en Centro y conserva el registro de la incidencia.",
-    receiver:"Personal de control de calidad",other:"Cliente del pedido",handoff:"Informá qué copia tiene la banda y que el PDF aprobado se ve bien al responsable del control.",
+    readResult:"Buscá **Calidad aprobada**. La nueva tirada ya puede pasar a entrega y la incidencia sigue registrada en el pedido.",
+    receiver:"Personal de control de calidad",other:"Cliente del pedido",handoff:"El **PDF está completo** y una copia tiene una banda de tinta. ¿Qué equipo debe evaluar esa diferencia?",
   },
   entrega: {
     path:"Operación → Pedido PED-024 → Logística y entrega",title:"Verificá el retiro de Mara",
-    intro:"El pedido está listo para retiro. Comprobá el lugar, la identidad o autorización requerida y el estado del saldo antes de registrar que se entregaron las copias.",
+    intro:"El pedido está listo para retirar en Centro. Una persona se presenta en el mostrador a buscar las copias de Mara.",
+    orientation:"Leé **listo para retirar** como una etapa del pedido. Antes de entregar las copias se comprueban el lugar acordado, el saldo y la autorización de quien se presenta.",
     facts:[["Destino acordado","Sucursal Centro", "El pedido está listo para retirar en **Centro**. Comprobá que se entregue en el lugar acordado."],["Saldo pendiente","$0 ARS", "El **saldo de $0 ARS** indica que el total ya está acreditado. Ahora corresponde verificar quién retira."],["Verificación ficticia","Autorización de retiro disponible en mostrador", "En mostrador se comprueba la **autorización de retiro** y que corresponda al pedido PED-024."]],
     fields:[
       {key:"retiro",label:"Lugar de entrega",options:[["sur","Sucursal Sur"],["centro","Sucursal Centro"]],correct:"centro",feedback:"El pedido figura para retiro en Centro. Comprobá el destino antes de registrar una entrega física."},
       {key:"autorizacion",label:"Verificación del retiro",options:[["soloNombre","Me dijeron el nombre del pedido"],["validada","Verifiqué la autorización ficticia y que corresponde a PED-024"]],correct:"validada",feedback:"El nombre solo no alcanza para validar este retiro. Contrastá la autorización con el pedido."},
     ],permission:"GESTIONAR_ENTREGAS",action:"Registrar entrega física",result:"Entrega registrada en Centro. El detalle indica quién recibió el trabajo y el saldo sigue en cero.",
-    receiver:"Personal de logística y entregas",other:"Personal de diseño",handoff:"Derivá el número de pedido, el punto de retiro y la autorización a quien puede registrar la entrega.",
+    readResult:"Buscá **Entrega registrada en Centro**. El detalle deja constancia de quién recibió el trabajo y cuánto quedó pendiente de pago.",
+    receiver:"Personal de logística y entregas",other:"Personal de diseño",handoff:"El pedido está listo en **Centro** y hay una autorización de retiro. ¿Quién puede verificarla y registrar que entregó las copias?",
   },
 };
 
@@ -184,17 +198,17 @@ function EmployeeWork({paso, elecciones, permisos, onChoice, onComplete}: Scenar
     {elecciones[field.key] && elecciones[field.key] !== field.correct && <p role="status" className="staff-note">{field.feedback}</p>}
   </div>;
   return <section className="staff-work">
-    <div className="staff-segment" {...segment("contexto",task.title,operational ? task.intro : task.handoff)}>
-      <p className="staff-path">{task.path}</p><h3>{task.title}</h3><p>{operational ? task.intro : task.handoff}</p>
+    <div className="staff-segment" {...segment("contexto",operational ? "Dónde estás y qué vas a revisar" : "Qué información vas a derivar",task.orientation)}>
+      <p className="staff-path">{task.path}</p><h3>{operational ? task.title : "Una consulta para el equipo autorizado"}</h3><p>{task.intro}</p>
     </div>
     <Facts rows={task.facts}/>
-    {!operational ? <div className="staff-segment" data-guide-resume={!!elecciones[referral] || undefined} {...segment("derivacion","Derivá el trabajo",task.handoff+" Elegí a la persona que tiene ese permiso y confirmá la derivación.","accion")}>
-      <p>Tu cuenta puede reconocer esta situación y derivarla a la persona autorizada. El capítulo siguiente incluye la respuesta de ese equipo.</p>
+    {!operational ? <div className="staff-segment" data-guide-resume={!!elecciones[referral] || undefined} {...segment("derivacion","Derivá el trabajo",task.handoff+" Elegí el equipo y confirmá la derivación.","accion")}>
+      <p>Con tus permisos, en este ejemplo te toca pasarle los datos del pedido al equipo que puede continuar el trabajo.</p>
       <Select label="¿A quién le corresponde este paso?" options={[["otro",task.other],["responsable",task.receiver]]}
         hint={!referralReady ? "Elegí el equipo autorizado para completar esta tarea." : undefined} value={elecciones[referral]} onChange={v=>onChoice(referral,v)}/>
       {elecciones[referral] === "otro" && <Result>Revisá qué permiso requiere esta tarea y a qué equipo pertenece.</Result>}
       <Proceed disabled={!referralReady} hint={referralReady ? "Confirmá la derivación con los datos del pedido." : undefined} onClick={()=>onComplete({[paso]:"explicado"})}>Confirmar derivación</Proceed>
-    </div> : done ? <div className="staff-segment" data-guide-resume {...segment("resultado","Comprobá el resultado",task.result)}>
+    </div> : done ? <div className="staff-segment" data-guide-resume {...segment("resultado","Comprobá el resultado",task.readResult)}>
       <Result>{task.result}</Result><button type="button" className="staff-primary" data-guide-next onClick={() => onComplete()}>Continuar</button>
     </div> : <>
       {paso === "archivo" && <DocumentSample cropped/>}
