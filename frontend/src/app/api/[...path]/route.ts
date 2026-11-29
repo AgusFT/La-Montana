@@ -55,6 +55,36 @@ function error(status: number, mensaje: string, headers?: Headers) {
   return Response.json({ mensaje }, { status, headers: resultHeaders });
 }
 
+const maxUploadBytes = 10 * 1024 * 1024;
+
+async function readUpload(request: Request, name: string) {
+  const reader = request.body?.getReader();
+  if (!reader) return error(400, `Falta ${name}.`);
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      size += chunk.value.length;
+      if (size > maxUploadBytes) {
+        await reader.cancel();
+        return error(413, "El archivo supera el máximo de 10 MiB.");
+      }
+      chunks.push(chunk.value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const result = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    result.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return result;
+}
+
 async function proxy(request: Request, context: { params: Promise<{ path: string[] }> }) {
   const { path } = await context.params;
   const route = path.join("/");
@@ -103,7 +133,10 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   const websitePublic = path[0]==="publico"&&path[1]==="pagina-web";
   const websiteImage = (websiteAdmin||websitePublic)&&path[2]==="imagenes"&&uuidPattern.test(path[3]??"")&&(path.length===4||path.length===5&&path[4]==="miniatura");
   const websiteSourceThumb = websiteAdmin&&path.length===4&&path[2]==="origen"&&path[3]==="miniatura";
-  const websiteMethods = websiteImage||websiteSourceThumb?["GET"]:websiteAdmin&&path.length===3&&["imagenes","origen"].includes(path[2])?["GET"]:websiteAdmin&&path.length===4&&path[2]==="imagenes"&&path[3]==="importar"?["POST"]:null;
+  const websiteUpload = route === "admin/pagina-web/imagenes/subir";
+  const websiteList = websiteAdmin && path.length === 3 && ["imagenes", "origen", "opciones"].includes(path[2]);
+  const websiteMethods = websiteImage || websiteSourceThumb || websiteList ? ["GET"]
+    : websiteUpload || route === "admin/pagina-web/imagenes/importar" ? ["POST"] : null;
   const websiteBinary = request.method==="GET"&&(websiteImage||websiteSourceThumb);
   const binaryUpload=!!(fileMethods||proofMethods)&&request.method==="PUT";
   const binaryDownload=!!(fileMethods||proofMethods)&&request.method==="GET"&&(path[5]==="original"||path[5]==="paginas");
@@ -128,7 +161,7 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
     let body:BodyInit|undefined;
     if(binaryUpload){
       if(request.headers.get("Content-Type")?.split(";")[0]!=="application/pdf")return error(415,"Sólo se recibe contenido PDF.");
-      if(Number(request.headers.get("Content-Length")??0)>10485760)return error(413,"El PDF supera el máximo de 10 MiB.");
+      if(Number(request.headers.get("Content-Length")??0)>maxUploadBytes)return error(413,"El PDF supera el máximo de 10 MiB.");
       const check=await fetch(`${base.replace(/\/+$/, "")}/api/${path.slice(0,5).join("/")}/carga`,{headers,cache:"no-store",redirect:"manual",signal:AbortSignal.timeout(8000)});
       if(!check.ok){const data=await check.json().catch(()=>null);return error(check.status,typeof data?.mensaje==="string"?data.mensaje:"No se autorizó la carga.");}
       const gate=await check.json();
@@ -137,10 +170,16 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
         if(current.ok){const saved=await current.json();if(typeof saved.estado==="string"&&saved.estado!=="PENDIENTE")return Response.json(saved,{headers:{"Cache-Control":"no-store"}});}
         return error(409,typeof gate.motivo==="string"?gate.motivo:"La carga está bloqueada.");
       }
-      const reader=request.body?.getReader();if(!reader)return error(400,"Falta el PDF.");const chunks:Uint8Array[]=[];let total=0;
-      try{for(;;){const next=await reader.read();if(next.done)break;total+=next.value.length;if(total>10485760){await reader.cancel();return error(413,"El PDF supera el máximo de 10 MiB.");}chunks.push(next.value);}}finally{reader.releaseLock();}
-      const bytes=new Uint8Array(total);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}body=bytes;
-    }else body=["POST", "PUT"].includes(request.method)?await request.text():undefined;
+    }
+    if (websiteUpload) {
+      if (request.headers.get("Content-Type")?.split(";")[0] !== "application/octet-stream") return error(415, "Enviá la imagen como archivo binario.");
+      if (Number(request.headers.get("Content-Length") ?? 0) > maxUploadBytes) return error(413, "La imagen supera los 10 MiB.");
+    }
+    if (binaryUpload || websiteUpload) {
+      const upload = await readUpload(request, websiteUpload ? "la imagen" : "el PDF");
+      if (upload instanceof Response) return upload;
+      body = upload;
+    } else body=["POST", "PUT"].includes(request.method)?await request.text():undefined;
     const maxBytes = route==="admin/pagina-web/borrador"?1048576:(route === "admin/catalogo/revisiones" || pointMethods || quoteMethods || correctionQuote || preparedMethods) ? 131072 : 16384;
     if (typeof body==="string" && new TextEncoder().encode(body).length > maxBytes) return error(413, "Los datos enviados son demasiado extensos.");
     const query = route==="admin/pedidos" || websiteMethods || rescheduleMethods || orderMethods || orderQueue || historyMethods || quoteMethods || receivedMethods || paymentQueue || proofRoute ? new URL(request.url).search : "";

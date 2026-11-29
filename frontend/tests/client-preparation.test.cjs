@@ -30,3 +30,28 @@ test('descarga y vista previa preparadas no convierten bytes privados a JSON',as
  global.fetch=async()=>new Response(new Uint8Array([37,80,68,70,45]),{headers:{'Content-Type':'application/pdf','Content-Disposition':'attachment; filename=privado.pdf'}});
  try{const result=await proxy('GET',[...path,'archivos',file,'original']);assert.equal(result.status,200);assert.equal(result.headers.get('Content-Type'),'application/pdf');assert.equal(result.headers.get('Cache-Control'),'no-store');assert.equal(result.headers.get('X-Content-Type-Options'),'nosniff');assert.deepEqual([...new Uint8Array(await result.arrayBuffer())],[37,80,68,70,45]);}finally{global.fetch=old;}
 });
+
+test('la carga de imágenes conserva los bytes, la identidad y el nombre; verifica el tamaño recibido',async()=>{
+ const route=['admin','pagina-web','imagenes','subir'];
+ const url=new URL('http://app.test/api/'+route.join('/'));
+ url.search=new URLSearchParams({operacion:id,nombre:'Muestra de impresión.png'});
+ const headers={'Content-Type':'application/octet-stream',Cookie:'SESSION=privada','X-CSRF-TOKEN':'token'};
+ const params={params:Promise.resolve({path:route})};
+ const bytes=Uint8Array.of(137,80,78,71);
+ const old=global.fetch;
+ const calls=[];
+ process.env.BACKEND_INTERNAL_URL='http://backend.test';
+ global.fetch=async(target,init)=>{calls.push({target,init});return Response.json({existente:false});};
+ try {
+   const response=await m.exports.POST(new Request(url,{method:'POST',headers,body:bytes}),params);
+   assert.equal(response.status,200);
+   assert.equal(new URL(calls[0].target).search,url.search);
+   assert.equal(calls[0].init.headers.get('Cookie'),headers.Cookie);
+   assert.equal(calls[0].init.headers.get('X-CSRF-TOKEN'),headers['X-CSRF-TOKEN']);
+   assert.deepEqual(calls[0].init.body,bytes);
+   const grande=new Uint8Array(10*1024*1024+1);
+   assert.equal((await m.exports.POST(new Request(url,{method:'POST',headers,body:grande}),params)).status,413);
+   assert.equal((await m.exports.POST(new Request(url,{method:'POST',body:'texto'}),params)).status,415);
+   assert.equal(calls.length,1);
+ } finally {global.fetch=old;}
+});

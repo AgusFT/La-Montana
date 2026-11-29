@@ -21,6 +21,7 @@
  * - [public] Carpeta :: void close() throws IOException
  * - [private] Carpeta abrirCarpeta(String relativa) throws IOException
  * - [paquete] byte[] leer(String relativa)
+ * - [paquete] byte[] leerSubida(InputStream entrada)
  * - [private, static] String tipo(byte[] b)
  * - [paquete, synchronized] Normalizada normalizar(byte[] bytes)
  * - [paquete, synchronized] byte[] miniatura(byte[] bytes)
@@ -129,6 +130,12 @@ public class AlmacenImagenWeb {
         if(b.length>=3&&b[0]==(byte)255&&b[1]==(byte)216&&b[2]==(byte)255)return "image/jpeg";
         if(b.length>=12&&b[0]==82&&b[1]==73&&b[2]==70&&b[3]==70&&b[8]==87&&b[9]==69&&b[10]==66&&b[11]==80)return "image/webp";
         return null;
+    }
+    byte[] leerSubida(InputStream entrada) throws IOException {
+        byte[] bytes = entrada.readNBytes(MAX_BYTES + 1);
+        if (bytes.length > MAX_BYTES) throw error(HttpStatus.PAYLOAD_TOO_LARGE, "La imagen supera los 10 MiB.");
+        if (bytes.length == 0) throw error(HttpStatus.BAD_REQUEST, "Elegí una imagen antes de subirla.");
+        return bytes;
     }
     /** One bounded decode at a time; dimensions are checked before allocating the pixel buffer. */
     synchronized Normalizada normalizar(byte[] bytes){return decodificar(bytes,false);}

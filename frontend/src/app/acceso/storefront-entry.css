@@ -1,0 +1,12 @@
+.access-card .storefront-signup {
+  margin-bottom: 1.15rem;
+  padding: 1rem;
+  border-inline-start: 3px solid var(--ui-accent, #233e50);
+  border-radius: .5rem;
+  background: var(--ui-soft, #f1f1ef);
+}
+.storefront-signup h2, .storefront-existing { margin: 0; font-size: 1.12rem; }
+.storefront-signup p { margin: .4rem 0 .75rem; }
+.access-card .storefront-signup .refresh { background: #e6f336; color: #172d3c; }
+.access-card .storefront-signup .refresh:hover { background: #d8e727; }
+.storefront-existing { margin-bottom: .85rem; }

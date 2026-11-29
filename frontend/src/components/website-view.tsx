@@ -1,43 +1,66 @@
-//#region ENCABEZADO · src/components/website-view.tsx
-/*
- * ========================================================================
- * ARCHIVO: src/components/website-view.tsx
- * ========================================================================
- * FUNCIÓN
- * Renderiza la página pública o la vista previa privada del sitio: identidad, portada, fichas,
- * imágenes y contacto. Muestra placeholders cuando aún no se publicó contenido.
- *
- * ------------------------------------------------------------------------
- * COMPONENTES, FUNCIONES Y MÉTODOS DECLARADOS
- * Incluye funciones nombradas, auxiliares anidadas y callbacks asignados a un nombre. Ámbito ::
- * firma identifica funciones internas; el retorno se muestra cuando está declarado explícitamente.
- * - Placeholder({label="Imagen de portada"}: {label?:string})
- *   Componente de interfaz.
- * - [export] WebsiteView({content,requiresOwner=false,unavailable=false,preview=false}:
- *   {content:SiteContent|null;requiresOwner?:boolean;unavailable?:boolean;preview?:boolean})
- *   Componente de interfaz.
- * - WebsiteView :: image(id: string)
- * - WebsiteView :: section(key: SiteSection)
- *
- * ------------------------------------------------------------------------
- * TIPOS DECLARADOS
- * - No declara tipos con nombre.
- * ========================================================================
- */
-//#endregion
+import type { ReactNode } from "react";
+import { ThemeSwitch } from "./theme-switch";
+import { PublicCatalog } from "./public-catalog";
+import { normalizedWhatsapp, type SiteContent, type SitePrices } from "@/lib/website-types";
+import "@/app/web/web.css";
 
-import {MountainMark} from "@/components/mountain-brand";
-import type {SiteContent,SiteSection} from "@/lib/website-types";
-function Placeholder({label="Imagen de portada"}:{label?:string}){return <div className="website-image-placeholder"><span aria-hidden="true">▧</span><p>{label}</p><small>Sin configurar</small></div>;}
-export function WebsiteView({content,requiresOwner=false,unavailable=false,preview=false}:{content:SiteContent|null;requiresOwner?:boolean;unavailable?:boolean;preview?:boolean}){
- const c=content,image=(id:string)=>`/api/${preview?"admin":"publico"}/pagina-web/imagenes/${id}`;
- const cards=c?.fichas.filter(f=>f.visible).sort((a,b)=>a.orden-b.orden||a.codigo.localeCompare(b.codigo))??[];
- function section(key:SiteSection){
-  if(key==="PORTADA")return <section key={key} className="website-hero"><div>{!c&&<span className="website-eyebrow">PORTADA PENDIENTE</span>}<h1>{c?.titulo||(preview?"Título de portada pendiente":"El lugar para presentar tu imprenta.")}</h1><p className={c?"website-description":"website-placeholder-text"}>{c?.descripcion||(!c?"Título y descripción de la portada sin configurar.":"")}</p>{!c&&<><div className="website-placeholder-line"/><div className="website-placeholder-line short"/></>}{c&&(preview?<button disabled className="website-button">Preparar un trabajo</button>:<a className="website-button" href="/cliente/cotizaciones/nueva">Preparar un trabajo</a>)}</div>{c?.portada?<img className="website-hero-image" src={image(c.portada)} alt={c.portadaAlt}/>:!c?<Placeholder/>:<div className="website-wordmark" aria-hidden="true">{c.nombre.slice(0,1).toUpperCase()}</div>}</section>;
-  if(key==="CATALOGO")return c&&!cards.length?null:<section key={key} className="website-section"><span className="website-eyebrow">CATÁLOGO PÚBLICO</span><h2>Productos y servicios</h2>{!c&&<p>Las fichas que publique el propietario aparecerán aquí.</p>}<div className="website-cards">{c?cards.map(f=><article className="website-product-card" key={f.codigo}>{f.imagenes.length>0&&<div className="website-card-images" tabIndex={f.imagenes.length>1?0:undefined} role={f.imagenes.length>1?"region":undefined} aria-label={f.imagenes.length>1?`Galería de ${f.nombre}: ${f.imagenes.length} imágenes, desplazable con las flechas`:undefined}>{f.imagenes.map(i=><img key={i.codigo} src={image(i.codigo)} alt={i.alternativo} loading="lazy"/>)}</div>}{f.imagenes.length>1&&<p className="website-gallery-help">{f.imagenes.length} imágenes · Deslizá para ver más. Con teclado, enfocá la galería y usá las flechas.</p>}<span className="website-eyebrow">{f.tipo==="PRODUCTO"?"Producto":"Servicio"}</span><h3>{f.nombre||"Nombre pendiente"}</h3><p>{f.descripcion}</p></article>):[1,2,3].map(n=><article className="website-placeholder-card" key={n}><Placeholder label="Imagen de ficha"/><h3>Ficha sin configurar</h3><div className="website-placeholder-line"/><div className="website-placeholder-line short"/></article>)}</div></section>;
-  return c&&!c.correo&&!c.telefono&&!c.direccion?null:<section key={key} className="website-section website-contact"><div><span className="website-eyebrow">CONTACTO</span><h2>Datos de la imprenta</h2>{!c&&<p>Sin datos de contacto publicados.</p>}{c?.direccion&&<p>{c.direccion}</p>}</div><div>{c?<>{c.correo&&<p><a href={`mailto:${c.correo}`}>{c.correo}</a></p>}{c.telefono&&<p>{c.telefono}</p>}</>:<><div className="website-placeholder-line"/><div className="website-placeholder-line short"/></>}</div></section>;
- }
- return <div className="website">{preview&&<div className="website-preview-notice" role="status">Vista previa privada del borrador · Guardar no publica esta página</div>}<header className="website-header"><a href={preview?undefined:"/web"} className="website-brand">{c?.logo?<img className="website-logo" src={image(c.logo)} alt={c.logoAlt}/>:<span className="website-logo-placeholder" aria-hidden="true">◇</span>}<span>{c?.nombre||"Nombre de la imprenta"}{!c&&<small>Identidad sin configurar</small>}</span></a><nav aria-label="Página de la imprenta">{preview?<><button disabled>Iniciar sesión</button><button disabled className="website-button">Crear cuenta</button></>:<><a href="/acceso">Iniciar sesión</a><a className="website-button" href={requiresOwner?"/acceso":"/registro"}>Crear cuenta</a></>}</nav></header>
- <main>{unavailable?<div className="website-error" role="alert"><h1>Página temporalmente no disponible</h1><p>No pudimos consultar la publicación guardada. <a href="/web">Volver a intentar</a></p></div>:<>{!c&&<div className="website-notice"><strong>Sitio sin configurar</strong><p>Este es el espacio público de la imprenta. Su propietario todavía no publicó contenido; los recuadros indican dónde aparecerá.</p></div>}{(c?.secciones??["PORTADA","CATALOGO","CONTACTO"]).map(key=>section(key as SiteSection))}</>}</main>
- <footer className="website-footer"><span><MountainMark/> Software La Montaña · Demo local</span>{!preview&&<a href="/">Panel de inicio de la demo</a>}</footer></div>;
+type Props = {
+  content: SiteContent | null;
+  preview?: boolean;
+  unavailable?: "setup" | "publication";
+  precios?: SitePrices;
+  panel?: string;
+};
+
+export function WebsiteView({ content, preview = false, unavailable, precios = {}, panel }: Props) {
+  const name = content?.nombre || "Tu imprenta";
+  const number = content?.secciones.includes("CONTACTO") ? normalizedWhatsapp(content.whatsapp ?? "") : null;
+  const whatsapp = number ? `https://wa.me/${number}` : null;
+  const image = (id: string) => `/api/${preview ? "admin" : "publico"}/pagina-web/imagenes/${id}`;
+  const action = (href: string, text: string, className: string) => preview
+    ? <span className={className}>{text}</span>
+    : <a className={className} href={href}>{text}</a>;
+  const chat = whatsapp && (preview
+    ? <span className="pr-chat" role="img" aria-label="WhatsApp configurado"><span aria-hidden="true"></span></span>
+    : <a className="pr-chat" href={whatsapp} target="_blank" rel="noopener noreferrer" title="Chateá con la imprenta"
+        aria-label={`Chatear con ${name} por WhatsApp (otra pestaña)`}><span aria-hidden="true"></span></a>);
+  const sections = content?.secciones ?? ["PORTADA"];
+  const cards = (content?.fichas ?? []).filter(f => f.visible).sort((a, b) => a.orden - b.orden || a.codigo.localeCompare(b.codigo));
+  const hasCatalog = sections.includes("CATALOGO") && cards.length > 0;
+  const hasContact = sections.includes("CONTACTO") && Boolean(content?.correo || content?.direccion || content?.telefono);
+  const contact = (icon: string, title: string, info: ReactNode) =>
+    <div className="pr-contact-item"><i aria-hidden="true">{icon}</i><div><b>{title}</b><span>{info}</span></div></div>;
+  if (unavailable) return <main className="shell"><h1>La imprenta no está disponible en este momento</h1><p role="alert">{unavailable === "setup" ? "No pudimos comprobar el estado de la instalación." : "No pudimos cargar la página publicada."}</p><a href="/">Volver a intentar</a></main>;
+  const heading = content?.titulo || "Tus impresiones en línea";
+  return <div className="imprenta" id="inicio">
+    {preview && <p className="pr-private" role="status">Vista previa privada del borrador</p>}
+    <a className="pr-skip" href="#principal">Saltar al contenido</a>
+    <header className="pr-header"><div className="pr-wrap pr-nav">
+      <a href="#inicio" className="pr-wordmark">{content?.logo ? <img src={image(content.logo)} alt={content.logoAlt || ""}/> : <span className="pr-mark" aria-hidden="true"><i/><i/><i/></span>}{name}</a>
+      <nav aria-label="Navegación principal">{hasCatalog && <a href="#catalogo">Catálogo</a>}{hasContact && <a href="#contacto">Contacto</a>}</nav>
+      <div className="pr-actions">{chat}<ThemeSwitch/>{!panel && action("/registro","Crear cuenta","pr-register")}{action(panel || "/acceso",panel ? "Mi panel" : "Ingresar","pr-enter")}</div>
+    </div></header>
+    <main className="pr-wrap" id="principal">
+      {sections.map(section => {
+        if (section === "PORTADA") return <section key={section} className="pr-hero" aria-labelledby="pr-title">
+          <div className="pr-copy"><p className="pr-kicker">{content?.nombre ? `Imprenta ${name}` : "Imprenta en línea"}</p>
+            <h1 id="pr-title">{heading.endsWith(".") ? <>{heading.slice(0, -1)}<span>.</span></> : heading}</h1>
+            <p className="pr-intro">{content?.descripcion || "Creá tu cuenta para cotizar tus impresos y seguir cada pedido desde el portal."}</p>
+            {action(panel || "/acceso?alta=1",panel ? "Mi panel" : "Creá tu cuenta","pr-cta")}
+          </div>
+          {content?.portada ? <img className="pr-cover" src={image(content.portada)} alt={content.portadaAlt || ""}/> : <div className="pr-paper" aria-hidden="true"/>}
+        </section>;
+        if (section === "CONTACTO" && hasContact) return <section key={section} id="contacto" className="pr-contact" aria-label="Contacto de la imprenta">
+          {content?.direccion && contact("","Encontranos",content.direccion)}
+          {content?.telefono && contact("","Llamanos",content.telefono)}
+          {content?.correo && contact("","Escribinos",preview ? content.correo : <a href={`mailto:${content.correo}`}>{content.correo}</a>)}
+        </section>;
+        if (section === "CATALOGO" && hasCatalog) return <PublicCatalog key={section} cards={cards} preview={preview} precios={precios}/>;
+        return null;
+      })}
+    </main>
+    <footer className="pr-footer"><div className="pr-wrap"><div><strong>{name}</strong></div>
+      <div className="pr-sign">La Montaña, un producto de <strong><svg aria-hidden="true" viewBox="0 0 40 36"><path d="M2 30 19 4h10L12 30Z m19 0 12-18 7 18Z" fill="currentColor"/></svg> YG SOLUCIONES</strong></div></div></footer>
+
+  </div>;
 }

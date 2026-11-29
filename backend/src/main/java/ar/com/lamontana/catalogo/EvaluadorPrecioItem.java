@@ -65,7 +65,7 @@ public class EvaluadorPrecioItem {
         var lineas=new ArrayList<Linea>();BigDecimal subtotal=BigDecimal.ZERO;int minutos=impresion.preparacionMinutos();
         if(tarifa.modoDobleFaz()==null) {
             // Las revisiones previas conservan exactamente su precio por carilla.
-            BigDecimal unitario=tarifa.precio().add(item.dobleFaz()?tarifa.recargoDobleFaz():BigDecimal.ZERO);
+            BigDecimal unitario=PreciosTarifa.unidad(tarifa,item.dobleFaz());
             subtotal=unitario.multiply(BigDecimal.valueOf(carillas));
             lineas.add(new Linea(item.servicio(),impresion.nombreVisible(),"POR_CARILLA",carillas,dinero(unitario),dinero(subtotal)));
         } else {
@@ -73,7 +73,7 @@ public class EvaluadorPrecioItem {
             // en cotizacion_item_servicio y conserva cantidades de terminaciones.
             int dobles=item.dobleFaz()?item.paginas()/2:0;
             int simples=item.dobleFaz()?item.paginas()%2:item.paginas();
-            BigDecimal precioDoble=PreciosTarifa.dobleFaz(tarifa);
+            BigDecimal precioDoble=PreciosTarifa.unidad(tarifa,true);
             BigDecimal porCopia=precioDoble.multiply(BigDecimal.valueOf(dobles)).add(tarifa.precio().multiply(BigDecimal.valueOf(simples)));
             subtotal=porCopia.multiply(BigDecimal.valueOf(item.copias()));
             String detalle="Por copia: "+(dobles>0?dobles+" hojas doble faz a ARS "+dinero(precioDoble).replace('.',','):"")

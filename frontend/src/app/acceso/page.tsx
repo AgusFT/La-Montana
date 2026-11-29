@@ -28,17 +28,21 @@
 import {installationRequired,operationPending} from "@/lib/installation-messages";
 import {getSystemStatus} from "@/lib/system-status";
 import { redirect } from "next/navigation";
-import { sessionHome } from "@/lib/roles";
+import {cardId, accessDestination} from "@/lib/storefront-card";
+import {getPublishedCard} from "@/lib/published-card";
+import "./storefront-entry.css";
 import { IdentityShell } from "@/components/identity-shell";
 import { LoginForm } from "@/components/identity-forms";
 import { getSession, getSetupState } from "@/lib/identity-server";
 
 export const dynamic = "force-dynamic";
-export default async function AccessPage() {
-  const [session, setup, status] = await Promise.all([getSession(), getSetupState(), getSystemStatus()]);
-  if (session.state === "authenticated") redirect(sessionHome(session.profile));
-  return <IdentityShell access title="Ingresá a La Montaña" description="Accedé con tu correo y contraseña.">
+export default async function AccessPage({searchParams}: {searchParams: Promise<{alta?: string | string[]; ficha?: string | string[]}>}) {
+  const query = await searchParams;
+  const requestedCard = cardId(query.ficha);
+  const [session, setup, status, card] = await Promise.all([getSession(), getSetupState(), getSystemStatus(), getPublishedCard(query.ficha)]);
+  if (session.state === "authenticated") redirect(accessDestination(session.profile, requestedCard));
+  return <IdentityShell access title="Ingresá a La Montaña" description={card ? `Para cotizar «${card.nombre}» necesitás una cuenta de cliente.` : "Accedé con tu correo y contraseña."}>
     {(!setup || session.state === "unavailable") && <p className="form-message error-message" role="alert">No pudimos verificar el estado del sistema. Si intentás ingresar, volveremos a comprobar la conexión.</p>}
-    {setup?.requierePropietario ? <><p className="form-message error-message" role="alert">{installationRequired}</p><a className="refresh" href="/instalacion">Preparar instalación</a></> : <>{status.ok&&!status.data.operacionDisponible&&<p className="empty-note">{operationPending}</p>}<LoginForm /></>}
+    {setup?.requierePropietario ? <><p className="form-message error-message" role="alert">{installationRequired}</p><a className="refresh" href="/instalacion">Preparar instalación</a></> : <>{status.ok&&!status.data.operacionDisponible&&<p className="empty-note">{operationPending}</p>}<LoginForm card={requestedCard} invite={query.alta === "1"}/></>}
   </IdentityShell>;
 }

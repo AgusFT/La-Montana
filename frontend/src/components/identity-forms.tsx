@@ -39,9 +39,10 @@ import { clearPreparedFiles } from "@/lib/prepared-files";
 import { useRouter } from "next/navigation";
 
 import { secureMutation as post } from "@/lib/secure-mutation";
-import { isRole, sessionHome } from "@/lib/roles";
+import {isRole} from "@/lib/roles";
+import {accessDestination, cardPath} from "@/lib/storefront-card";
 
-export function LoginForm() {
+export function LoginForm({card, invite = false}: {card?: string; invite?: boolean} = {}) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const router = useRouter();
@@ -56,21 +57,26 @@ export function LoginForm() {
       if (!response.ok) throw new Error("No pudimos verificar tu sesión. Intentá ingresar nuevamente.");
       const profile = await response.json();
       if (!isRole(profile?.rol) || typeof profile.debeCambiarContrasena !== "boolean" || typeof profile.correoVerificado !== "boolean") throw new Error("Esta cuenta no tiene un acceso habilitado.");
-      router.replace(sessionHome(profile)); router.refresh();
+      router.replace(accessDestination(profile, card)); router.refresh();
     } catch (error) { setMessage(error instanceof Error ? error.message : "No pudimos iniciar sesión."); }
     finally { setBusy(false); }
   }
-  return <form className="identity-form" onSubmit={submit}>
+  return <>
+    {invite && <><section className="storefront-signup"><h2>¿Es tu primera visita?</h2>
+      <p>Con tu cuenta podés cotizar y seguir tus pedidos.</p>
+      <a className="refresh" href={cardPath("/registro", card)}>Crear cuenta de cliente</a>
+    </section><h2 className="storefront-existing" id="login-existente">¿Ya tenés cuenta?</h2></>}
+    <form className="identity-form" aria-labelledby={invite ? "login-existente" : undefined} onSubmit={submit}>
     <label>Correo electrónico<input name="correo" type="email" autoComplete="username" required maxLength={254} /></label>
     <label>Contraseña<input name="contrasena" type="password" autoComplete="current-password" required maxLength={128} /></label>
     {message && <p className="form-message error-message" role="alert">{message}</p>}
     <button className="refresh" disabled={busy}>{busy ? "Ingresando…" : "Iniciar sesión"}</button>
-    <a className="secondary-link access-register" href="/registro">Crear una cuenta de cliente</a>
+    {!invite && <a className="secondary-link access-register" href={cardPath("/registro", card)}>Crear una cuenta de cliente</a>}
     <a className="secondary-link access-recovery" href="/recuperar">Olvidé mi contraseña</a>
-  </form>;
+  </form></>;
 }
 
-export function RegistrationForm() {
+export function RegistrationForm({card}: {card?: string} = {}) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [created, setCreated] = useState(false);
@@ -87,7 +93,7 @@ export function RegistrationForm() {
     } catch (error) { setMessage(error instanceof Error ? error.message : "No pudimos crear la cuenta."); }
     finally { setBusy(false); }
   }
-  if (created) return <div role="status"><h2>Cuenta de cliente creada</h2><p className="empty-note">Ya podés iniciar sesión. Después verificá tu correo desde Seguridad de la cuenta.</p><a className="refresh" href="/acceso">Iniciar sesión</a></div>;
+  if (created) return <div role="status"><h2>Cuenta de cliente creada</h2><p className="empty-note">Ya podés iniciar sesión. Después verificá tu correo desde Seguridad de la cuenta.</p><a className="refresh" href={cardPath("/acceso", card)}>Iniciar sesión</a></div>;
   return <form className="identity-form" onSubmit={submit}>
     <p className="empty-note">Registro de clientes particulares. Podrás verificar tu correo después de iniciar sesión.</p>
     <div className="form-columns"><label>Nombre<input name="nombre" autoComplete="given-name" required maxLength={100} /></label><label>Apellido<input name="apellido" autoComplete="family-name" required maxLength={100} /></label></div>
@@ -97,7 +103,7 @@ export function RegistrationForm() {
     <label>Repetir contraseña<input name="confirmacion" type="password" autoComplete="new-password" required minLength={12} maxLength={128} /></label>
     {message && <p className="form-message error-message" role="alert">{message}</p>}
     <button className="refresh" disabled={busy}>{busy ? "Creando cuenta…" : "Crear cuenta de cliente"}</button>
-    <a className="secondary-link" href="/acceso">Ya tengo cuenta</a>
+    <a className="secondary-link" href={cardPath("/acceso", card)}>Ya tengo cuenta</a>
   </form>;
 }
 

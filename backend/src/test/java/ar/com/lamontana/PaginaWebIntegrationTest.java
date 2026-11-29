@@ -57,6 +57,9 @@
 package ar.com.lamontana;
 
 import static org.assertj.core.api.Assertions.*;
+import ar.com.lamontana.catalogo.CatalogoController.ModoColor;
+import ar.com.lamontana.catalogo.CatalogoService;
+import ar.com.lamontana.catalogo.EvaluadorPrecioItem;
 import ar.com.lamontana.identidad.*;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import java.net.*;
@@ -126,7 +129,7 @@ class PaginaWebIntegrationTest {
     @Test void permisosCsrfYRemotoNoImplementado()throws Exception{
         var anon=cliente();status(get(anon,"/api/publico/pagina-web"),200);status(get(anon,"/api/admin/pagina-web/revision"),401);
         var csrfMissing=HttpRequest.newBuilder(uri("/api/admin/pagina-web/borrador")).header("Content-Type","application/json").PUT(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(guardarDatos(1,contenido())))).build();status(admin.send(csrfMissing,HttpResponse.BodyHandlers.ofString()),403);
-        for(String rol:List.of("CLIENTE","EMPLEADO","ADMIN_ADMIN")){
+        for(String rol:List.of("CLIENTE","ADMIN_ADMIN")){
             String correo=rol.toLowerCase()+"-web@example.test";
             jdbc.update("INSERT INTO lamontana.usuario(codigo_publico,id_rol,correo,hash_contrasena,nombre,apellido,estado) SELECT ?,r.id_rol,?,u.hash_contrasena,'Interno','Test','ACTIVO' FROM lamontana.usuario u CROSS JOIN lamontana.rol r WHERE u.correo=? AND r.codigo=?",UUID.randomUUID(),correo,EMAIL,rol);
             var user=cliente();login(user,correo);status(get(user,"/api/admin/pagina-web"),403);status(mutar(user,"PUT","/api/admin/pagina-web/borrador",guardarDatos(1,contenido())),403);status(mutar(user,"POST","/api/admin/pagina-web/publicar",publicarDatos(1)),403);
@@ -134,11 +137,155 @@ class PaginaWebIntegrationTest {
         status(mutar(admin,"POST","/api/admin/pagina-web/remoto",Map.of("dominio","ejemplo.test")),403);
         assertThat(estado().get("borrador").get("version").asLong()).isEqualTo(1);
     }
+    @Test void empleadoEditaSinCarpetaYSoloPropietarioPublica() throws Exception {
+        var inicial = guardar(1,contenido());
+        long version = inicial.get("borrador").get("version").asLong();
+        assertThat(inicial.get("permisos").get("publicar").asBoolean()).isTrue();
+        String correo = "empleada-web@example.test";
+        jdbc.update("INSERT INTO lamontana.usuario(codigo_publico,id_rol,correo,hash_contrasena,nombre,apellido,estado) SELECT ?,r.id_rol,?,u.hash_contrasena,'Empleada','Test','ACTIVO' FROM lamontana.usuario u CROSS JOIN lamontana.rol r WHERE u.correo=? AND r.codigo='EMPLEADO'",UUID.randomUUID(),correo,EMAIL);
+        var empleado = cliente();
+        login(empleado,correo);
+        var estadoEmpleado = JSON.readTree(get(empleado,"/api/admin/pagina-web").body());
+        assertThat(estadoEmpleado.get("permisos").get("publicar").asBoolean()).isFalse();
+        assertThat(estadoEmpleado.get("permisos").get("carpeta").asBoolean()).isFalse();
+        assertThat(estadoEmpleado.get("borrador").get("carpeta").asString()).isEmpty();
+        status(get(empleado,"/api/admin/pagina-web/opciones"),200);
+        status(get(empleado,"/api/admin/catalogo"),403);
+        status(get(empleado,"/api/admin/pagina-web/revision"),200);
+        var cambio = new HashMap<>(guardarDatos(version,contenido()));
+        cambio.put("carpeta","otra");
+        status(mutar(empleado,"PUT","/api/admin/pagina-web/borrador",cambio),403);
+        cambio.put("carpeta","");
+        var guardado = mutar(empleado,"PUT","/api/admin/pagina-web/borrador",cambio);
+        status(guardado,200);
+        assertThat(JSON.readTree(guardado.body()).get("borrador").get("carpeta").asString()).isEmpty();
+        assertThat(estado().get("borrador").get("carpeta").asString()).isEqualTo("entrada-propia");
+        long nuevaVersion = version+1;
+        status(mutar(empleado,"PUT","/api/admin/pagina-web/borrador",cambio),200);
+        cambio.put("operacion",UUID.randomUUID());
+        status(mutar(empleado,"PUT","/api/admin/pagina-web/borrador",cambio),409);
+        status(mutar(empleado,"POST","/api/admin/pagina-web/publicar",publicarDatos(nuevaVersion)),403);
+
+        String correoSoporte = "soporte-web@example.test";
+        status(mutar(admin,"POST","/api/admin/soporte",Map.of("contrasenaActual",PASSWORD,"nombre","Soporte","apellido","Sitio","correo",correoSoporte,"contrasena",PASSWORD)),200);
+        status(mutar(admin,"POST","/api/admin/soporte/autorizar",Map.of("contrasena",PASSWORD,"motivo","Revisar la portada","horas",1)),200);
+        var soporte = cliente();login(soporte,correoSoporte);
+        var vistaSoporte = JSON.readTree(get(soporte,"/api/admin/pagina-web").body());
+        assertThat(vistaSoporte.get("permisos").get("publicar").asBoolean()).isFalse();
+        assertThat(vistaSoporte.get("permisos").get("carpeta").asBoolean()).isTrue();
+        status(mutar(soporte,"PUT","/api/admin/pagina-web/borrador",guardarDatos(nuevaVersion,contenido())),200);
+        status(mutar(soporte,"POST","/api/admin/pagina-web/publicar",publicarDatos(nuevaVersion+1)),403);
+        assertThat(publico().get("configurada").asBoolean()).isFalse();
+        status(publicar(publicarDatos(nuevaVersion+1)),200);
+        status(mutar(admin,"POST","/api/admin/soporte/revocar",Map.of("contrasena",PASSWORD)),200);
+        status(get(soporte,"/api/admin/pagina-web"),401);
+    }
     @Test void reinicioConservaBorradorYPublicacionSeparados()throws Exception{
         long v=guardar(1,contenido()).get("borrador").get("version").asLong();status(publicar(publicarDatos(v)),200);
         var c=contenido();c.put("nombre","Cambio todavía privado");guardar(v,c);String antes=estado().toString(),publicada=publico().toString();
         app.close();arrancar();assertThat(estado().toString()).isEqualTo(antes);assertThat(publico().toString()).isEqualTo(publicada).doesNotContain("Cambio todavía privado");
     }
+    @Test void camposNuevosConvivenConJsonAnteriorYWhatsAppSePublicaSoloConContacto() throws Exception {
+        var c=contenido(); var f=ficha("Cuadernos",true); c.put("fichas",List.of(f));
+        long version=guardar(1,c).get("borrador").get("version").asLong();
+        status(publicar(publicarDatos(version)),200);
+        // El JSON grabado antes de asociar una tarifa/canal conserva la forma anterior.
+        assertThat(jdbc.queryForObject("SELECT jsonb_exists(contenido,'whatsapp') FROM lamontana.web_publicacion WHERE numero=1",Boolean.class)).isFalse();
+        assertThat(publico().get("contenido").get("fichas").get(0).get("nombre").asString()).isEqualTo("Cuadernos");
+        assertThat(publico().get("precios").size()).isZero();
+
+        for(String invalido:List.of("sin número","---","+01 234 5678")) {
+            c.put("whatsapp",invalido);status(mutar(admin,"PUT","/api/admin/pagina-web/borrador",guardarDatos(version,c)),400);
+        }
+        c.put("whatsapp","+54 (9) 221-555-0101");
+        version=guardar(version,c).get("borrador").get("version").asLong();
+        assertThat(publico().toString()).doesNotContain("5492215550101");
+        c.remove("whatsapp"); // cliente de una versión anterior
+        c.put("secciones",List.of("PORTADA","CATALOGO"));
+        var guardada=guardar(version,c).get("borrador"); version=guardada.get("version").asLong();
+        assertThat(guardada.get("contenido").get("whatsapp").asString()).isEqualTo("5492215550101");
+        status(publicar(publicarDatos(version)),200);assertThat(publico().toString()).doesNotContain("5492215550101");
+        c.put("secciones",List.of("PORTADA","CONTACTO","CATALOGO"));
+        version=guardar(version,c).get("borrador").get("version").asLong();status(publicar(publicarDatos(version)),200);
+        assertThat(publico().get("contenido").get("whatsapp").asString()).isEqualTo("5492215550101");
+        c.put("whatsapp","");version=guardar(version,c).get("borrador").get("version").asLong();status(publicar(publicarDatos(version)),200);
+        assertThat(publico().toString()).doesNotContain("5492215550101");
+    }
+
+    @Test void precioVigenteProgramadoYRetiradoSinRepublicar() throws Exception {
+        String prefijo="/api/admin/catalogo";
+        status(mutar(admin,"POST",prefijo+"/papeles-predefinidos/habilitar-todos",Map.of()),200);
+        status(mutar(admin,"POST",prefijo+"/servicios",Map.of("codigo","IMP","nombre","Impresión","tipo","IMPRESION")),201);
+        status(mutar(admin,"POST",prefijo+"/servicios",Map.of("codigo","TER","nombre","Anillado","tipo","TERMINACION")),201);
+        var catalogo=JSON.readTree(get(admin,prefijo).body());var papel=catalogo.get("papelesHabilitados").get(0);
+        String servicio=catalogo.get("servicios").get(0).get("codigoPublico").asString();
+        String terminacion=catalogo.get("servicios").get(1).get("codigoPublico").asString();
+        var tarifa=new HashMap<String,Object>(Map.of("formato",papel.get("formato").asString(),"papel",papel.get("papel").asString(),
+                "color","BLANCO_NEGRO","precio","10","recargoDobleFaz","0","habilitada",true,
+                "grupo",UUID.randomUUID(),"nombre","Tarifa de prueba","modoDobleFaz","PORCENTAJE","valorDobleFaz","50"));
+        var historica=Map.of("formato",papel.get("formato").asString(),"papel",papel.get("papel").asString(),
+                "color","COLOR","precio","10","recargoDobleFaz","7","habilitada",true);
+        var oferta=Map.of("servicio",servicio,"nombreVisible","Impresión","basePrecio","POR_CARILLA","precio","0",
+                "preparacionMinutos",1,"habilitado",true,"compatibilidades",List.of());
+        var anillado=Map.of("servicio",terminacion,"nombreVisible","Anillado","basePrecio","POR_COPIA","precio","35",
+                "preparacionMinutos",10,"habilitado",true,"compatibilidades",List.of(Map.of("formato",papel.get("formato").asString(),"papel",papel.get("papel").asString())));
+        var revision=new HashMap<String,Object>();
+        revision.put("operacion",UUID.randomUUID());revision.put("motivo","Integración con la web");revision.put("tarifas",List.of(tarifa,historica));revision.put("servicios",List.of(oferta,anillado));
+        var r=mutar(admin,"POST",prefijo+"/revisiones",revision);status(r,200);
+        revision.put("versionBase",JSON.readTree(r.body()).get("codigoPublico").asString());
+        var opciones=get(admin,"/api/admin/pagina-web/opciones");status(opciones,200);
+        assertThat(opciones.body()).doesNotContain("historial","actor","carpeta","motivo","programadaPara");
+        var tarifas=JSON.readTree(opciones.body()).get("tarifas");
+        assertThat(tarifas.size()).isEqualTo(5);
+        String ref=null;
+        for(var t:tarifas){
+            String variante=t.get("variante").asString();
+            if(variante.contains("Blanco y negro · doble faz")){
+                ref=t.get("referencia").asString(); assertThat(t.get("importe").asString()).isEqualTo("15.00"); assertThat(t.get("servicio").asString()).isEqualTo(servicio);
+            } else if(variante.contains("Color · doble faz")){
+                assertThat(t.get("importe").asString()).isEqualTo("17.00"); assertThat(t.get("unidad").asString()).isEqualTo("carilla");
+            } else if(variante.equals("Anillado")){
+                assertThat(t.get("importe").asString()).isEqualTo("35.00"); assertThat(t.get("unidad").asString()).isEqualTo("copia");
+            }
+        }
+        assertThat(ref).isNotBlank();
+        var c=contenido();var f=ficha("Volantes",true);String id=f.get("codigo").toString();
+        var libre=ficha("Otro producto",true);var oculta=ficha("Privada",false);oculta.put("referenciaPrecio",ref);
+        c.put("fichas",List.of(f,libre,oculta));
+        f.put("referenciaPrecio","precio-manual");status(mutar(admin,"PUT","/api/admin/pagina-web/borrador",guardarDatos(1,c)),400);
+        f.put("referenciaPrecio",ref);f.put("cantidadReferencia",100);
+        f.put("tipo","SERVICIO");f.put("servicio",terminacion);status(mutar(admin,"PUT","/api/admin/pagina-web/borrador",guardarDatos(1,c)),400);
+        f.put("tipo","PRODUCTO");f.put("servicio",null);
+        var borrador=guardar(1,c);long v=borrador.get("borrador").get("version").asLong();
+        assertThat(borrador.get("precios").get(id).get("importe").asString()).isEqualTo("1500.00");
+        f.remove("referenciaPrecio");f.remove("cantidadReferencia"); // el guardado antiguo no pierde los campos agregados
+        v=guardar(v,c).get("borrador").get("version").asLong();status(publicar(publicarDatos(v)),200);
+        var pub=publico();assertThat(pub.get("precios").size()).isEqualTo(1);
+        assertThat(pub.get("precios").get(id).get("unidad").asString()).isEqualTo("100 hojas");
+        assertThat(pub.get("precios").get(id).get("moneda").asString()).isEqualTo("ARS");
+        assertThat(pub.get("precios").get(id).get("importe").asString()).isEqualTo("1500.00");
+        var item = new EvaluadorPrecioItem.Item(UUID.fromString(servicio), UUID.fromString(papel.get("formato").asString()),
+                UUID.fromString(papel.get("papel").asString()), ModoColor.BLANCO_NEGRO, 2, 100, true, List.of());
+        var evaluador = app.getBean(EvaluadorPrecioItem.class);
+        var comercial = app.getBean(CatalogoService.class);
+        assertThat(evaluador.calcular(comercial.estado(),item).subtotal()).isEqualTo(pub.get("precios").get(id).get("importe").asString());
+
+        tarifa.put("precio","20");revision.put("operacion",UUID.randomUUID());
+        revision.put("programadaPara",java.time.Instant.now().plusSeconds(3600).toString());
+        var programada=mutar(admin,"POST",prefijo+"/revisiones",revision);status(programada,200);
+        String codigo=JSON.readTree(programada.body()).get("codigoPublico").asString();
+        assertThat(publico().get("precios").get(id).get("importe").asString()).isEqualTo("1500.00");
+        jdbc.update("UPDATE lamontana.catalogo_revision SET creada_en=now()-interval '2 days', programada_para=now()-interval '1 day' WHERE codigo_publico=?",UUID.fromString(codigo));
+        assertThat(publico().get("precios").get(id).get("importe").asString()).isEqualTo("3000.00");
+        assertThat(estado().get("precios").get(id).get("importe").asString()).isEqualTo("3000.00");
+        tarifa.put("habilitada",false);revision.remove("programadaPara");revision.put("versionBase",codigo);revision.put("operacion",UUID.randomUUID());
+        status(mutar(admin,"POST",prefijo+"/revisiones",revision),200);
+        assertThat(publico().get("version").asLong()).isEqualTo(1);assertThat(publico().get("precios").size()).isZero();
+        assertThat(publico().get("contenido").get("fichas").size()).isEqualTo(2);
+        f.put("referenciaPrecio","");var quitada=guardar(v,c);
+        assertThat(quitada.get("borrador").get("contenido").toString()).doesNotContain("cantidadReferencia");
+    }
+
     HttpClient cliente(){return HttpClient.newBuilder().cookieHandler(new CookieManager(null,CookiePolicy.ACCEPT_ALL)).build();}
     URI uri(String p){return URI.create("http://127.0.0.1:"+port+p);}
     HttpResponse<String> get(HttpClient c,String p)throws Exception{return c.send(HttpRequest.newBuilder(uri(p)).GET().build(),HttpResponse.BodyHandlers.ofString());}

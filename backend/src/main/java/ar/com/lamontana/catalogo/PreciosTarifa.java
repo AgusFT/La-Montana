@@ -46,6 +46,11 @@ final class PreciosTarifa {
         exigir(tarifa.valorDobleFaz().signum()>=0,"El valor doble faz debe ser mayor o igual a cero.");
         exigir(dobleFaz(tarifa).compareTo(new BigDecimal("999999999999.99"))<=0,"El precio final doble faz supera el máximo de ARS 999999999999,99.");
     }
+    /** Precio de una unidad de la tarifa: carilla en las históricas y hoja en las nuevas. */
+    static BigDecimal unidad(Tarifa tarifa, boolean doble) {
+        if (!doble) return tarifa.precio();
+        return tarifa.modoDobleFaz() == null ? tarifa.precio().add(tarifa.recargoDobleFaz()) : dobleFaz(tarifa);
+    }
     static BigDecimal dobleFaz(Tarifa tarifa) {
         return switch(tarifa.modoDobleFaz()) {
             case FIJO -> tarifa.valorDobleFaz().setScale(2,RoundingMode.HALF_UP);

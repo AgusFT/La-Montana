@@ -11,14 +11,15 @@ import {secureMutation,MutationError} from '@/lib/secure-mutation';
 import {isOptions,quoteRead,type QuoteOptions,type WorkItem} from '@/lib/quote-types';
 import {isFile} from '@/lib/file-types';
 import {isPreparation,type Preparation} from '@/lib/prepared-work';
+import {defaultPrintService} from '@/lib/storefront-card';
 
 type Row={archivo:string;choice:string;copies:string;double:boolean;ends:string[]};
 type Combination=QuoteOptions['combinaciones'][number];
 const key=(o:Combination)=>[o.servicio,o.formato,o.papel,o.color].join(':');
-export function QuoteForm(props:{replaces?:string;inspectedFile?:string;correction?:{pedido:string;solicitud:string}}){
- return props.replaces?<LegacyQuoteForm {...props}/>:<PrepareWork/>;
+export function QuoteForm(props:{preferredService?:string;replaces?:string;inspectedFile?:string;correction?:{pedido:string;solicitud:string}}){
+ return props.replaces?<LegacyQuoteForm {...props}/>:<PrepareWork preferredService={props.preferredService}/>;
 }
-function PrepareWork(){
+function PrepareWork({preferredService}: {preferredService?:string}){
  const router=useRouter(),[options,setOptions]=useState<QuoteOptions|null>(null),[prep,setPrep]=useState<Preparation|null>(null),[rows,setRows]=useState<Row[]>([]);
  const [activeFile,setActiveFile]=useState('');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[uncertain,setUncertain]=useState(false),[fileLocked,setFileLocked]=useState(false);
@@ -29,7 +30,7 @@ function PrepareWork(){
   const o=await quoteRead('/api/cliente/cotizaciones/opciones',isOptions);setOptions(o);
   const response=await secureMutation('/api/cliente/preparaciones');
   const p:unknown=await response.json();if(!isPreparation(p))throw new Error('No pudimos recuperar el trabajo preparado.');setPrep(p);
-  if(initial)setRows(p.archivos.map(f=>{const t=p.items.find(i=>i.archivo===f.codigoPublico)?.trabajo;return {archivo:f.codigoPublico,choice:t?[t.servicio,t.formato,t.papel,t.color].join(':'):'',copies:String(t?.copias??1),double:t?.dobleFaz??false,ends:t?.terminaciones??[]};}));
+  if(initial)setRows(p.archivos.map(f=>{const t=p.items.find(i=>i.archivo===f.codigoPublico)?.trabajo;return {archivo:f.codigoPublico,choice:t?[t.servicio,t.formato,t.papel,t.color].join(':'):defaultPrintService(o, preferredService),copies:String(t?.copias??1),double:t?.dobleFaz??false,ends:t?.terminaciones??[]};}));
  }
  useEffect(()=>{void load(true).catch(e=>setError(e.message));},[]);
  useEffect(()=>{if(!prep?.archivos.some(f=>f.estado==='VALIDANDO'))return;const t=setTimeout(()=>void load().catch(e=>setError(e.message)),2500);return()=>clearTimeout(t);},[prep]);
@@ -48,7 +49,7 @@ function PrepareWork(){
    while(index<uploads.length){const u=uploads[index];
     if(!u.id){const r=await secureMutation(`/api/cliente/preparaciones/${prep.codigoPublico}/archivos`,JSON.stringify({operacion:u.operation,nombre:u.file.name}),'application/json');const a:unknown=await r.json();if(!isFile(a))throw new Error('No se pudo verificar el intento de carga.');u.id=a.codigoPublico;}
     const r=await secureMutation(`/api/cliente/preparaciones/${prep.codigoPublico}/archivos/${u.id}/contenido`,u.file,'application/pdf','PUT');const a:unknown=await r.json();if(!isFile(a))throw new Error('No se pudo verificar el análisis del PDF.');
-    setRows(old=>old.some(x=>x.archivo===u.id)?old:[...old,{archivo:u.id!,choice:'',copies:'1',double:false,ends:[]}]);setActiveFile(u.id!);index++;await load();
+    setRows(old=>old.some(x=>x.archivo===u.id)?old:[...old,{archivo:u.id!,choice:defaultPrintService(options, preferredService),copies:'1',double:false,ends:[]}]);setActiveFile(u.id!);index++;await load();
    }
   });
  }
@@ -110,7 +111,7 @@ function PrepareWork(){
      </div>
     </section><section className="workspace-panel workspace-additions">
      <header className="workspace-heading"><span className="workspace-step" aria-hidden="true">3</span><h2>Adicionales</h2></header>
-     {!selected?<p>Completá la impresión para ver los servicios compatibles.</p>:selected.terminaciones.length===0?<p>No hay adicionales compatibles para esta selección.</p>:<div className="workspace-additions-list">{selected.terminaciones.map(id=><label key={id} className="client-check"><input type="checkbox" checked={row.ends.includes(id)} onChange={e=>update(selectedFile.codigoPublico,{ends:e.target.checked?[...row.ends,id]:row.ends.filter(x=>x!==id)})}/>{names.get(id)??id}</label>)}</div>}
+     {!selected?<p>Completá la impresión para ver los servicios compatibles.</p>:selected.terminaciones.length===0?<p>No hay adicionales compatibles para esta selección.</p>:<div className="workspace-additions-list">{selected.terminaciones.map(id=><label key={id} className="client-check"><input type="checkbox" checked={row.ends.includes(id)} onChange={e=>update(selectedFile.codigoPublico,{ends:e.target.checked?[...row.ends,id]:row.ends.filter(x=>x!==id)})}/>{names.get(id)??id}{id===preferredService?' · Servicio de la ficha elegida':''}</label>)}</div>}
      <p>Opcionales para este archivo. El destino de retiro no limita los servicios de la imprenta.</p>
     </section></>:<section className="workspace-panel workspace-placeholder"><span aria-hidden="true">▤</span><h2>Tu trabajo empieza con un PDF</h2><p>Subí un archivo para elegir impresión, papel, copias y adicionales.</p></section>}
    </fieldset>

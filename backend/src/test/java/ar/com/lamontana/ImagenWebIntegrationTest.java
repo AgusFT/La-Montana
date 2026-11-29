@@ -146,7 +146,12 @@ class ImagenWebIntegrationTest {
         var anon=cliente();for(String path:List.of("/api/admin/pagina-web/imagenes","/api/admin/pagina-web/origen","/api/admin/pagina-web/imagenes/"+id,"/api/admin/pagina-web/imagenes/"+id+"/miniatura"))status(get(anon,path),401);assertThat(binario(anon,"/api/publico/pagina-web/imagenes/"+id).statusCode()).isEqualTo(404);
         for(String rol:List.of("CLIENTE","EMPLEADO","ADMIN_ADMIN")){
             String correo=rol.toLowerCase()+"-media@example.test";jdbc.update("INSERT INTO lamontana.usuario(codigo_publico,id_rol,correo,hash_contrasena,nombre,apellido,estado) SELECT ?,r.id_rol,?,u.hash_contrasena,'Interno','Test','ACTIVO' FROM lamontana.usuario u CROSS JOIN lamontana.rol r WHERE u.correo=? AND r.codigo=?",UUID.randomUUID(),correo,EMAIL,rol);var user=cliente();login(user,correo);
-            status(get(user,"/api/admin/pagina-web/origen"),403);status(get(user,"/api/admin/pagina-web/imagenes"),403);status(get(user,"/api/admin/pagina-web/imagenes/"+id),403);status(mutar(user,"POST","/api/admin/pagina-web/imagenes/importar",importacion("oculta.png",original)),403);
+            status(get(user,"/api/admin/pagina-web/origen"),403);
+            int accesoBiblioteca = rol.equals("EMPLEADO") ? 200 : 403;
+            status(get(user,"/api/admin/pagina-web/imagenes"),accesoBiblioteca);
+            assertThat(binario(user,"/api/admin/pagina-web/imagenes/"+id).statusCode()).isEqualTo(accesoBiblioteca);
+            status(mutar(user,"POST","/api/admin/pagina-web/imagenes/importar",importacion("oculta.png",original)),403);
+            status(subir(user, UUID.randomUUID(), "foto.png", original), accesoBiblioteca);
         }
         f.put("visible",true);v=guardar(v,c).get("borrador").get("version").asLong();status(publicar(publicarDatos(v)),200);assertThat(binario(anon,"/api/publico/pagina-web/imagenes/"+id).statusCode()).isEqualTo(200);
         f.put("visible",false);v=guardar(v,c).get("borrador").get("version").asLong();status(publicar(publicarDatos(v)),200);assertThat(binario(anon,"/api/publico/pagina-web/imagenes/"+id).statusCode()).isEqualTo(404);
@@ -154,6 +159,38 @@ class ImagenWebIntegrationTest {
     @Test void concurrenciaNoDuplicaContenidoYCsrfEsObligatorio()throws Exception{
         byte[] bytes=crearImagen("copia.png","png",0xabcdef);var data=importacion("copia.png",bytes);var request=solicitud(admin,"POST","/api/admin/pagina-web/imagenes/importar",data);var a=admin.sendAsync(request,HttpResponse.BodyHandlers.ofString());var b=admin.sendAsync(request,HttpResponse.BodyHandlers.ofString());status(a.get(),200);status(b.get(),200);assertThat(a.get().body()).isEqualTo(b.get().body());assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.web_imagen",Integer.class)).isEqualTo(1);
         var missing=HttpRequest.newBuilder(uri("/api/admin/pagina-web/imagenes/importar")).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(importacion("copia.png",bytes)))).build();status(admin.send(missing,HttpResponse.BodyHandlers.ofString()),403);
+    }
+
+    HttpResponse<String> subir(HttpClient actor, UUID operacion, String nombre, byte[] bytes) throws Exception {
+        String path = consulta("/api/admin/pagina-web/imagenes/subir","nombre",nombre)+"&operacion="+operacion;
+        var request = HttpRequest.newBuilder(uri(path)).header("Content-Type","application/octet-stream")
+                .header("X-CSRF-TOKEN",csrf(actor)).POST(HttpRequest.BodyPublishers.ofByteArray(bytes)).build();
+        return actor.send(request,HttpResponse.BodyHandlers.ofString());
+    }
+    @Test void subirFotosDesdeElNavegadorReutilizaBibliotecaYNoPublica() throws Exception {
+        byte[] png = crearImagen("archivo.png","png",0x44ffaa);
+        UUID operacion = UUID.randomUUID();
+        var subida = subir(admin,operacion,"Muestra de impresión.png",png);
+        status(subida,200);
+        var imagen = JSON.readTree(subida.body()).get("imagen");
+        String codigo = imagen.get("codigo").asString();
+        assertThat(imagen.get("nombre").asString()).isEqualTo("Muestra de impresión.png");
+        assertThat(imagen.get("tipoOrigen").asString()).isEqualTo("image/png");
+        assertThat(subir(admin,operacion,"Muestra de impresión.png",png).body()).isEqualTo(subida.body());
+        var repetida = subir(admin,UUID.randomUUID(),"Otra copia.png",png);
+        assertThat(JSON.readTree(repetida.body()).get("existente").asBoolean()).isTrue();
+        assertThat(importar("archivo.png",png).get("codigo").asString()).isEqualTo(codigo);
+        status(subir(admin,operacion,"Nombre diferente.png",png),409);
+        var anon = cliente();
+        status(subir(anon,UUID.randomUUID(),"foto.png",png),401);
+        assertThat(binario(anon,"/api/publico/pagina-web/imagenes/"+codigo).statusCode()).isEqualTo(404);
+        status(subir(admin,UUID.randomUUID(),"vacia.png",new byte[0]),400);
+        status(subir(admin,UUID.randomUUID(),"nota.txt","texto de muestra".getBytes()),400);
+        status(subir(admin,UUID.randomUUID(),"grande.png",new byte[10*1024*1024+1]),413);
+        byte[] jpg = crearImagen("muestra.jpg","jpeg",0xf0a123);
+        byte[] webp = getClass().getResourceAsStream("/web/imagen-fixture.webp").readAllBytes();
+        for (var otra : List.of(jpg,webp)) status(subir(admin,UUID.randomUUID(),"Muestra",otra),200);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.web_imagen",Integer.class)).isEqualTo(3);
     }
 
     HttpClient cliente(){return HttpClient.newBuilder().cookieHandler(new CookieManager(null,CookiePolicy.ACCEPT_ALL)).build();}

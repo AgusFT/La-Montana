@@ -15,6 +15,7 @@
  * MÉTODOS DECLARADOS
  * - [public] Estado estado()
  * - [public] Estado leerEstado()
+ * - [public] TarifasVidriera.Opciones opcionesVidriera()
  * - [private] List<Formato> formatos()
  * - [private] List<Papel> papeles()
  * - [private] List<Servicio> servicios()
@@ -112,6 +113,19 @@ public class CatalogoService {
         return new Estado(formatos(),papeles(),servicios(),actuales.isEmpty()?null:cargarRevision(actuales.get(0)),
                 jdbc.query(RESUMEN_SQL+" ORDER BY r.id_catalogo_revision DESC LIMIT 50",this::resumen),
                 programadas.isEmpty()?null:cargarRevision(programadas.get(0)),new PapelesCatalogo(jdbc).seleccion(),PapelesCatalogo.PREDEFINIDOS);
+    }
+    @Transactional
+    public TarifasVidriera.Opciones opcionesVidriera() {
+        // Una lectura posterior al vencimiento ve la misma revisión que usaría una cotización,
+        // incluso antes de la siguiente ejecución del programador.
+        if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.catalogo_revision WHERE estado='PROGRAMADA' AND programada_para<=clock_timestamp())", Boolean.class))) {
+            bloquear();
+            aplicarVencida();
+        }
+        var vigentes = jdbc.queryForList("SELECT id_catalogo_revision FROM lamontana.catalogo_revision WHERE vigente", Long.class);
+        if (vigentes.isEmpty()) return TarifasVidriera.opciones(List.of(), List.of(), List.of(), List.of(), servicios());
+        long id = vigentes.get(0);
+        return TarifasVidriera.opciones(ofertas(id, false), tarifas(id), formatos(), papeles(), servicios());
     }
     private List<Formato> formatos() { return jdbc.query("SELECT codigo_publico,codigo,nombre,ancho_mm,alto_mm FROM lamontana.formato ORDER BY codigo",(r,n)->new Formato(r.getObject(1,UUID.class),r.getString(2),r.getString(3),r.getBigDecimal(4),r.getBigDecimal(5))); }
     private List<Papel> papeles() { return jdbc.query("SELECT codigo_publico,codigo,nombre,gramaje_g_m2,terminacion_tipo FROM lamontana.papel ORDER BY codigo",(r,n)->new Papel(r.getObject(1,UUID.class),r.getString(2),r.getString(3),r.getBigDecimal(4),r.getString(5))); }
@@ -343,19 +357,23 @@ public class CatalogoService {
         var result=jdbc.query(RESUMEN_SQL+" WHERE r.codigo_publico=?",this::resumen,codigo);
         if(result.isEmpty()) throw error(HttpStatus.NOT_FOUND,"La revisión comercial no existe.");
         Resumen r=result.get(0);long id=r.numero();
-        var tarifas=jdbc.query("""
+        return new Revision(codigo,id,r.motivo(),r.creadaEn(),r.actor(),tarifas(id),ofertas(id,true),r.estado(),r.programadaPara(),r.activadaEn());
+    }
+    private List<Tarifa> tarifas(long id) {
+        return jdbc.query("""
                 SELECT f.codigo_publico,p.codigo_publico,t.modo_color,t.precio_por_carilla,t.recargo_doble_faz,t.habilitada,t.grupo,t.nombre,t.modo_doble_faz,t.valor_doble_faz
                 FROM lamontana.tarifa_impresion t JOIN lamontana.formato f USING(id_formato) JOIN lamontana.papel p USING(id_papel)
                 WHERE t.id_catalogo_revision=? ORDER BY f.codigo,p.codigo,t.modo_color
                 """,(rs,row)->new Tarifa(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),ModoColor.valueOf(rs.getString(3)),rs.getBigDecimal(4),rs.getBigDecimal(5),rs.getBoolean(6),rs.getObject(7,UUID.class),rs.getString(8),rs.getString(9)==null?null:ModoDobleFaz.valueOf(rs.getString(9)),rs.getBigDecimal(10)),id);
-        var ofertas=jdbc.query("""
+    }
+    private List<OfertaServicio> ofertas(long id, boolean conCompatibilidades) {
+        return jdbc.query("""
                 SELECT c.id_configuracion_servicio,s.codigo_publico,c.nombre_visible,c.base_precio,c.precio_unitario,c.preparacion_minutos,c.habilitado
                 FROM lamontana.configuracion_servicio c JOIN lamontana.servicio s USING(id_servicio)
                 WHERE c.id_catalogo_revision=? ORDER BY s.codigo
                 """,(rs,row)->new OfertaServicio(rs.getObject(2,UUID.class),rs.getString(3),BasePrecio.valueOf(rs.getString(4)),rs.getBigDecimal(5),rs.getInt(6),rs.getBoolean(7),
-                        jdbc.query("SELECT f.codigo_publico,p.codigo_publico FROM lamontana.compatibilidad_servicio x JOIN lamontana.formato f USING(id_formato) JOIN lamontana.papel p USING(id_papel) WHERE x.id_configuracion_servicio=? ORDER BY f.codigo,p.codigo",
-                                (c,n)->new Compatibilidad(c.getObject(1,UUID.class),c.getObject(2,UUID.class)),rs.getLong(1))),id);
-        return new Revision(codigo,id,r.motivo(),r.creadaEn(),r.actor(),tarifas,ofertas,r.estado(),r.programadaPara(),r.activadaEn());
+                        conCompatibilidades ? jdbc.query("SELECT f.codigo_publico,p.codigo_publico FROM lamontana.compatibilidad_servicio x JOIN lamontana.formato f USING(id_formato) JOIN lamontana.papel p USING(id_papel) WHERE x.id_configuracion_servicio=? ORDER BY f.codigo,p.codigo",
+                                (c,n)->new Compatibilidad(c.getObject(1,UUID.class),c.getObject(2,UUID.class)),rs.getLong(1)) : List.of()),id);
     }
     private ResponseStatusException error(HttpStatus status,String message) { return new ResponseStatusException(status,message); }
     private String hash(String text) {
