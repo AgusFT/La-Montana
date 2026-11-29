@@ -1,6 +1,7 @@
 "use client";
 
 import {useState, type ReactNode} from "react";
+import {permissionLabels, type Permission} from "@/lib/organization-types";
 import {segment} from "@/lib/tutorial-segments";
 import {money} from "@/lib/quote-types";
 import {practicePrice} from "@/lib/tutorial-sample-rates";
@@ -80,7 +81,7 @@ type WorkField = {
 };
 type WorkStep = {
   path: string; title: string; intro: string; orientation: string; facts: readonly WorkFact[]; fields: WorkField[];
-  action: string; result: string; readResult: string; receiver: string; other: string; handoff: string; permission?: string;
+  action: string; result: string; readResult: string; receiver: string; other: string; handoff: string; permission?: Permission;
 };
 
 const workSteps: Record<string, WorkStep> = {
@@ -178,9 +179,47 @@ function DocumentSample({cropped = false, resume}: {cropped?: boolean; resume?: 
     <figcaption>{cropped ? "Original observado · página 1 de 1 · el borde derecho quedó afuera al exportar" : "Versión corregida · página 1 de 1 · A4"}</figcaption></figure>;
 }
 
+function EmployeeOrientation({permisos}: Pick<ScenarioProps,"permisos">) {
+  const hasBranch = permisos.includes("SUCURSAL_ACTIVA");
+  const enabled = Object.entries(permissionLabels).filter(([code]) => permisos.includes(code));
+  const example = !hasBranch
+    ? "Hoy me toca atender en Centro y no veo la sucursal en mi panel. ¿Podés revisar si está activa y asignada a mi cuenta? Mientras tanto, ¿quién puede atender la consulta por el pedido PED-024?"
+    : !permisos.includes("ACREDITAR_PAGO")
+      ? "En Centro, Mara trajo el comprobante de transferencia del pedido PED-024. En mi panel no figura «Acreditar pagos». ¿Quién puede verificarlo hoy? Voy a cubrir caja esta semana, ¿podés revisar si necesito ese permiso?"
+      : "En Centro, la ficha de impresiones muestra una tarifa que el taller quiere actualizar. Ya revisé la referencia del borrador. ¿Podés comprobar el precio de A4 blanco y negro en Servicios y precios?";
+
+  return <>
+    <section className="staff-orientation" {...segment("rol","Qué lugar ocupás en el taller","Seguí el recorrido del pedido de **Mara**. El cliente encarga el trabajo, el personal lo atiende y el administrador organiza la operación. En este ejercicio vas a ver en qué momento te toca intervenir o pasar el pedido a otra persona.")}>
+      <h3>De la cotización a la entrega</h3>
+      <p><strong>Cliente.</strong> Mara prepara su archivo, acepta la cotización y confirma el pedido.</p>
+      <p><strong>Empleado.</strong> Desde Operación y cobros, seguís el pedido en tu sucursal. Según tu puesto podés revisar el archivo, cobrar, imprimir, controlar la calidad o entregar.</p>
+      <p><strong>Administrador.</strong> Define los servicios y precios del taller y asigna las sucursales y los permisos del personal.</p>
+    </section>
+    <section className="staff-orientation" {...segment("alcance","Cómo saber qué podés hacer con tu cuenta","En **Operación y cobros**, mirá primero **Tus sucursales activas** para saber dónde podés trabajar. Después leé **Permisos asignados** para saber qué podés hacer allí. Los permisos que ves en esta práctica corresponden a tu cuenta. Centro y el pedido de Mara son ejemplos.")}>
+      <h3>Tu acceso operativo</h3>
+      <p><strong>Tus sucursales activas.</strong> {hasBranch ? "Tenés acceso a una o más sucursales. En tu panel podés ver sus nombres y abrir la bandeja de cada una." : "Hoy tu cuenta no tiene una sucursal activa habilitada. Pedile al administrador que revise la sucursal y tu asignación."}</p>
+      <p><strong>Permisos asignados.</strong> {hasBranch ? (enabled.length ? "Estas son las tareas habilitadas para tu cuenta en esas sucursales." : "Podés abrir la bandeja de tu sucursal. Tu cuenta todavía no tiene permisos operativos adicionales.") : "Las acciones sobre pedidos requieren una sucursal activa asignada. Mientras tanto, podés practicar cómo derivar cada tarea."}</p>
+      {hasBranch && enabled.length > 0 && <ul aria-label="Tareas habilitadas para tu cuenta">{enabled.map(([code,label]) => <li key={code}>{label}</li>)}</ul>}
+      <p>Registrar efectivo, acreditar una transferencia y registrar una devolución requieren permisos distintos. Entregar un pedido y cerrarlo también.</p>
+    </section>
+    <section className="staff-orientation" {...segment("administracion","Cuándo interviene el administrador","Preguntate qué hace falta cambiar. Si hay que **continuar un pedido**, buscá a alguien habilitado en esa sucursal. Si hace falta **cambiar tu acceso o una regla del taller**, hablá con el administrador.")}>
+      <h3>A quién pedirle ayuda</h3>
+      <p><strong>Un pedido puntual.</strong> Si estás en mostrador y falta acreditar una transferencia, pasale el pedido a quien tenga «Acreditar pagos» en esa sucursal. Si no sabés quién está de turno, consultale al administrador.</p>
+      <p><strong>Tu puesto o sucursal.</strong> Si empezás a cubrir caja o a trabajar en otro local, pedile al administrador que revise tu ficha en Administración → Empleados. Indicá la tarea y la sucursal que necesitás.</p>
+      <p><strong>Una decisión del taller.</strong> Pedile a Administración los cambios de tarifas, horarios o medios de pago. En Editar página web podés preparar fotos y fichas del borrador. Para que se vean en la vidriera pública, pedile al propietario que lo revise y publique.</p>
+    </section>
+    <section className="staff-orientation" {...segment("consulta-admin","Cómo explicarle lo que necesitás","Leé este ejemplo como si fueras a comunicárselo al administrador por el **canal habitual del taller**. Ubicá la **sucursal**, explicá la **tarea** y qué verificaste en tu panel. Cuando se trate de un pedido, incluí su número para que puedan encontrarlo.")}>
+      <h3>Un ejemplo de consulta</h3>
+      <blockquote>{example}</blockquote>
+      <p>Después de un cambio de acceso, volvé a abrir Operación y cobros y comprobá la sucursal y los permisos que figuran en tu panel.</p>
+    </section>
+  </>;
+}
+
 function EmployeeWork({paso, elecciones, permisos, onChoice, onComplete}: ScenarioProps) {
   const task = workSteps[paso];
-  const operational = permisos.includes("SUCURSAL_ACTIVA") && (!task.permission || permisos.includes(task.permission));
+  const hasBranch = permisos.includes("SUCURSAL_ACTIVA");
+  const operational = hasBranch && (!task.permission || permisos.includes(task.permission));
   const referral = "deriva-" + paso;
   const done = elecciones[paso] === "hecho";
   const incident = elecciones.incidencia === "registrada";
@@ -198,12 +237,15 @@ function EmployeeWork({paso, elecciones, permisos, onChoice, onComplete}: Scenar
     {elecciones[field.key] && elecciones[field.key] !== field.correct && <p role="status" className="staff-note">{field.feedback}</p>}
   </div>;
   return <section className="staff-work">
+    {paso === "sucursal" && <EmployeeOrientation permisos={permisos}/>}
     <div className="staff-segment" {...segment("contexto",operational ? "Dónde estás y qué vas a revisar" : "Qué información vas a derivar",task.orientation)}>
       <p className="staff-path">{task.path}</p><h3>{operational ? task.title : "Una consulta para el equipo autorizado"}</h3><p>{task.intro}</p>
+      {operational && task.permission && <p>Con el permiso <strong>{permissionLabels[task.permission]}</strong> podés realizar esta tarea en las sucursales que tenés asignadas.</p>}
     </div>
     <Facts rows={task.facts}/>
     {!operational ? <div className="staff-segment" data-guide-resume={!!elecciones[referral] || undefined} {...segment("derivacion","Derivá el trabajo",task.handoff+" Elegí el equipo y confirmá la derivación.","accion")}>
-      <p>Con tus permisos, en este ejemplo te toca pasarle los datos del pedido al equipo que puede continuar el trabajo.</p>
+      <p>{!hasBranch ? "Tu cuenta no tiene una sucursal activa habilitada. Pedile al administrador que revise tu asignación si te toca trabajar en este local." : task.permission && <>Tu cuenta no tiene el permiso <strong>{permissionLabels[task.permission]}</strong>. Si esta tarea forma parte de tu puesto, pedile al administrador que revise ese permiso en tu ficha.</>}</p>
+      <p>Para que Mara pueda continuar hoy, pasale el número <strong>PED-024</strong> y los datos que acabás de revisar a una persona habilitada en Centro.</p>
       <Select label="¿A quién le corresponde este paso?" options={[["otro",task.other],["responsable",task.receiver]]}
         hint={!referralReady ? "Elegí el equipo autorizado para completar esta tarea." : undefined} value={elecciones[referral]} onChange={v=>onChoice(referral,v)}/>
       {elecciones[referral] === "otro" && <Result>Revisá qué permiso requiere esta tarea y a qué equipo pertenece.</Result>}
@@ -257,6 +299,7 @@ function EmployeeEditing({elecciones: choices, onChoice, onComplete}: ScenarioPr
     <div className="staff-fields" data-guide-resume={started && !photos && copy || undefined} {...segment("ficha","Describí el servicio y la imagen","La **descripción breve** explica qué se ofrece. El **texto alternativo** describe lo que se ve en la foto para quien usa un lector de pantalla.",copy ? "accion" : "lectura")}>{items.slice(2,4).map(field)}</div>
     <div className="staff-segment" data-guide-resume={started && !photos && !copy && !choices.referencia || undefined} {...segment("referencia","De dónde sale el precio","Elegí la **tarifa base** que corresponde al servicio. La ficha mostrará ese valor como precio de partida. Sin referencia ofrecerá consultar el precio.",!choices.referencia ? "accion" : "lectura")}>
       {field(items[4])}<p className="staff-note">Precio en la ficha · <strong>{practicePrice(choices.referencia ?? "", undefined)}</strong></p>
+      <p>Acá elegís una tarifa existente. Si el importe necesita cambiar, indicá al administrador el servicio y la variante para que los revise en Servicios y precios.</p>
     </div>
     <div className="staff-segment" data-guide-resume={!missing || undefined} {...segment("guardar","Guardá el borrador del taller","Ya preparaste la ficha. **Guardar borrador de práctica** deja los cambios listos para revisar cómo se verán en escritorio y móvil.","accion")}>
       <Proceed disabled={!!missing} onClick={() => onComplete()}>Guardar borrador de práctica</Proceed>

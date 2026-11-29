@@ -9,7 +9,7 @@ export const clientLessons = [
 ] as const;
 
 export const employeeLessons = [
-  ["sucursal", "Encontrar el pedido en mi sucursal", "Elegí una sucursal habilitada y localizá el pedido por su número y estado."],
+  ["sucursal", "Mi rol, mis permisos y mi sucursal", "Reconocé qué tareas podés hacer, cuándo acudir a Administración y cómo encontrar un pedido en tu sucursal."],
   ["archivo", "Detectar y pedir una corrección de PDF", "Revisá los márgenes y prepará la indicación que recibirá el cliente."],
   ["respuesta", "Revisar el archivo corregido", "El cliente respondió. Contrastá el nuevo PDF con la observación y decidí si se puede aprobar."],
   ["cobro", "Comprobar el cobro y el saldo", "Leé el dinero ya acreditado y registrá sólo el efectivo que recibiste."],

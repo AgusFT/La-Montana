@@ -19,6 +19,9 @@
 .staff-scenario :is(h3,h4,p,figure,dl,dt,dd) { margin: 0; }
 .staff-scenario h3 { color: var(--staff-ink); font: inherit; font-weight: 760; font-size: clamp(1.2rem, 1rem + 1vw, 1.58rem); line-height: 1.16; }
 .staff-scenario p { color: var(--staff-muted); line-height: 1.5; }
+.staff-orientation {display:grid;gap:.5rem;padding:1rem;border:1px solid var(--staff-line);border-radius:.7rem;background:var(--staff-card);}
+.staff-orientation ul {margin:0;padding-inline-start:1.4rem;}
+.staff-orientation blockquote {margin:0;border-inline-start:3px solid var(--staff-active);padding:.35rem .75rem;color:var(--staff-ink);}
 .staff-scenario button { font: inherit; cursor: pointer; }
 .staff-scenario button:disabled { opacity: .56; cursor: default; }
 .staff-scenario :is(input,select,button,a):focus-visible { outline: 3px solid var(--ui-focus, #d16e13); outline-offset: 3px; }

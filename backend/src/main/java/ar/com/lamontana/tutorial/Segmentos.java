@@ -58,6 +58,7 @@ final class Segmentos {
             return Set.of("borrador","portada","catalogo","tamano","portada-movil","catalogo-movil","entregar").contains(segmento);
         boolean operativo = permisos.contains(Lecciones.SUCURSAL) && permisos.contains(paso.permiso());
         return switch (segmento) {
+            case "rol","alcance","administracion","consulta-admin" -> capitulo.equals("sucursal");
             case "contexto","dato-1","dato-2" -> true;
             case "dato-3" -> capitulo.equals("cobro") || capitulo.equals("entrega");
             case "derivacion" -> !operativo;

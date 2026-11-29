@@ -237,9 +237,15 @@ class TutorialIndividualIntegrationTest {
         var sinCsrf = solicitud(s,orden(s,inicio,"iniciar",Map.of()),false);
         assertThat(s.http().send(sinCsrf,HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(403);
         var v = paso(s,inicio,"iniciar",Map.of());
+        for (String segmento : List.of("rol","alcance","administracion","consulta-admin")) {
+            v = paso(s,v,"leer",Map.of("segmento",segmento));
+            assertThat(leer(s).get("segmento").asString()).isEqualTo(segmento);
+        }
+        assertThat(leer(sesion(correo)).get("segmento").asString()).isEqualTo("consulta-admin");
         respuesta(post(s,orden(s,v,"completar",Map.of("sucursal","hecho"))),403);
         respuesta(post(s,orden(s,v,"guardar",Map.of("sede","centro"))),403);
         v = paso(s,v,"completar",Map.of("deriva-sucursal","responsable","sucursal","explicado"));
+        respuesta(post(s,orden(s,v,"leer",Map.of("segmento","consulta-admin"))),400);
         v = paso(s,v,"completar",Map.of("deriva-archivo","responsable","archivo","explicado"));
         v = paso(s,v,"completar",Map.of("deriva-respuesta","responsable","respuesta","explicado"));
         long usuario = jdbc.queryForObject("SELECT id_usuario FROM lamontana.usuario WHERE correo=?",Long.class,correo);
