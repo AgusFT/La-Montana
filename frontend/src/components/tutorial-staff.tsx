@@ -16,9 +16,9 @@ const descriptionOptions: readonly Option[] = [
 ];
 const altOptions: readonly Option[] = [
   ["muestras", "Muestras de impresión de Pliego Sur"],
-  ["papeles", "Papeles y terminaciones disponibles en el taller"],
+  ["papeles", "Papeles y terminaciones de la imprenta"],
 ];
-const coverOptions: readonly Option[] = [["taller", "Muestras del taller"], ["papel", "Papelería de la imprenta"]];
+const coverOptions: readonly Option[] = [["taller", "Muestras de impresión"], ["papel", "Papelería de la imprenta"]];
 const photoOptions: readonly Option[] = [["impresos", "Muestra de impresos"], ["papel", "Muestra de papelería"]];
 const photo = (key: string) => `/tutorial/${key}.webp`;
 const optionLabel = (options: readonly Option[], value: string | undefined) =>
@@ -64,12 +64,12 @@ function SiteSample({choices: content, mobile, checked}: {choices: Choices; mobi
     <div><small>Producto</small><strong>Folletos</strong><p>Piezas a color para dar a conocer tu proyecto.</p>
       <b>{practicePrice(null)}</b></div></div>;
   return <div className={`staff-site${mobile ? " staff-site-phone" : ""}`} data-sample-version="borrador">
-    <div className="staff-site-bar"><strong>Pliego Sur</strong><span>Borrador privado</span></div>
+    <div className="staff-site-bar"><strong>Pliego Sur</strong><span>Borrador de práctica</span></div>
     <div className="staff-site-hero" data-guide-resume={checked || undefined} {...(checked
       ? segment("portada-movil","Compará la portada en los dos tamaños","Comprobá cómo se acomodan el **nombre de la imprenta** y la foto de portada al cambiar el ancho de pantalla.")
       : segment("portada","Revisá la portada en escritorio","Identificá **Pliego Sur** y la foto guardada como portada. El visitante las verá antes de llegar a las fichas."))}><div><span>Imprenta Pliego Sur</span><b>Tus ideas, en papel.</b></div>
       <img alt={optionLabel(coverOptions, content.portada)} src={photo(content.portada ?? "papel")}/></div>
-    <p className="staff-site-contact">Contacto · Taller Centro · WhatsApp de muestra</p>
+    <p className="staff-site-contact">Contacto de ejemplo · Sucursal Centro · WhatsApp de muestra</p>
     <div className="staff-site-catalog" {...(checked
       ? segment("catalogo-movil","Compará las fichas del catálogo","Comprobá que cada **foto, descripción y precio** quede junto al nombre del producto o servicio en el ancho elegido.")
       : segment("catalogo","Qué se muestra en cada ficha","Buscá la **descripción y el precio** de Impresiones. Contrastalos con Folletos, que admite una consulta de precio."))}><h4>Nuestro catálogo</h4>{print}{leaflets}</div>
@@ -87,9 +87,9 @@ type WorkStep = {
 const workSteps: Record<string, WorkStep> = {
   sucursal: {
     path: "Operación → Tus sucursales activas → Ver sucursal", title: "Encontrá el pedido de Mara",
-    intro: "Estás en el mostrador de Centro. Mara pregunta por su afiche, el pedido PED-024.",
+    intro: "En la imprenta ficticia Pliego Sur, Mara consulta por su afiche. Centro es la sucursal del ejemplo y PED-024 es su número de pedido.",
     orientation: "Ubicá **Tus sucursales activas** en la ruta. Ahí empieza la búsqueda. En la consulta de Mara, **Centro** indica dónde buscar y **PED-024** identifica el trabajo.",
-    facts: [["Sucursal asignada en el ejemplo", "Centro", "La sucursal **Centro** es el local que atiende a Mara. Tu cuenta muestra las sucursales asignadas a tu puesto."], ["Trabajo", "Encuentro de caminantes", "El nombre **Encuentro de caminantes** te ayuda a comprobar que el pedido PED-024 es el afiche correcto."]],
+    facts: [["Sucursal asignada en el ejemplo", "Centro", "Buscá **Centro** en la bandeja del ejercicio. Es la sucursal elegida para el pedido de Mara."], ["Trabajo", "Encuentro de caminantes", "El nombre **Encuentro de caminantes** te ayuda a comprobar que el pedido PED-024 es el afiche correcto."]],
     fields: [
       {key:"sede",label:"Tus sucursales activas",options:[["centro","Centro · Ver sucursal"],["sur","Sur · Ver sucursal"]],correct:"centro",feedback:"El ejercicio transcurre en Centro. En la app tu cuenta muestra las sucursales que te asignaron."},
       {key:"pedidoBandeja",label:"Pedidos de esta sucursal",options:[["025","PED-025 · En producción · Talonarios"],["024","PED-024 · Pendiente de revisión · Afiche"]],correct:"024",feedback:"Comprobá el número y el título. Los talonarios ya están en producción."},
@@ -101,14 +101,14 @@ const workSteps: Record<string, WorkStep> = {
   archivo: {
     path: "Operación → Pedido PED-024 → Correcciones", title:"Revisá el afiche original",
     intro:"El título del encuentro queda cortado en el borde derecho del PDF que envió Mara.",
-    orientation:"Leé el problema que aparece en **Correcciones**. El título sale cortado en el archivo original. Ese detalle explica por qué el taller necesita una nueva versión.",
+    orientation:"Leé el problema que aparece en **Correcciones**. El título sale cortado en el archivo original. La imprenta necesita una versión que conserve el título completo.",
     facts:[["Trabajo cotizado","3 copias · A4 de 80 g/m² · Simple faz", "La orden indica **tres copias A4**. Leé el papel y las caras para identificar el trabajo afectado."],["Tipo de corrección","Archivo PDF", "El defecto está en el **archivo PDF**. La solicitud debe identificar la carilla para que Mara sepa qué volver a exportar."]],
     fields:[
       {key:"adjunto",label:"PDF que se debe corregir",options:[["orden","Orden de retiro"],["afiche","Afiche-original.pdf"]],correct:"afiche",feedback:"La corrección se vincula al PDF afectado. La orden de retiro corresponde a la entrega."},
-      {key:"mensaje",label:"Mensaje para el cliente",options:[["interno","Dejar en bandeja de preimpresión"],["margen","¿Podés exportar el afiche con el título completo dentro del margen?"]],correct:"margen",feedback:"Mara necesita saber qué cambiar en su archivo. La bandeja es un dato del taller."},
+      {key:"mensaje",label:"Mensaje para el cliente",options:[["interno","Dejar en bandeja de preimpresión"],["margen","¿Podés exportar el afiche con el título completo dentro del margen?"]],correct:"margen",feedback:"Mara necesita saber qué cambiar en su archivo. La bandeja de preimpresión es una referencia para el personal."},
       {key:"motivo",label:"Motivo interno",options:[["preimpresion","Preimpresión detectó texto fuera del área imprimible"],["entrega","Destinatario ausente en la entrega"]],correct:"preimpresion",feedback:"Dejá constancia del defecto observado en el PDF para quien continúe la revisión."},
     ],permission:"GESTIONAR_PEDIDOS",action:"Solicitar corrección",result:"Corrección solicitada. Mara ve el mensaje y el archivo observado. El motivo interno queda para el personal.",
-    readResult:"Buscá **Corrección solicitada**. Mara recibe el mensaje y puede reemplazar el archivo. El **motivo interno** queda disponible para el taller.",
+    readResult:"Buscá **Corrección solicitada**. Mara recibe el mensaje y puede reemplazar el archivo. El **motivo interno** queda disponible para el personal de la imprenta.",
     receiver:"Personal que gestiona pedidos",other:"Personal de entrega",handoff:"El equipo que revise **PED-024** necesita el PDF y la ubicación del título cortado. ¿Quién puede solicitarle un reemplazo a Mara?",
   },
   respuesta: {
@@ -127,9 +127,9 @@ const workSteps: Record<string, WorkStep> = {
     path:"Operación → Pedido PED-024 → Pagos",title:"Registrá el efectivo recibido",
     intro:"Mara ya pagó una seña por transferencia. Hoy vino al mostrador y entregó el resto en efectivo.",
     orientation:"Distinguí los dos movimientos que describe Mara. La **seña por transferencia** ya figura acreditada. El **efectivo de hoy** es el movimiento que falta registrar.",
-    facts:[["Total del pedido",money("30")+" ARS", "Estos **$30 ARS** corresponden al pedido completo. Usá el total como punto de partida para leer los pagos."],["Seña acreditada",money("9")+" ARS", "Estos **$9 ARS** ya ingresaron por transferencia y reducen lo que falta cobrar."],["Efectivo recibido hoy",money("21")+" ARS", "De los $30 ARS, $9 ARS ya estaban acreditados. Hoy recibiste los **$21 ARS** del saldo. Ese es el nuevo cobro."]],
+    facts:[["Total del pedido",money("30")+" ARS", "Estos **$30 ARS** corresponden al pedido completo. Usá el total como punto de partida para leer los pagos."],["Seña acreditada",money("9")+" ARS", "Estos **$9 ARS** ya ingresaron por transferencia y reducen lo que falta cobrar."],["Efectivo recibido hoy",money("21")+" ARS", "En este ejemplo, de los $30 ARS ya se acreditaron $9 ARS. El cobro que vas a practicar corresponde a los **$21 ARS** del saldo."]],
     fields:[
-      {key:"medioCobro",label:"Medio de este cobro",options:[["transferencia","Transferencia"],["efectivo","Efectivo"]],correct:"efectivo",feedback:"La transferencia está acreditada. Hoy recibiste efectivo."},
+      {key:"medioCobro",label:"Medio de este cobro",options:[["transferencia","Transferencia"],["efectivo","Efectivo"]],correct:"efectivo",feedback:"La transferencia ya figura acreditada en el pedido de práctica. Mara paga el saldo en efectivo."},
       {key:"importeCobro",label:"Importe recibido",options:[["30","$30 ARS"],["9","$9 ARS"],["21","$21 ARS"]],correct:"21",feedback:"Restá la seña ya acreditada al total. El nuevo cobro corresponde a los $21 que recibiste."},
     ],permission:"REGISTRAR_COBRO",action:"Registrar efectivo",result:"Se acreditaron $21 ARS en efectivo. Pagos acreditados $30 ARS · saldo $0 ARS. El pedido conserva su estado operativo.",
     readResult:"Comprobá el **saldo de $0 ARS**. La seña y el nuevo cobro cubren los $30 ARS del pedido.",
@@ -137,11 +137,11 @@ const workSteps: Record<string, WorkStep> = {
   },
   produccion: {
     path:"Operación → Pedido PED-024 → Producción",title:"Prepará la tirada del afiche",
-    intro:"El taller aprobó el PDF corregido. La orden ya está disponible para preparar la tirada del afiche.",
+    intro:"En este pedido de práctica, la imprenta ya aprobó el PDF corregido. La orden ya está disponible para preparar la tirada del afiche.",
     orientation:"Fijate en **Producción** y en el estado del archivo. La aprobación habilita la impresión. La orden indica con qué papel y en qué cantidad se prepara.",
     facts:[["Archivo","Afiche-corregido.pdf", "La orden identifica **Afiche-corregido.pdf**. Usá la versión aprobada al elegir qué imprimir."],["Orden","3 copias · B/N · A4 de 80 g/m² · Simple faz", "El trabajo requiere **A4 de 80 g/m²**, blanco y negro y simple faz. El equipo debe admitir esa combinación."]],
     fields:[
-      {key:"equipo",label:"Impresora o recurso manual",options:[["etiquetas","Etiquetadora · rollo de 62 mm"],["a4","Láser del taller · A4 de 80 g/m²"]],correct:"a4",feedback:"El afiche requiere hojas A4. El ancho de la etiquetadora admite únicamente etiquetas."},
+      {key:"equipo",label:"Impresora o recurso manual",options:[["etiquetas","Etiquetadora · rollo de 62 mm"],["a4","Impresora láser · A4 de 80 g/m²"]],correct:"a4",feedback:"El afiche requiere hojas A4. El ancho de la etiquetadora admite únicamente etiquetas."},
       {key:"tirada",label:"Tirada para esta orden",options:[["una","1 copia A4"],["tres","3 copias A4"]],correct:"tres",feedback:"El pedido pide tres copias del mismo archivo, cada una de una carilla."},
     ],permission:"GESTIONAR_PRODUCCION",action:"Imprimir y registrar la tirada de muestra",result:"La tirada ficticia terminó con 3 copias. El trabajo pasó a control de calidad.",
     readResult:"Fijate en **3 copias** y en el destino de la tirada. Ahora control de calidad debe compararla con lo que pidió Mara.",
@@ -189,27 +189,27 @@ function EmployeeOrientation({permisos}: Pick<ScenarioProps,"permisos">) {
       : "En la ficha de impresiones de Centro todavía veo el precio anterior de A4 en blanco y negro. Revisé la variante y es la correcta. ¿Podés mirar la tarifa en Servicios y precios?";
 
   return <>
-    <section className="staff-orientation" {...segment("rol","Qué lugar ocupás en el taller","Seguí el pedido de **Mara**, la clienta que encargó el afiche. Vos entrás como **empleado** y trabajás con los permisos que tu jefe asignó a tu cuenta. Cada etapa te ayuda a reconocer qué podés hacer y cuándo necesitás ayuda.")}>
-      <h3>De la cotización a la entrega</h3>
-      <p><strong>Cliente.</strong> Mara prepara su archivo, acepta la cotización y confirma el pedido.</p>
+    <section className="staff-orientation" {...segment("rol","Tu rol dentro del sistema","Entraste a La Montaña como **empleado**. Tu jefe te asigna las sucursales y los permisos que necesitás para tu puesto. Primero vas a ver qué está habilitado en **tu cuenta**. Después vas a practicar con un pedido ficticio.")}>
+      <h3>Quién hace qué en la imprenta</h3>
+      <p><strong>Cliente.</strong> Prepara su archivo, acepta la cotización y confirma el pedido.</p>
       <p><strong>Empleado.</strong> Desde Operación y cobros, seguís el pedido en tu sucursal. Según tu puesto podés revisar el archivo, cobrar, imprimir, controlar la calidad o entregar.</p>
       <p><strong>Tu jefe.</strong> Usa la cuenta de administrador para definir los servicios y precios de la empresa y asignarle a cada empleado sus sucursales y permisos.</p>
     </section>
-    <section className="staff-orientation" {...segment("alcance","Cómo saber qué podés hacer con tu cuenta","En **Operación y cobros**, mirá primero **Tus sucursales activas** para saber dónde podés trabajar. Después leé **Permisos asignados** para saber qué podés hacer allí. Los permisos que ves en esta práctica corresponden a tu cuenta. Centro y el pedido de Mara son ejemplos.")}>
-      <h3>Tu acceso operativo</h3>
-      <p><strong>Tus sucursales activas.</strong> {hasBranch ? "Tenés acceso a una o más sucursales. En tu panel podés ver sus nombres y abrir la bandeja de cada una." : "Hoy tu cuenta no tiene una sucursal activa habilitada. Hablá con tu jefe para que revise si esa sucursal está activa y asignada a tu cuenta."}</p>
+    <section className="staff-orientation" {...segment("alcance","Cómo saber qué podés hacer con tu cuenta","Este panel usa los **permisos reales de la cuenta con la que ingresaste**. En **Operación y cobros** podés consultar los nombres de tus sucursales activas y las tareas habilitadas.")}>
+      <h3>Acceso actual de tu cuenta</h3>
+      <p><strong>Tus sucursales activas.</strong> {hasBranch ? "Tenés acceso a una o más sucursales. En tu panel podés ver sus nombres y abrir la bandeja de cada una." : "Hoy tu cuenta no tiene una sucursal activa habilitada. Si necesitás operar en una sucursal, hablá con tu jefe para que revise tu asignación."}</p>
       <p><strong>Permisos asignados.</strong> {hasBranch ? (enabled.length ? "Estas son las tareas habilitadas para tu cuenta en esas sucursales." : "Podés abrir la bandeja de tu sucursal. Tu cuenta todavía no tiene permisos operativos adicionales.") : "Las acciones sobre pedidos requieren una sucursal activa asignada. En estos ejercicios vas a identificar quién puede atender cada tarea."}</p>
       {hasBranch && enabled.length > 0 && <ul aria-label="Tareas habilitadas para tu cuenta">{enabled.map(([code,label]) => <li key={code}>{label}</li>)}</ul>}
       <p>Registrar efectivo, acreditar una transferencia y registrar una devolución requieren permisos distintos. Entregar un pedido y cerrarlo también.</p>
     </section>
     <section className="staff-orientation" {...segment("administracion","Cuándo interviene el administrador","Si un **pedido** necesita atención ahora, podés consultar a un compañero habilitado en esa sucursal. Si lo que necesitás es **un permiso para tu puesto**, hablá con tu jefe. Él puede revisar tu cuenta desde Administración.")}>
-      <h3>A quién pedirle ayuda</h3>
+      <h3>A quién pedirle ayuda en tu empresa</h3>
       <p><strong>Un pedido puntual.</strong> Si estás en mostrador y falta acreditar una transferencia, decile el número de pedido a un compañero que tenga el permiso «Acreditar pagos» en esa sucursal. Si no sabés quién puede hacerlo, preguntale a tu jefe.</p>
       <p><strong>Tu puesto o sucursal.</strong> Si empezás a cubrir caja o a trabajar en otro local, contale a tu jefe qué tarea te toca y en qué sucursal. Con esos datos puede revisar tu ficha en Administración → Empleados.</p>
-      <p><strong>Una decisión del taller.</strong> Si detectás una tarifa desactualizada o un cambio de horarios o de medios de pago, conversalo con tu jefe. En la vidriera podés preparar las fotos y las fichas. El propietario revisa el borrador y decide cuándo publicarlo.</p>
+      <p><strong>Una decisión de la empresa.</strong> Si detectás una tarifa desactualizada o un cambio de horarios o de medios de pago, conversalo con tu jefe. En la vidriera podés preparar las fotos y las fichas. El propietario revisa el borrador y decide cuándo publicarlo.</p>
     </section>
-    <section className="staff-orientation" {...segment("consulta-admin","Cómo plantearle una consulta a tu jefe","Hablá directamente con **tu jefe**, como acostumbran en tu empresa. Esa conversación ocurre **fuera de La Montaña**. En este ejemplo, fijate qué dato del panel le sirve para entender la situación.")}>
-      <h3>Qué le podrías decir a tu jefe</h3>
+    <section className="staff-orientation" {...segment("consulta-admin","Cómo plantearle una consulta a tu jefe","Hablá directamente con **tu jefe**, como acostumbran en tu empresa. Esa conversación ocurre **fuera de La Montaña**. Leé la conversación de ejemplo. Los nombres, los pedidos y los precios de la práctica son ficticios.")}>
+      <h3>Ejemplo de conversación con tu jefe</h3>
       <blockquote>{example}</blockquote>
       <p>Si tu jefe cambia tu acceso, volvé a Operación y cobros. En «Tus sucursales activas» y «Permisos asignados» podés comprobar qué quedó habilitado.</p>
     </section>
@@ -239,18 +239,18 @@ function EmployeeWork({paso, elecciones, permisos, onChoice, onComplete}: Scenar
   return <section className="staff-work">
     {paso === "sucursal" && <EmployeeOrientation permisos={permisos}/>}
     <div className="staff-segment" {...segment("contexto",operational ? "Dónde estás y qué vas a revisar" : "Qué necesita saber quien atienda este pedido",task.orientation)}>
-      <p className="staff-path">{task.path}</p><h3>{operational ? task.title : "El pedido que necesita atención"}</h3><p>{task.intro}</p>
+      <p className="staff-path">Caso ficticio · {task.path}</p><h3>{operational ? task.title : "El pedido que necesita atención"}</h3><p>{task.intro}</p>
       {operational && task.permission && <p>Con el permiso <strong>{permissionLabels[task.permission]}</strong> podés realizar esta tarea en las sucursales que tenés asignadas.</p>}
     </div>
     <Facts rows={task.facts}/>
     {!operational ? <div className="staff-segment" data-guide-resume={!!elecciones[referral] || undefined} {...segment("derivacion","Reconocé quién puede hacer esta tarea",task.handoff+" Elegí tu respuesta para completar el ejercicio.","accion")}>
-      <p>{!hasBranch ? "Tu cuenta no tiene una sucursal activa habilitada. Si te toca trabajar en este local, hablá con tu jefe para que revise tu asignación." : task.permission && <>Tu cuenta no tiene el permiso <strong>{permissionLabels[task.permission]}</strong>. Si esta tarea forma parte de tu puesto, explicale a tu jefe por qué necesitás ese permiso.</>}</p>
-      <p>Si esto te pasa en el trabajo, contale a la persona habilitada en Centro qué necesita Mara y decile el número de pedido, <strong>PED-024</strong>, para que pueda encontrarlo. Acá vas a practicar cómo reconocer a esa persona.</p>
+      <p>{!hasBranch ? "Tu cuenta no tiene una sucursal activa habilitada. Si necesitás atender pedidos en tu empresa, hablá con tu jefe para que revise tu asignación." : task.permission && <>Tu cuenta no tiene el permiso <strong>{permissionLabels[task.permission]}</strong>. Si esta tarea forma parte de tu puesto, explicale a tu jefe por qué necesitás ese permiso.</>}</p>
+      <p>En el ejercicio, Mara necesita ayuda con el pedido ficticio <strong>PED-024</strong> en la sucursal Centro. Usá los datos del caso para elegir quién podría atenderla.</p>
       <Select label="¿A quién le corresponde este paso?" options={[["otro",task.other],["responsable",task.receiver]]}
         hint={!referralReady ? "Elegí el equipo autorizado para completar esta tarea." : undefined} value={elecciones[referral]} onChange={v=>onChoice(referral,v)}/>
       {elecciones[referral] === "otro" && <Result>Revisá qué permiso requiere esta tarea y a qué equipo pertenece.</Result>}
       <Proceed disabled={!referralReady} hint={referralReady ? "Ya identificaste quién puede atender este pedido. Completá el ejercicio para continuar." : undefined} onClick={()=>onComplete({[paso]:"explicado"})}>Completar el ejercicio</Proceed>
-    </div> : done ? <div className="staff-segment" data-guide-resume {...segment("resultado","Comprobá el resultado",task.readResult)}>
+    </div> : done ? <div className="staff-segment" data-guide-resume {...segment("resultado","Comprobá el resultado del ejercicio",task.readResult)}>
       <Result>{task.result}</Result><button type="button" className="staff-primary" data-guide-next onClick={() => onComplete()}>Continuar</button>
     </div> : <>
       {paso === "archivo" && <DocumentSample cropped/>}
@@ -261,7 +261,7 @@ function EmployeeWork({paso, elecciones, permisos, onChoice, onComplete}: Scenar
       <div className="staff-segment" data-guide-resume={resumeOperation || undefined}
         {...(choosingPdf ? segment("seleccionar-archivo","Elegí la versión que respondió el cliente","Abrí **Afiche-corregido.pdf** para ver qué cambió en el margen. Después vas a registrar tu decisión.","accion")
           : recordingIncident ? segment("incidencia","Registrá el defecto","Elegí cómo tratar la **banda de tinta** y registrá la incidencia para que producción repita la tirada.","accion")
-          : segment("operacion",task.action,"Usá los datos revisados para completar los campos. Cuando estés conforme, elegí **"+task.action+"**.","accion"))}>
+          : segment("operacion",task.action,"Completá los campos con los datos del pedido de práctica. Cuando estés conforme, elegí **"+task.action+"**.","accion"))}>
         {task.fields.map((field, index) => {
           if (paso === "sucursal" && index === 1 && elecciones.sede !== "centro") return null;
           if (choosingPdf && index === 1) return null;
@@ -291,7 +291,7 @@ function EmployeeEditing({elecciones: choices, onChoice, onComplete}: ScenarioPr
     hint={missing?.key === key ? `Elegí una opción en «${label}».` : undefined} onChange={value => onChoice(key, value)}/>;
   const photos = !choices.portada || !choices.foto;
   const copy = !choices.descripcion || !choices.alternativo;
-  return <section><div className="staff-segment" {...segment("borrador","Tu trabajo queda en un borrador","En **Página de la imprenta** vas a preparar material que el propietario podrá revisar y publicar. La portada identifica el taller y cada ficha presenta una oferta.")}><p className="staff-path">Operación → Página de la imprenta → Borrador</p><h3>Editar la ficha de impresiones</h3><p>Usá los materiales de la biblioteca del taller para preparar la portada y la ficha.</p></div>
+  return <section><div className="staff-segment" {...segment("borrador","Tu trabajo queda en un borrador","Vas a preparar la **vidriera ficticia de Pliego Sur**. La portada presenta la imprenta y cada ficha describe un producto o un servicio. Los cambios de este ejercicio se guardan en tu práctica.")}><p className="staff-path">Operación → Página de la imprenta → Borrador</p><h3>Ficha de práctica de Pliego Sur</h3><p>Elegí imágenes de muestra para la portada y la ficha de impresiones.</p></div>
     <div className="staff-segment" data-guide-resume={started && photos || undefined} {...segment("fotos","Elegí las dos imágenes",photos ? "Seleccioná una foto de **portada** y otra para la **ficha de impresión**. Podés ver las dos muestras debajo de los campos." : "Ya elegiste la **portada** y la imagen de la **ficha**. Comprobá cuál aparecerá en cada lugar.",photos ? "accion" : "lectura")}>
     <div className="staff-fields">{items.slice(0,2).map(field)}</div>
     <div className="staff-media-pair">{[[choices.portada ?? "taller", "Portada"], [choices.foto ?? "impresos", "Ficha"]].map(([key, label]) =>
@@ -299,9 +299,9 @@ function EmployeeEditing({elecciones: choices, onChoice, onComplete}: ScenarioPr
     <div className="staff-fields" data-guide-resume={started && !photos && copy || undefined} {...segment("ficha","Describí el servicio y la imagen","La **descripción breve** explica qué se ofrece. El **texto alternativo** describe lo que se ve en la foto para quien usa un lector de pantalla.",copy ? "accion" : "lectura")}>{items.slice(2,4).map(field)}</div>
     <div className="staff-segment" data-guide-resume={started && !photos && !copy && !choices.referencia || undefined} {...segment("referencia","De dónde sale el precio","Elegí la **tarifa base** que corresponde al servicio. La ficha mostrará ese valor como precio de partida. Sin referencia ofrecerá consultar el precio.",!choices.referencia ? "accion" : "lectura")}>
       {field(items[4])}<p className="staff-note">Precio en la ficha · <strong>{practicePrice(choices.referencia ?? "", undefined)}</strong></p>
-      <p>Acá elegís una tarifa existente. Si el importe necesita cambiar, decile a tu jefe qué servicio y qué variante viste. Puede revisar la tarifa en Servicios y precios.</p>
+      <p>En el ejercicio elegís una tarifa de muestra. Si en tu empresa hace falta cambiar un precio, decile a tu jefe qué servicio y qué variante viste. Puede revisar la tarifa en Servicios y precios.</p>
     </div>
-    <div className="staff-segment" data-guide-resume={!missing || undefined} {...segment("guardar","Guardá el borrador del taller","Ya preparaste la ficha. **Guardar borrador de práctica** deja los cambios listos para revisar cómo se verán en escritorio y móvil.","accion")}>
+    <div className="staff-segment" data-guide-resume={!missing || undefined} {...segment("guardar","Guardá el borrador de práctica","Ya preparaste la ficha. **Guardar borrador de práctica** deja los cambios listos para revisar cómo se verán en escritorio y móvil.","accion")}>
       <Proceed disabled={!!missing} onClick={() => onComplete()}>Guardar borrador de práctica</Proceed>
     </div>
   </section>;
@@ -314,7 +314,7 @@ function EmployeePreview({elecciones, onChoice, onComplete}: ScenarioProps) {
       <button type="button" aria-pressed={!mobile} onClick={() => setMobile(false)}>Escritorio</button>
       <button type="button" aria-pressed={mobile}
         data-guide-control onClick={() => {setMobile(true); if (!checkedMobile) onChoice("vista","ambas");}}>Móvil</button></div>;
-  return <section><div className="staff-segment" {...segment("borrador","La vista previa es privada","Los datos que ves pertenecen al **borrador** de la vidriera. El propietario puede revisarlo antes de publicar.")}><p className="staff-path">Página de la imprenta → Vista previa</p><h3>Vista previa privada</h3><p>El borrador guardado ya está disponible para el propietario. Comprobá la presentación en ambos tamaños antes de terminar.</p></div>
+  return <section><div className="staff-segment" {...segment("borrador","La vista previa es privada","Estás viendo el **borrador de práctica de Pliego Sur**, una imprenta ficticia. Compará su portada y sus fichas en escritorio y móvil.")}><p className="staff-path">Página de la imprenta → Vista previa</p><h3>Vista previa de la imprenta ficticia</h3><p>En la vidriera de tu empresa, el propietario revisa el borrador y decide cuándo publicarlo.</p></div>
     <SiteSample choices={elecciones} mobile={mobile} checked={checkedMobile}/>
     <div className="staff-segment" {...(!checkedMobile ? segment("tamano","Probá la pantalla del teléfono","Elegí **Móvil** para ver qué cambia al reducir el ancho de la portada y las fichas.","accion")
       : segment("entregar","Terminá de revisar el borrador","Ya revisaste la portada y las fichas en los dos tamaños. En el trabajo, cuando terminás de revisar el borrador, podés conversar los cambios con tu jefe. El propietario decide cuándo publicarlos. Elegí **Terminar la práctica** para cerrar este ejercicio.","accion"))}>

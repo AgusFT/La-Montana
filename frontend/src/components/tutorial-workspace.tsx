@@ -200,12 +200,14 @@ export function PracticeWorkspace({initial,home,account}:{initial:PracticeState;
             <div><p className="practice-overline">Manual interactivo · Edición 2</p>
               <h1>{complete ? "Recorrido completado" : "Tu tutorial de "+role.toLocaleLowerCase("es")}</h1>
               <p>{inProgress ? `Quedaste en «${title}». Podés retomar desde ahí o empezar desde el primer capítulo.` : "Podés volver a practicar cualquier capítulo desde el índice."}</p>
-              <p className="practice-caption">Trabajás con datos ficticios. Tu avance se guarda en tu cuenta.</p>
+              <p className="practice-caption">{progress.recorrido==="empleado"
+                ? "La guía usa los permisos de tu cuenta. Los pedidos y los cobros del ejercicio son ficticios. Tu avance se guarda en tu cuenta."
+                : "Trabajás con datos ficticios. Tu avance se guarda en tu cuenta."}</p>
               <div className="practice-actions">
                 {inProgress && <button className="practice-primary" disabled={!ready||busy||!!retry} onClick={()=>act("retomar")}>Retomar</button>}
                 {complete && <button className="practice-primary" disabled={!ready} onClick={chooseTopic}>Ver capítulos</button>}
                 <button disabled={!ready||busy||!!retry} onClick={()=>setRestart(true)}>Empezar de nuevo</button></div>
-            </div><img src="/tutorial/taller.webp" alt="Muestras de impresión y papeles de color del taller"/>
+            </div><img src="/tutorial/taller.webp" alt="Muestras de impresión y papeles de color"/>
           </div>
         </> : <>
           <div className="practice-step-head"><div>

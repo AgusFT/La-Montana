@@ -9,15 +9,15 @@ export const clientLessons = [
 ] as const;
 
 export const employeeLessons = [
-  ["sucursal", "Mi rol, mis permisos y mi sucursal", "Reconocé qué tareas podés hacer, cuándo hablar con tu jefe y cómo encontrar un pedido en tu sucursal."],
-  ["archivo", "Detectar y pedir una corrección de PDF", "Revisá los márgenes y prepará la indicación que recibirá el cliente."],
-  ["respuesta", "Revisar el archivo corregido", "El cliente respondió. Contrastá el nuevo PDF con la observación y decidí si se puede aprobar."],
-  ["cobro", "Comprobar el cobro y el saldo", "Leé el dinero ya acreditado y registrá sólo el efectivo que recibiste."],
-  ["produccion", "Elegir el equipo e imprimir", "Contrastá la orden del pedido con el papel y la capacidad del equipo."],
-  ["calidad", "Corregir un defecto de impresión", "Inspeccioná la copia, registrá el defecto y controlá la nueva tirada."],
-  ["entrega", "Entregar en la sucursal", "Verificá destino, autorización y saldo antes de registrar la entrega física."],
-  ["edicion", "Preparar el borrador de la vidriera", "Elegí la portada, la ficha y su referencia de precio en Página de la imprenta."],
-  ["vista", "Comprobar el borrador en dos tamaños", "Comprobá cómo se ven las fotos, la descripción y la tarifa antes de que el propietario publique el borrador."],
+  ["sucursal", "Mi rol, mis permisos y mi sucursal", "Revisá qué permite tu cuenta. Después vas a practicar con un pedido ficticio."],
+  ["archivo", "Detectar y pedir una corrección de PDF", "Revisá los márgenes del PDF de práctica y prepará una indicación para la clienta del ejemplo."],
+  ["respuesta", "Revisar el archivo corregido", "En este caso, la clienta envió un PDF corregido. Comparalo con la observación inicial."],
+  ["cobro", "Comprobar el cobro y el saldo", "Usá el pedido de ejemplo para distinguir la seña acreditada del efectivo que falta registrar."],
+  ["produccion", "Elegir el equipo e imprimir", "Compará el papel y la cantidad de la orden de práctica con lo que admite cada equipo del ejemplo."],
+  ["calidad", "Corregir un defecto de impresión", "Buscá el defecto en la copia de muestra y revisá cómo queda la siguiente tirada del ejercicio."],
+  ["entrega", "Entregar en la sucursal", "Usá el pedido ficticio para practicar cómo comprobar el destino, la autorización y el saldo."],
+  ["edicion", "Preparar el borrador de la vidriera", "Elegí la portada, la ficha y la tarifa de referencia para la vidriera de práctica."],
+  ["vista", "Comprobar el borrador en dos tamaños", "Revisá las fotos, la descripción y la tarifa del borrador de ejemplo en móvil y escritorio."],
 ] as const;
 
 export function roleExamples(role: "cliente" | "empleado", step: string): Record<string,string> {
