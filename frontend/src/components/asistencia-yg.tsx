@@ -19,6 +19,13 @@ type Quote = {
   minimum: number;
   paid: number;
   agreedTotal?: number;
+  activeAgreement?: {
+    coverage: "covered" | "chargeable";
+    version: number;
+    scope: string;
+    total: number;
+    minimum: number;
+  } | null;
   obligationCancelled?: boolean;
   status: "pending" | "accepted" | "rejected" | "changes_requested";
 };
@@ -414,6 +421,12 @@ export function AsistenciaYG({ ownerId }: { ownerId: string }) {
   }
   const record = detail?.ticket,
     quota = record?.quote;
+  const agreement =
+    quota?.activeAgreement ?? (quota?.status === "accepted" ? quota : null);
+  const extension = Boolean(
+    agreement && quota && agreement.version !== quota.version,
+  );
+  const coveredAgreement = quota?.activeAgreement?.coverage === "covered";
   const replyKey = record ? storageKey + "borrador." + record.id : "";
   useEffect(() => {
     setReply(replyKey ? sessionStorage.getItem(replyKey) || "" : "");
@@ -722,7 +735,7 @@ export function AsistenciaYG({ ownerId }: { ownerId: string }) {
                       </p>
                     )}
                 </section>
-                {record.coverage === "covered" && (
+                {record.coverage === "covered" && !coveredAgreement && (
                   <section>
                     <h3>Cubierto por el plan</h3>
                     <p>{record.scope}</p>
@@ -730,24 +743,40 @@ export function AsistenciaYG({ ownerId }: { ownerId: string }) {
                 )}
                 {quota && (
                   <section>
-                    <h3>Presupuesto · versión {quota.version}</h3>
+                    <h3>
+                      {extension ? "Ampliación" : "Presupuesto"} · versión{" "}
+                      {quota.version}
+                    </h3>
                     <p>
                       <strong>{statuses[quota.status]}</strong> · {quota.scope}
                     </p>
                     <dl className="help-amounts">
                       {[
-                        ["Total", quota.total],
-                        ["Para empezar", quota.minimum],
-                        ["Acreditado", quota.paid],
                         [
-                          "Saldo del acuerdo",
-                          Math.max(
-                            0,
-                            (quota.agreedTotal ??
-                              (quota.status === "accepted" ? quota.total : 0)) -
-                              quota.paid,
-                          ),
+                          extension ? "Total con la ampliación" : "Total",
+                          quota.total,
                         ],
+                        [
+                          extension
+                            ? "Mínimo con la ampliación"
+                            : "Para empezar",
+                          quota.minimum,
+                        ],
+                        ["Acreditado", quota.paid],
+                        ...(agreement &&
+                        !coveredAgreement &&
+                        !quota.obligationCancelled
+                          ? [
+                              [
+                                "Saldo del acuerdo",
+                                Math.max(
+                                  0,
+                                  (quota.agreedTotal ?? agreement.total) -
+                                    quota.paid,
+                                ),
+                              ],
+                            ]
+                          : []),
                       ].map(([key, n]) => (
                         <div key={key}>
                           <dt>{key}</dt>
@@ -755,6 +784,28 @@ export function AsistenciaYG({ ownerId }: { ownerId: string }) {
                         </div>
                       ))}
                     </dl>
+                    {extension && agreement && (
+                      <div>
+                        <h4>
+                          {coveredAgreement
+                            ? "Cobertura vigente del plan"
+                            : "Acuerdo vigente · versión " + agreement.version}
+                        </h4>
+                        <p>{agreement.scope}</p>
+                        {coveredAgreement ? (
+                          <p>
+                            Tu plan cubre este trabajo. La ampliación se acuerda
+                            por separado.
+                          </p>
+                        ) : (
+                          <p>
+                            El total acordado es {money.format(agreement.total)}
+                            . Para empezar este trabajo se requieren{" "}
+                            {money.format(agreement.minimum)} acreditados.
+                          </p>
+                        )}
+                      </div>
+                    )}
                     {quota.obligationCancelled && (
                       <p>
                         YG canceló el pendiente de cobro en Finanzas. Podés
@@ -791,6 +842,7 @@ export function AsistenciaYG({ ownerId }: { ownerId: string }) {
                       </details>
                     )}
                     {quota.status === "pending" &&
+                      !quota.obligationCancelled &&
                       record.status !== "resolved" && (
                         <form onSubmit={decide}>
                           <label>
