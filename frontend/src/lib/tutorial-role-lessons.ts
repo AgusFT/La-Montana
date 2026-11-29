@@ -1,11 +1,11 @@
 export const clientLessons = [
   ["vidriera", "Elegir un trabajo en la vidriera", "Buscá una categoría. La ficha te acompaña al portal para calcular el trabajo concreto."],
-  ["acceso", "Crear una cuenta de cliente o ingresar", "Practicá con la identidad de Mara Paz y recuperá la ficha que eligió."],
+  ["acceso", "Crear una cuenta de cliente o ingresar", "Practicá el registro o el ingreso con los datos ficticios de Mara Paz y recuperá la ficha que eligió."],
   ["archivo", "Corregir una carga y revisar el PDF", "Resolvé el rechazo del archivo, abrí la vista de la carilla y comprobá sus datos."],
   ["presupuesto", "Comparar copias y presupuesto", "Probá otra cantidad y comprobá cómo cambia el subtotal de impresión."],
   ["pedido", "Guardar la cotización o crear el pedido", "Leé la seña, el saldo y la franja antes de reservar tu entrega."],
   ["seguimiento", "Encontrar mi cotización o mi pedido", "Volvé al portal y localizá el resultado de tu decisión."],
-  ["correccion-cliente", "Responder a una corrección", "Revisá el mensaje del taller, proponé el archivo corregido y seguí su revisión."],
+  ["correccion-cliente", "Responder a una corrección", "Revisá el mensaje de la imprenta, proponé el archivo corregido y seguí su revisión."],
 ] as const;
 
 export const employeeLessons = [

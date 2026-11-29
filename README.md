@@ -155,6 +155,8 @@ El historial permite filtros, paginación, detalle y comparación. **Usar como b
 
 ## Tutorial de práctica por rol
 
+El tutorial es opcional. En una instalación nueva, el propietario usa su propia cuenta y crea las de su equipo desde **Empleados**, después de dar de alta una sucursal. Cada empleado cambia su contraseña inicial y entra a su panel. Recién cuando elige **Tutorial** se inicia su recorrido. Los personajes de los ejercicios son ficticios. Practicar un registro guarda el avance en la cuenta de quien practica, sin dar de alta usuarios ni enviar correos.
+
 Desde tu panel elegí **Tutorial**. La primera vez se abre directamente el primer capítulo de tu rol. También podés acceder desde `/tutorial`. Como propietario, empezás con una imprenta ficticia vacía. La línea de tiempo **Prepará tu imprenta, paso a paso** te lleva desde el alta de la primera sucursal hasta la activación y la primera cotización. Después podés interpretar los pedidos del tablero, preparar la vidriera y comprobar cómo se actualiza su precio. Como cliente, practicás desde el ingreso por una ficha hasta el seguimiento y la respuesta a una corrección. Como empleado, revisás un pedido, su cobro, impresión y entrega según tus permisos, y preparás el borrador de la vidriera.
 
 En cada panel se ilumina un segmento y una tarjeta explica qué mirar. **Siguiente** y **Anterior** recorren las explicaciones. Cuando llega una tarea, **Ir a la tarea** te lleva al control para practicarla. **Minimizar** te permite explorar todo el panel y **Mostrar explicación** recupera la guía.
