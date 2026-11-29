@@ -784,6 +784,19 @@ export function AsistenciaYG({ ownerId }: { ownerId: string }) {
                         </div>
                       ))}
                     </dl>
+                    {record.status === "in_progress" &&
+                      agreement &&
+                      !coveredAgreement &&
+                      !quota.obligationCancelled &&
+                      quota.paid < agreement.minimum && (
+                        <p>
+                          Tu ticket sigue en atención. Faltan acreditar{" "}
+                          <strong>
+                            {money.format(agreement.minimum - quota.paid)}
+                          </strong>{" "}
+                          para alcanzar el mínimo del acuerdo vigente.
+                        </p>
+                      )}
                     {extension && agreement && (
                       <div>
                         <h4>
