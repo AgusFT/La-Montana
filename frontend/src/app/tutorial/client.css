@@ -13,6 +13,7 @@
 }
 
 .practice-customer * { box-sizing: border-box; }
+.pc-segment {display:grid;align-content:start;gap:.8rem;min-width:0;}
 .practice-customer :is(h3,h4,p) { margin: 0; }
 .practice-customer h3 { color: var(--pc-fg); font-size: clamp(1.24rem,2.4vw,1.65rem); line-height: 1.16; }
 .practice-customer h4 { color: var(--pc-fg); font-size: 1.1rem; line-height: 1.3; }

@@ -34,6 +34,32 @@ class MigracionesDeInstalacionTest {
         }
     }
 
+    @Test void actualizaV47ConElIntentoParcialYLosRecibosDeLaGuiaAnterior() throws Exception {
+        try (var pg = EmbeddedPostgres.builder().start()) {
+            preparar(pg.getPostgresDatabase(),47);
+            var db = new JdbcTemplate(pg.getPostgresDatabase());
+            long cuenta = db.queryForObject("""
+                    INSERT INTO lamontana.usuario(codigo_publico,id_rol,correo,hash_contrasena,nombre,apellido,estado)
+                    SELECT gen_random_uuid(),id_rol,'guia@example.test','hash-fixture','Guía','Práctica','ACTIVO'
+                    FROM lamontana.rol WHERE codigo='CLIENTE' RETURNING id_usuario
+                    """,Long.class);
+            db.update("""
+                    INSERT INTO lamontana.tutorial_progreso(id_usuario,recorrido,version_lecciones,intento,revision,estado,pasos_completados,elecciones)
+                    VALUES (?,'cliente',2,1,4,'PAUSADO',1,'{"ficha":"impresiones","nombreMara":"2"}')
+                    """,cuenta);
+            db.update("""
+                    INSERT INTO lamontana.tutorial_operacion(id_usuario,recorrido,version_lecciones,operacion,solicitud)
+                    VALUES (?,'cliente',2,gen_random_uuid(),'{"accion":"pausar","elecciones":{}}')
+                    """,cuenta);
+            var avance = db.queryForMap("SELECT * FROM lamontana.tutorial_progreso");
+            var recibo = db.queryForMap("SELECT * FROM lamontana.tutorial_operacion");
+            arrancar(pg);
+            assertThat(db.queryForMap("SELECT * FROM lamontana.tutorial_progreso"))
+                    .containsAllEntriesOf(avance).containsEntry("segmento",null).hasSize(avance.size()+1);
+            assertThat(db.queryForMap("SELECT * FROM lamontana.tutorial_operacion")).isEqualTo(recibo);
+        }
+    }
+
     @Test
     void actualizaDesdeV43YV45ConservandoPedidosPagosYSoporte() throws Exception {
         try (var remoto = EmbeddedPostgres.builder().start(); var v45 = EmbeddedPostgres.builder().start()) {

@@ -148,6 +148,70 @@ export const ownerChapters: Chapter[] = [
       {key:"precioRetirado",title:"Consultar una ficha sin tarifa vigente",intro:"Retirá la tarifa A4 de este ejercicio y volvé a consultar la publicación.",fields:[check("retirarTarifa","Retirar la tarifa A4 de práctica","La ficha seguirá visible con su foto y su descripción.")],action:"Retirar tarifa y abrir la ficha",result:"Publicación 1 · Impresiones ahora invita a consultar el precio. Terminaste el recorrido del propietario."}]},
 ];
 export const ownerLessons = ownerChapters.map(({id,title,intro}) => [id,title,intro] as const);
+
+// Cada bloque agrupa los campos que responden a la misma pregunta. El primer
+// campo delimita el comienzo del bloque dentro del formulario de la práctica.
+type FieldSegment = {id: string; first: string; title: string; explanation: string};
+function block(id: string, first: string, title: string, explanation: string): FieldSegment {
+  return {id, first, title, explanation};
+}
+export const ownerFieldSegments: Record<string, FieldSegment[]> = {
+  sucursalDatos: [
+    block("identificacion","sucCodigo","Cómo reconocer la sucursal","Usá **SUR-01** como código interno. Queda fijo después del alta. El nombre **Taller Sur** es el que reconocerá el cliente al elegir dónde retirar."),
+    block("direccion","sucCalle","Dónde va a retirar el cliente","Cargá **Olmo 120, La Plata**, provincia de Buenos Aires y código postal 1900. La provincia determina el **huso horario** con el que se mostrarán las horas de atención."),
+  ],
+  sucursalCreada: [
+    block("horarios","sucLunes","Cuándo atiende el local","Habilitá el **lunes** y elegí la apertura de las **09:00**. El cierre propuesto de las 08:00 quedaría antes de abrir. Corregilo a las **17:00**."),
+    block("matriz","sucPropuesta","Qué significa proponer la casa matriz","La matriz aporta el calendario de preparación. Proponé **Taller Sur** para poder elegirla luego en el configurador. Creá la sucursal y comprobá el resultado en la línea de tiempo."),
+  ],
+  papelActivo: [block("papel-activo","papelTam","El papel que vas a ofrecer","El **tamaño** son las dimensiones de la hoja y el **gramaje** indica el peso por metro cuadrado. Habilitá A4 de 80 g/m² para poder seleccionarlo al fijar el precio.")],
+  servicioCreado: [block("servicio-creado","servNombre","El trabajo que pide el cliente","Creá el servicio **Impresión**. El tipo de trabajo permite tarifarlo por papel y por caras. En el próximo paso definirás cuánto cuesta una carilla.")],
+  precioAplicado: [
+    block("variante","precioModo","A qué trabajo se aplica la tarifa","Elegí **Blanco y negro** y **A4 · 80 g/m²**. La combinación identifica el trabajo que el sistema podrá cotizar."),
+    block("importes","precioBase","Cuánto cuesta una cara impresa","Ingresá **10 ARS por carilla** a simple faz. En doble faz el taller cobra por cada cara impresa. Aplicá la tarifa al borrador para revisar su cobertura."),
+  ],
+  precioVigente: [block("precio-vigente","ofertaImpresion","Hacer vigente la tarifa","Confirmá que **Impresión con la tarifa A4** forme parte de la oferta. Al guardar la nueva configuración, las próximas cotizaciones podrán usar el precio de $10 por carilla.")],
+  modeloAbierto: [block("modelo-abierto","","Dónde se preparan las reglas","La tarifa ya está vigente. Ahora creá el **borrador operativo** donde vas a elegir cómo revisar, producir y entregar los pedidos.")],
+  modeloGuardado: [block("modelo-guardado","modeloHumano","Quién aprueba los pedidos","Elegí **Revisión humana**. Cuando un cliente confirme, el pedido aparecerá en **Pendientes de revisión** hasta que alguien del taller revise el archivo.")],
+  pagosGuardados: [
+    block("medio","pagoMedio","Cómo se paga el trabajo","Elegí **Transferencia** y copiá las instrucciones ficticias. Ese dato indica al cliente cómo hacer el pago."),
+    block("sena","pagoSena","Qué queda pendiente de cobro","Sobre un trabajo de **$10**, una seña del **20 %** corresponde a $2. Elegí el saldo de **$8** y guardá las reglas. El taller comprobará la acreditación de la transferencia."),
+  ],
+  equipoGuardado: [
+    block("equipo","equipoNombre","Qué pedidos puede imprimir el equipo","Registrá **Laser Sur** con capacidad A4 en blanco y negro. Así cubre la variante que ofreciste en la tarifa."),
+    block("asignacion","equipoAsignacion","Quién elige la impresora","Con **asignación manual**, el personal elige un equipo compatible para cada trabajo. Confirmá esa modalidad y guardá el recurso."),
+  ],
+  matrizLista: [block("matriz-lista","matrizSede","Desde qué sede se calcula la preparación","Confirmá **Taller Sur** como casa matriz y copiá su horario. El lunes de 09:00 a 17:00 queda disponible como tiempo de preparación.")],
+  entregaLista: [
+    block("retiro","retiroActivo","Cuándo puede pasar el cliente","Habilitá el **retiro en Taller Sur** y elegí la franja del lunes de 15:00 a 17:00, cuando hay personal en el mostrador."),
+    block("cupo","retiroCupo","Cuántos pedidos admite la franja","El cupo cuenta **pedidos completos**. Ingresá 3 para admitir tres retiros en la franja. Cada plaza se reserva al crear un pedido."),
+  ],
+  conflictoUbicado: [block("conflicto-ubicado","bloqueoDestino","Leer el bloqueo antes de activar","Laser Sur está fuera de servicio. La tarifa A4 quedó sin equipo compatible. Abrí **Recursos e impresoras** para corregir la causa.")],
+  conflictoResuelto: [block("conflicto-resuelto","bloqueoEquipo","Recuperar la capacidad del taller","El técnico ya verificó la impresora de práctica. Volvé a habilitar **Laser Sur** y repetí la revisión para saber si el bloqueo quedó resuelto.")],
+  versionActiva: [block("version-activa","avisoLeido","Comprobar qué vas a activar","Con **cero bloqueos** ya podés activar. La advertencia recuerda que hay una sola impresora compatible. Revisala y autorizá la activación de práctica para usar las reglas desde ahora.")],
+  cotizacionLista: [
+    block("coti-papel","cotiPapel","Cuánto cuesta este PDF","Una carilla a simple faz usa una unidad de la tarifa. Elegí **A4 · 80 g/m²** y comprobá que una copia cuesta **$10 ARS**."),
+    block("coti-retiro","cotiRetiro","Dónde y cuándo se puede retirar","Buscá la franja que preparaste en **Taller Sur**. Consultar esta cotización permite ver el retiro y conserva el cupo hasta que el cliente confirme."),
+  ],
+  pedidoEncontrado: [block("pedido-encontrado","pedidoBandeja","Identificar el trabajo pendiente","Elegí el **número de pedido** que encontraste en la bandeja y abrí su detalle. Usá ese número para seguir el mismo trabajo cuando cambie de estado.")],
+  tableroLeido: [block("tablero-leido","tableroActualizar","Comprobar la información del pedido","Un **guion** pide volver a consultar el dato. Para conocer el dinero acreditado, abrí el **detalle de pagos**. El importe del trabajo y el cobro son datos diferentes.")],
+  personalListo: [block("personal-listo","personalSede","Qué tareas puede hacer la empleada","Elegí **Taller Sur** para indicar el lugar de trabajo. El permiso **Gestionar pedidos** habilita la revisión de archivos de esa sucursal.")],
+  identidadLista: [
+    block("nombre-contacto","webNombre","Cómo te encuentra el visitante","Usá **Pliego Sur** como nombre público y cargá el contacto ficticio del taller. El WhatsApp permite consultar a la imprenta desde la portada."),
+    block("fotos","webPortada","Qué muestra cada foto","La **portada** presenta la imprenta. La **foto de la ficha** ayuda a reconocer un producto o servicio. Elegí ambas, compará sus imágenes y guardá el borrador."),
+  ],
+  catalogoListo: [
+    block("referencia","webRef","De dónde sale el precio publicado","Vinculá la ficha Impresiones con la tarifa **A4 B/N · Simple faz**. Esa referencia es la que alimenta el precio «Desde» de la vidriera."),
+    block("fichas","webOrden","Cómo se presentan las categorías","Destacá primero **Impresiones**. Mostrá también **Folletos** para que el visitante pueda consultar el precio aunque falte una tarifa."),
+  ],
+  webComparada: [block("web-comparada","webBorrador","Reconocer la versión que estás viendo","Elegí la vista que muestra tus fotos y la tarifa configurada. **Borrador** permite revisar cómo quedaría el sitio antes de publicarlo.")],
+  webPublicada: [block("web-publicada","webConfirma","Qué verá cualquier visitante","Revisá la confirmación de **fichas, precios y contacto**. Publicar hace visible ese borrador a quienes abran la dirección de la imprenta.")],
+  webVisitada: [block("web-visitada","","Abrir la vidriera publicada","Abrí la **publicación 1** como lo haría un visitante. Vas a poder reconocer la portada que elegiste y las dos categorías del catálogo.")],
+  precioNuevo: [block("precio-nuevo","webValor","Actualizar el precio de referencia","Cambiá la tarifa por carilla a **$12 ARS**. Se conserva la misma publicación porque el precio se consulta en la tarifa vigente.")],
+  precioVisible: [block("precio-visible","","Comprobar el cambio como visitante","Volvé a abrir la **publicación 1** para que consulte la tarifa actual y muestre el nuevo valor en la ficha Impresiones.")],
+  precioRetirado: [block("precio-retirado","retirarTarifa","Qué pasa cuando falta una tarifa","Retirá la referencia A4 del ejercicio y volvé a abrir la ficha. Conserva la foto y la descripción, y el precio pasa a **Consultá el precio**.")],
+};
+
 export function ownerExamples(paso: string): Record<string,string> {
   const state: Record<string,string> = {};
   for (const chapter of ownerChapters) {

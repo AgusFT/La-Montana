@@ -188,6 +188,43 @@ class TutorialIndividualIntegrationTest {
         assertThat(primeraEdicion(s)).isEqualTo(historico);
     }
 
+    @Test void segmentoPerteneceAlIntentoYAlCapituloSinAcreditarLaPractica() throws Exception {
+        String correo = "lectura-segmentos@example.test";
+        cuenta(correo,"CLIENTE");
+        cuenta("otra-lectura@example.test","CLIENTE");
+        var s = sesion(correo);
+        var otroEquipo = sesion(correo);
+        var otraCuenta = sesion("otra-lectura@example.test");
+        var v = paso(s,leer(s),"iniciar",Map.of());
+        assertThat(v.get("segmento").isNull()).isTrue();
+
+        var lectura = orden(s,v,"leer",Map.of("segmento","precios"));
+        var guardado = respuesta(post(s,lectura),200);
+        assertThat(guardado.get("segmento").asString()).isEqualTo("precios");
+        assertThat(guardado.get("elecciones")).isEqualTo(v.get("elecciones"));
+        assertThat(guardado.get("completados")).isEqualTo(v.get("completados"));
+        assertThat(respuesta(post(s,lectura),200)).isEqualTo(guardado);
+        assertThat(leer(otroEquipo)).isEqualTo(guardado);
+        assertThat(leer(otraCuenta).get("segmento").isNull()).isTrue();
+        respuesta(post(otroEquipo,orden(otroEquipo,v,"leer",Map.of("segmento","catalogo"))),409);
+        respuesta(post(s,orden(s,guardado,"leer",Map.of("segmento","saldo"))),400);
+        respuesta(post(s,orden(s,guardado,"leer",Map.of("ficha","folletos","segmento","precios"))),400);
+        respuesta(post(s,orden(s,guardado,"completar",Map.of())),400);
+        assertThat(leer(s)).isEqualTo(guardado);
+
+        v = paso(s,guardado,"pausar",Map.of());
+        respuesta(post(s,orden(s,v,"leer",Map.of("segmento","catalogo"))),409);
+        v = paso(otroEquipo,leer(otroEquipo),"retomar",Map.of());
+        assertThat(v.get("segmento").asString()).isEqualTo("precios");
+        v = paso(otroEquipo,v,"completar",Map.of("ficha","impresiones"));
+        assertThat(v.get("paso").asString()).isEqualTo("acceso");
+        assertThat(v.get("segmento").isNull()).isTrue();
+        v = paso(otroEquipo,v,"leer",Map.of("segmento","identidad"));
+        v = paso(s,v,"reiniciar",Map.of());
+        assertThat(v.get("segmento").isNull()).isTrue();
+        respuesta(post(s,lectura),409);
+    }
+
     @Test void autorizaCadaAccionConCuentaSesionCsrfYPermisoRevalidado() throws Exception {
         String correo = "tutorial-empleado@example.test";
         cuenta(correo,"EMPLEADO");
@@ -215,8 +252,14 @@ class TutorialIndividualIntegrationTest {
         jdbc.update("INSERT INTO lamontana.usuario_sucursal(id_usuario,id_sucursal) VALUES(?,?)",usuario,sucursal);
         jdbc.update("INSERT INTO lamontana.usuario_permiso(id_usuario,id_usuario_otorgante,id_permiso) SELECT ?,?,id_permiso FROM lamontana.permiso WHERE codigo='REGISTRAR_COBRO'",usuario,admin);
         assertThat(leer(s).get("permisos").toString()).contains("SUCURSAL_ACTIVA","REGISTRAR_COBRO");
+        v = paso(s,v,"leer",Map.of("segmento","operacion"));
+        assertThat(v.get("segmento").asString()).isEqualTo("operacion");
+        respuesta(post(s,orden(s,v,"leer",Map.of("segmento","derivacion"))),400);
         v = paso(s,v,"guardar",Map.of("cobro","hecho","importeCobro","21","medioCobro","efectivo"));
         jdbc.update("UPDATE lamontana.usuario_permiso SET fecha_revocacion=now() WHERE id_usuario=?",usuario);
+        assertThat(leer(s).get("segmento").isNull()).isTrue();
+        respuesta(post(s,orden(s,v,"leer",Map.of("segmento","operacion"))),400);
+        v = paso(s,v,"leer",Map.of("segmento","derivacion"));
         respuesta(post(s,orden(s,v,"completar",Map.of("cobro","hecho"))),403);
         v = paso(s,v,"pausar",Map.of());
         v = paso(s,v,"retomar",Map.of());
@@ -250,6 +293,7 @@ class TutorialIndividualIntegrationTest {
         v = leer(s);
         assertThat(v.get("revision").asLong()).isEqualTo(2);
         assertThat(v.get("paso").asString()).isEqualTo("sucursal");
+        v = paso(s,v,"leer",Map.of("segmento","identificacion"));
         v = paso(s,v,"guardar",Map.of("sucCodigo","SU","sucNombre","Taller"));
         assertThat(leer(s).get("elecciones").get("sucNombre").asString()).isEqualTo("Taller");
         respuesta(post(s,orden(s,v,"completar",Map.of())),400);
@@ -259,6 +303,7 @@ class TutorialIndividualIntegrationTest {
         respuesta(post(s,reutilizada),409);
         // El ejemplo conserva una edición parcial al volver al mismo capítulo.
         v = paso(s,v,"pausar",Map.of("sucNombre","Taller Sur"));
+        assertThat(leer(sesion(DUENO)).get("segmento").asString()).isEqualTo("identificacion");
         assertThat(leer(s).get("elecciones").get("sucNombre").asString()).isEqualTo("Taller Sur");
         v = paso(s,v,"retomar",Map.of());
         assertThat(v.get("completados").size()).isEqualTo(1);

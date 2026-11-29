@@ -10,7 +10,7 @@ import {OwnerScenario} from "./tutorial-owner";
 import {ClientScenario} from "./tutorial-client";
 import {StaffScenario} from "./tutorial-staff";
 
-type Action = "iniciar"|"retomar"|"pausar"|"reiniciar"|"guardar"|"completar";
+type Action = "iniciar"|"retomar"|"pausar"|"reiniciar"|"guardar"|"completar"|"leer";
 type Command = {version:2; accion:Action; elecciones:Record<string,string>; cuenta:string; paso:string; intento:number; revision:number; operacion:string};
 
 function RestartDialog({close,confirm}:{close:()=>void;confirm:()=>void}) {
@@ -28,6 +28,7 @@ export function PracticeWorkspace({initial,home,account}:{initial:PracticeState;
   const [ready,setReady]=useState(false);
   const [opened,setOpened]=useState(false);
   const [topic,setTopic]=useState<string|null>(null);
+  const [topicSegment,setTopicSegment]=useState<string|null>(null);
   const [example,setExample]=useState<Record<string,string>>({});
   const [topicDone,setTopicDone]=useState(false);
   const topicsButton=useRef<HTMLButtonElement>(null);
@@ -89,11 +90,11 @@ export function PracticeWorkspace({initial,home,account}:{initial:PracticeState;
       const next:unknown=await r.json();
       if (!isPracticeState(next)) throw new Error("No pudimos verificar el avance guardado.");
       latest.current=next;setProgress(next);
-      if (command.accion==="guardar" && (next.estado!=="ACTIVO" || next.intento!==command.intento || next.paso!==command.paso)) {
+      if ((command.accion==="guardar" || command.accion==="leer") && (next.estado!=="ACTIVO" || next.intento!==command.intento || next.paso!==command.paso)) {
         buffered.current={};afterSave.current=null;setOpened(false);setTopic(null);
         setNotice("El recorrido cambió en otra pestaña. Podés retomar tu avance actual.");
       }
-      if (command.accion!=="guardar") {
+      if (command.accion!=="guardar" && command.accion!=="leer") {
         setTopic(null);setShowIndex(false);
         setOpened(next.estado==="ACTIVO");
       }
@@ -135,7 +136,7 @@ export function PracticeWorkspace({initial,home,account}:{initial:PracticeState;
   function act(action:Action,choices:Record<string,string>={}) {
     if (retry || reloadRequired || afterSave.current) return;
     if (inFlight.current) {
-      if (inFlight.current!=="guardar") return;
+      if (inFlight.current!=="guardar" && inFlight.current!=="leer") return;
       if (action==="guardar") {
         Object.assign(buffered.current,choices);
         setEditing(previous=>({...previous,...choices}));
@@ -149,7 +150,7 @@ export function PracticeWorkspace({initial,home,account}:{initial:PracticeState;
   function consult(id:string) {
     if (busy || retry || reloadRequired) return;
     setExample(chapterExample(progress.recorrido,id));
-    setTopic(id);setTopicDone(false);setShowIndex(false);setNotice("");
+    setTopic(id);setTopicSegment(null);setTopicDone(false);setShowIndex(false);setNotice("");
   }
 
   function chooseTopic() {
@@ -214,9 +215,12 @@ export function PracticeWorkspace({initial,home,account}:{initial:PracticeState;
           </div>
           {topic && <p className="practice-notice">Practicás este tema con un ejemplo independiente. Tu recorrido conserva el avance que tenías al entrar.</p>}
           {topic && topicDone ? <section className="practice-scenario" aria-label="Resultado de la consulta"><h2>Práctica del capítulo completada</h2>
-            <div className="practice-actions"><button onClick={()=>consult(topic)}>Repetir el ejemplo</button><button onClick={returnToCourse}>Volver al recorrido</button></div></section> : <TutorialInstruction fallback={hint}>
-            <Scenario key={(topic?"tema:":"curso:")+displayed+":"+progress.intento} recorrido={progress.recorrido} paso={displayed}
-              elecciones={topic ? example : {...progress.elecciones,...editing}} permisos={progress.permisos} disabled={(busy && inFlight.current!=="guardar")||!!retry}
+            <div className="practice-actions"><button onClick={()=>consult(topic)}>Repetir el ejemplo</button><button onClick={returnToCourse}>Volver al recorrido</button></div></section> : <TutorialInstruction
+            key={(topic?"tema:":"curso:")+displayed+":"+progress.intento} fallback={hint}
+            saved={topic ? topicSegment : progress.segmento ?? null} busy={busy||!!retry||!!error}
+            onMove={id=>topic ? setTopicSegment(id) : act("leer",{segmento:id})}>
+            <Scenario recorrido={progress.recorrido} paso={displayed}
+              elecciones={topic ? example : {...progress.elecciones,...editing}} permisos={progress.permisos} disabled={(busy && inFlight.current!=="guardar" && inFlight.current!=="leer")||!!retry}
               onChoice={(key,value)=>{
                 if (topic) setExample(last=>({...last,[key]:value}));
                 else if ((editing[key]??progress.elecciones[key])!==value) act("guardar",{[key]:value});

@@ -19,23 +19,24 @@ import tools.jackson.databind.json.JsonMapper;
 @RequestMapping("/api/tutorial")
 public class TutorialController {
     public record Orden(Integer version, @NotNull UUID cuenta, @NotNull UUID operacion,
-            @NotNull @Pattern(regexp="iniciar|retomar|pausar|reiniciar|completar|guardar") String accion,
+            @NotNull @Pattern(regexp="iniciar|retomar|pausar|reiniciar|completar|guardar|leer") String accion,
             @NotNull @PositiveOrZero Long intento, @NotNull @PositiveOrZero Long revision,
             @NotBlank @Size(max=48) String paso,
             @NotNull @Size(max=32) Map<@NotBlank @Size(max=48) String,@NotNull @Size(max=256) String> elecciones) {}
     public record Anterior(String estado, long intento, List<String> completados, int total) {}
     public record Vista(int version, String recorrido, List<String> permisos, String estado, long intento, long revision,
-                        String paso, List<String> completados, Map<String,String> elecciones, Anterior anterior) {}
+                        String paso, List<String> completados, Map<String,String> elecciones, Anterior anterior, String segmento) {}
     private record Cuenta(long id, UUID codigo, String rol) {}
     private record Actor(long id, UUID codigo, String recorrido, List<String> permisos) {}
-    private record Guardado(long intento, long revision, String estado, int completados, Map<String,String> elecciones) {
-        static Guardado nuevo() { return new Guardado(0,0,"NUEVO",0,Map.of()); }
+    private record Guardado(long intento, long revision, String estado, int completados, Map<String,String> elecciones, String segmento) {
+        static Guardado nuevo() { return new Guardado(0,0,"NUEVO",0,Map.of(),null); }
 
         Vista vista(Actor actor, Anterior anterior) {
             var pasos = Lecciones.de(actor.recorrido());
-            String actual = pasos.get(Math.min(completados, pasos.size()-1)).nombre();
+            var actual = pasos.get(Math.min(completados, pasos.size()-1));
             var hechos = pasos.subList(0,completados).stream().map(Lecciones.Paso::nombre).toList();
-            return new Vista(Lecciones.VERSION,actor.recorrido(),actor.permisos(),estado,intento,revision,actual,hechos,elecciones,anterior);
+            String visible = Segmentos.admite(actor.recorrido(),actual,actor.permisos(),segmento) ? segmento : null;
+            return new Vista(Lecciones.VERSION,actor.recorrido(),actor.permisos(),estado,intento,revision,actual.nombre(),hechos,elecciones,anterior,visible);
         }
     }
     private static final String CLAVE = "id_usuario=? AND recorrido=? AND version_lecciones=?";
@@ -85,10 +86,10 @@ public class TutorialController {
     }
 
     private Guardado leerGuardado(Actor actor, boolean bloquear) {
-        String sql = "SELECT intento,revision,estado,pasos_completados,elecciones FROM lamontana.tutorial_progreso WHERE "
+        String sql = "SELECT intento,revision,estado,pasos_completados,elecciones,segmento FROM lamontana.tutorial_progreso WHERE "
                 + CLAVE + (bloquear ? " FOR UPDATE" : "");
         return jdbc.query(sql, (r,n) -> new Guardado(r.getLong(1),r.getLong(2),r.getString(3),r.getInt(4),
-                        JSON.readValue(r.getString(5), ELECCIONES)), actor.id(),actor.recorrido(),Lecciones.VERSION)
+                        JSON.readValue(r.getString(5), ELECCIONES),r.getString(6)), actor.id(),actor.recorrido(),Lecciones.VERSION)
                 .stream().findFirst().orElseGet(Guardado::nuevo);
     }
 
@@ -118,10 +119,10 @@ public class TutorialController {
             throw conflicto("El tutorial cambió en otra pestaña. Recargá para retomar la versión guardada.");
         var siguiente = transicion(actual,orden,actor);
         jdbc.update("""
-                UPDATE lamontana.tutorial_progreso SET intento=?,revision=?,estado=?,pasos_completados=?,elecciones=?::jsonb
+                UPDATE lamontana.tutorial_progreso SET intento=?,revision=?,estado=?,pasos_completados=?,elecciones=?::jsonb,segmento=?
                 WHERE id_usuario=? AND recorrido=? AND version_lecciones=?
                 """, siguiente.intento(),siguiente.revision(),siguiente.estado(),siguiente.completados(),
-                JSON.writeValueAsString(siguiente.elecciones()),actor.id(),actor.recorrido(),Lecciones.VERSION);
+                JSON.writeValueAsString(siguiente.elecciones()),siguiente.segmento(),actor.id(),actor.recorrido(),Lecciones.VERSION);
         if (orden.accion().equals("reiniciar")) {
             jdbc.update("DELETE FROM lamontana.tutorial_operacion WHERE " + CLAVE, actor.id(),actor.recorrido(),Lecciones.VERSION);
         }
@@ -141,11 +142,19 @@ public class TutorialController {
             case "iniciar", "reiniciar" -> {
                 boolean nuevo = actual.estado().equals("NUEVO");
                 if (orden.accion().equals("iniciar") != nuevo) throw conflicto("Comprobá el estado actual del tutorial.");
-                return new Guardado(actual.intento()+1,revision,"ACTIVO",0,Map.of());
+                return new Guardado(actual.intento()+1,revision,"ACTIVO",0,Map.of(),null);
             }
             case "retomar" -> {
                 if (!activo && !actual.estado().equals("PAUSADO")) throw conflicto("Este intento no se puede retomar.");
-                return new Guardado(actual.intento(),revision,"ACTIVO",actual.completados(),actual.elecciones());
+                return new Guardado(actual.intento(),revision,"ACTIVO",actual.completados(),actual.elecciones(),actual.segmento());
+            }
+            case "leer" -> {
+                if (!activo) throw conflicto("Primero abrí el tutorial para leer este segmento.");
+                var paso = Lecciones.de(actor.recorrido()).get(actual.completados());
+                String destino = orden.elecciones().get("segmento");
+                if (orden.elecciones().size() != 1 || !Segmentos.admite(actor.recorrido(),paso,actor.permisos(),destino))
+                    throw Lecciones.invalido("El segmento no está disponible para este capítulo.");
+                return new Guardado(actual.intento(),revision,actual.estado(),actual.completados(),actual.elecciones(),destino);
             }
             case "pausar", "guardar", "completar" -> {
                 if (!activo) throw conflicto("Primero abrí el tutorial para practicar.");
@@ -157,7 +166,7 @@ public class TutorialController {
                 String estado = actual.estado();
                 if (orden.accion().equals("pausar")) estado = "PAUSADO";
                 if (completados == lecciones.size()) estado = "COMPLETO";
-                return new Guardado(actual.intento(),revision,estado,completados,elecciones);
+                return new Guardado(actual.intento(),revision,estado,completados,elecciones,completar ? null : actual.segmento());
             }
             default -> throw Lecciones.invalido("Acción desconocida.");
         }

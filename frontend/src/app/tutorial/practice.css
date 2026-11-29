@@ -49,18 +49,31 @@
 .practice-actions {display:flex;gap:.6rem;flex-wrap:wrap;margin-top:1.4rem;}
 .practice-actions button,.practice-step-head>button,.practice-index-toggle,.practice-alert button {border:1px solid var(--pr-border);border-radius:7px;background:var(--pr-surface);color:var(--pr-ink);padding:.5rem .93rem;font-weight:650;}
 .practice-actions .practice-primary {background:var(--pr-action,#1c5c50);color:white;border-color:transparent;}
-.practice-step-head {display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px;}
-.practice-step-head h1 {font-size:clamp(1.7rem,3.6vw,2.65rem);}
+.practice-step-head {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px;}
+.practice-step-head>div {min-width:0;flex:1 1 16rem;}
+.practice-step-head h1 {font-size:clamp(1.7rem,3.6vw,2.65rem);overflow-wrap:anywhere;}
 .practice-step-head h1:focus {outline:none;}
 .practice-scenario {min-width:0;background:var(--pr-surface);border:1px solid var(--pr-border);border-radius:12px;padding:clamp(12px,2.3vw,30px);}
-.practice-instruction {margin:0 0 1rem;padding:.75rem 1rem;background:var(--pr-soft);border-inline-start:4px solid var(--ui-focus,#c48119);border-radius:6px;color:var(--pr-ink);}
-.practice-instruction-head {display:flex;align-items:baseline;justify-content:space-between;gap:.75rem;flex-wrap:wrap;}
-.practice-instruction p {margin:.4rem 0;max-width:85ch;}
-.practice-instruction button {padding:.2rem 0;border:0;background:transparent;color:var(--pr-link);font-size:.88rem;text-decoration:underline;text-underline-offset:.2em;}
-.practice-scenario[data-guided=true] [data-practice-target]:not(:focus-visible) {outline:2px solid var(--ui-focus,#c48119);outline-offset:2px;}
-.practice-scenario [data-practice-target],.practice-step-head h1 {scroll-margin-block-start:1rem;}
+.practice-scenario {position:relative;isolation:isolate;}
+.practice-shade {position:absolute;inset:0;width:100%;height:100%;overflow:hidden;border-radius:inherit;pointer-events:none;z-index:3;color:rgb(14 31 44 / 39%);}
+:root[data-theme=dark] .practice-shade {color:rgb(0 6 14 / 58%);}
+.practice-guide-slot {min-width:0;grid-column:1/-1;display:block;scroll-margin-block:1rem;margin-block:0 .85rem;}
+.practice-guide-slot .practice-instruction {display:block;margin:0;padding:clamp(.8rem,2vw,1.25rem);background:var(--pr-soft);border:1px solid var(--pr-border);border-inline-start:4px solid var(--ui-focus,#bf7e13);border-radius:8px;color:var(--pr-ink);text-align:start;font:400 1rem/1.5 system-ui,sans-serif;}
+.practice-instruction-head {display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;}
+.practice-instruction .practice-overline {margin:0;}
+.practice-guide-slot .practice-instruction h2 {margin:.4rem 0;color:var(--pr-ink);font:730 clamp(1.15rem,2vw,1.45rem)/1.2 system-ui,sans-serif;}
+.practice-guide-slot .practice-instruction p {margin:.4rem 0;max-width:76ch;color:var(--pr-ink);}
+.practice-guide-slot .practice-field-hint {font-size:.91rem;}
+.practice-instruction nav {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem;margin-top:.8rem;}
+.practice-guide-slot .practice-instruction button {padding:.48rem .85rem;border:1px solid var(--pr-border);border-radius:.45rem;background:var(--pr-surface);color:var(--pr-link);font:650 .91rem/1.4 system-ui,sans-serif;}
+.practice-guide-slot .practice-instruction-head button {background:transparent;border:0;text-decoration:underline;text-underline-offset:.18em;padding:.25rem .1rem;}
+.practice-guide-slot .practice-instruction .practice-guide-main {color:#fff;background:var(--pr-action);border-color:var(--pr-action);}
+.practice-guide-slot .practice-instruction button:disabled {opacity:.6;}
+.practice-scenario [data-guide-lit] {outline:2px solid var(--ui-focus,#bf7e13);outline-offset:2px;scroll-margin-block:1rem;}
+.practice-step-head h1 {scroll-margin-block-start:1rem;}
 @media (forced-colors:active) {
-  .practice-scenario[data-guided=true] [data-practice-target] {outline-color:Highlight;}
+  .practice-shade {display:none;}
+  .practice-scenario [data-guide-lit] {outline-color:Highlight;}
 }
 .practice-alert,.practice-notice {background:var(--pr-surface);color:var(--pr-ink);border:1px solid var(--pr-border);border-inline-start:4px solid #d39a35;border-radius:6px;padding:.65rem 1rem;margin:0 0 1rem;}
 .practice-dialog {border:1px solid var(--ui-border,#a9b8b4);border-radius:12px;padding:25px;width:min(480px,92vw);background:var(--ui-surface,white);color:var(--ui-text,#173348);}

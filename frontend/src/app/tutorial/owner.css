@@ -16,6 +16,8 @@
 .owner-metrics article > strong { font-size: 1.4rem; }
 .owner-link { border: 0; background: transparent; color: var(--staff-active); padding: .4rem .15rem; min-height: 36px; text-align: start; text-decoration: underline; }
 .owner-task { padding-block: .65rem; }
+.owner-field-group { display: grid; align-content: start; gap: .75rem; min-width: 0; }
+.owner-field-group + .owner-field-group { border-top: 1px solid var(--staff-line); padding-top: 1rem; }
 .owner-field input[type=text] { width: 100%; min-width: 0; min-height: 44px; padding: .55rem .6rem; font: inherit; font-weight: 450; color: var(--staff-ink); background: var(--staff-card); border: 1px solid var(--staff-line); border-radius: .5rem; }
 .owner-field small, .owner-check small { font-weight: 400; font-size: .84rem; }
 .owner-field [aria-invalid=true], .owner-check [aria-invalid=true] { outline: 2px solid var(--ui-danger,#b24336); }
@@ -26,5 +28,5 @@
 .owner-finish { border-top: 1px solid var(--staff-line); padding-block-start: .85rem; }
 @container (max-width: 28rem) {
   .owner-scenario .staff-fields { grid-template-columns: minmax(0,1fr); }
-  .owner-map .staff-primary { grid-column: 2 / -1; justify-self: start; }
+  .owner-map li button { grid-column: 2 / -1; justify-self: start; }
 }

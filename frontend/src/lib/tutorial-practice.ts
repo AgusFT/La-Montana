@@ -21,6 +21,7 @@ export type PracticeState = {
   intento:number;
   revision:number;
   paso:string;
+  segmento?:string|null;
   completados:string[];
   elecciones:Record<string,string>;
 };
@@ -43,6 +44,7 @@ export function isPracticeState(value:unknown): value is PracticeState {
   if (!value || typeof value!=="object") return false;
   const s=value as Partial<PracticeState>;
   if (s.version!==2 || !isPrevious(s.anterior) || !s.recorrido || !Object.hasOwn(lessons,s.recorrido)) return false;
+  if (s.segmento != null && typeof s.segmento !== "string") return false;
   const steps=lessons[s.recorrido].map(([id])=>id);
   return typeof s.paso==="string" && steps.includes(s.paso) && knownStatus(s.estado)
     && Number.isSafeInteger(s.intento) && Number.isSafeInteger(s.revision)
