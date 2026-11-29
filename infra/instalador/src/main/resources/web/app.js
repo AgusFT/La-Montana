@@ -97,9 +97,9 @@ function revision(){
  agregar("Carpeta",carpeta);agregar("Aplicación incluida",versionApp);agregar("Modo",modo()==="STANDARD"?"Standard":"Desarrollo");
  if(flujo==="nueva"){
   agregar("Operación",incompleta()?"Completar instalación inicial":"Instalar y crear cuentas");
-  agregar("Propietario",datos("propietario")["propietario.correo"]||"Datos enviados");agregar("SOPORTE",$("#crear-soporte").checked?(datos("soporte")["soporte.correo"]||"Datos enviados"):"No se creará una cuenta de soporte; podés crearla después desde la app");
+  agregar("Propietario",datos("propietario")["propietario.correo"]||"Datos enviados");agregar("SOPORTE",$("#crear-soporte").checked?(datos("soporte")["soporte.correo"]||"Datos enviados"):"Identidad reservada. Podés definir el acceso después desde la app");
   $("#ejecutar").textContent=ejecutado?"Instalación completada":"Instalar y crear cuentas";
-  $("#revision-aviso").textContent=$("#crear-soporte").checked?"Se preparará la aplicación y se crearán las cuentas pendientes. El acceso de SOPORTE queda bloqueado hasta su autorización desde la app.":"Se preparará la aplicación con el propietario. No hace falta una cuenta de soporte para usar La Montaña.";
+  $("#revision-aviso").textContent=$("#crear-soporte").checked?"Se preparará la aplicación y se crearán las cuentas pendientes. El acceso de SOPORTE queda bloqueado hasta su autorización desde la app.":"Se preparará la aplicación con el propietario. La identidad de soporte quedará reservada y bloqueada.";
  }else{
   agregar("Operación",$("#operacion-elegida").value==="reparar"?"Reparar":"Actualizar");agregar("Respaldo",datos("respaldo").respaldo||"—");
   $("#ejecutar").textContent=ejecutado?"Mantenimiento completado":"Respaldar y ejecutar mantenimiento";
@@ -210,7 +210,7 @@ const ayudas={
  lan:["Red local (LAN)","Permite que otros equipos de la misma red accedan a La Montaña. Requiere la IP local de esta PC y configurar su firewall en un paso posterior. No publica la app en Internet."],
  ip:["Dirección IP local","Identifica a esta PC dentro de tu red, por ejemplo 192.168.1.10. Debe pertenecer a una interfaz de esta computadora. Si cambia, el acceso puede dejar de funcionar hasta revisar la configuración."],
  propietario:["Propietario","Es la cuenta responsable del negocio. Usá un correo propio y una contraseña segura; esos datos se usarán para ingresar a La Montaña. Navegar por estos pasos todavía no crea la cuenta."],
- soporte:["SOPORTE de YG-Soluciones","Es una cuenta opcional y reservada para asistencia dentro de la app. Podés crearla ahora o después en Administración → Asistencia de YG Soluciones, confirmando la contraseña de un administrador del negocio. Queda bloqueada inicialmente. Un administrador puede autorizarla por hasta 24 horas y revocarla; sus acciones se auditan. No concede control remoto de esta PC."],
+ soporte:["SOPORTE de YG-Soluciones","La identidad de soporte se reserva al registrar al propietario. Como propietario, podés definir sus credenciales ahora o después en Administración → Asistencia de YG Soluciones. El acceso queda bloqueado hasta que autorices una intervención por hasta 24 horas. Podés revocarla en cualquier momento; sus acciones se auditan. No concede control remoto de esta PC."],
  mantenimiento:["Reparar o actualizar","Reparar repone componentes de la misma versión. Actualizar usa la versión de app incluida en este paquete, que debe ser posterior. Ambas operaciones conservan datos y exigen respaldo previo; no rebajan versiones."],
  respaldo:["Respaldo bruto","Es una copia de datos, archivos, configuración e imágenes con los servicios detenidos. Incluye credenciales: guardala en una carpeta privada fuera de la app. Se comprueba su integridad, pero esta versión aún no incorpora un procedimiento de restauración."],
  red:["Firewall y acceso","El firewall controla las conexiones que entran a la computadora. Esta acción habilita únicamente los puertos del acceso elegido; en Windows también prepara su reenvío a WSL2. No cambia tu router ni la configuración DNS."],

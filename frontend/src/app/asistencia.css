@@ -1,0 +1,175 @@
+.yg-help {
+  display: grid;
+  gap: 1rem;
+  max-width: 78rem;
+  color: var(--ui-text, #173449);
+}
+.yg-help h2,
+.yg-help h3,
+.yg-help p {
+  margin: 0 0 0.65rem;
+}
+.yg-help small,
+.yg-help dd,
+.yg-help .help-heading p {
+  color: var(--ui-muted, #50697b);
+}
+.yg-help .help-tabs,
+.help-heading,
+.help-amounts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+.yg-help .help-tabs {
+  border-bottom: 1px solid var(--ui-border, #cedce4);
+  padding-bottom: 0.75rem;
+}
+.yg-help button,
+.yg-help summary {
+  font: inherit;
+  cursor: pointer;
+}
+.yg-help button {
+  background: var(--ui-surface, #fff);
+  color: inherit;
+  border: 1px solid var(--ui-border, #bacad3);
+  border-radius: 0.45rem;
+  padding: 0.6rem 0.85rem;
+  min-height: 40px;
+}
+.yg-help button:hover,
+.yg-help button:focus-visible,
+.yg-help a:focus-visible {
+  outline: 2px solid var(--ui-primary, #17665f);
+  outline-offset: 1px;
+}
+.yg-help .help-tabs [aria-current],
+.yg-help form button {
+  background: #195e59;
+  border-color: #195e59;
+  color: white;
+  font-weight: 650;
+}
+.yg-help button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.yg-help .help-box {
+  padding: clamp(0.85rem, 2vw, 1.5rem);
+  border: 1px solid var(--ui-border, #cad8df);
+  border-radius: 0.7rem;
+  background: var(--ui-surface, #fff);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.help-heading {
+  justify-content: space-between;
+}
+.help-columns {
+  display: grid;
+  grid-template-columns: minmax(14rem, 1fr) minmax(0, 2fr);
+  gap: 1rem;
+  align-items: start;
+}
+.help-list {
+  display: grid;
+  gap: 0.45rem;
+}
+.help-list button {
+  display: grid;
+  text-align: left;
+  gap: 0.25rem;
+  overflow-wrap: anywhere;
+}
+.help-list button[aria-current] {
+  border-left: 4px solid #cf841b;
+}
+.yg-help form,
+.yg-help label,
+.yg-help fieldset {
+  display: grid;
+  gap: 0.45rem;
+}
+.yg-help form {
+  gap: 0.85rem;
+  margin: 0.7rem 0 1rem;
+  max-width: 45rem;
+}
+.yg-help form button {
+  justify-self: start;
+}
+.yg-help fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.yg-help input,
+.yg-help select,
+.yg-help textarea {
+  padding: 0.6rem;
+  border: 1px solid var(--ui-border, #99b0bc);
+  border-radius: 0.36rem;
+  background: var(--ui-surface, #fff);
+  color: inherit;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  font: inherit;
+}
+.yg-help summary {
+  text-decoration: underline;
+  padding: 0.4rem 0;
+}
+.help-detail section {
+  border-top: 1px solid var(--ui-border, #cad8df);
+  padding-top: 1rem;
+  margin-top: 1rem;
+}
+.help-related,
+.help-message a {
+  display: block;
+  margin: 0.4rem 0;
+  color: var(--ui-link, #175a84);
+  text-decoration: underline;
+}
+.help-message {
+  margin: 1rem 0;
+  padding: 0.4rem 0 0.4rem 0.9rem;
+  border-left: 3px solid var(--ui-border, #b6ced1);
+}
+.help-message p {
+  white-space: pre-wrap;
+}
+.record-number {
+  font-family: monospace;
+  font-size: 0.8rem;
+}
+.help-amounts div {
+  min-width: 7rem;
+  padding: 0.3rem 1rem 0.3rem 0;
+}
+.help-amounts dd {
+  margin: 0;
+  font-weight: 700;
+}
+.help-error,
+.help-notice {
+  border-left: 4px solid #bb7614;
+  padding: 0.65rem 1rem;
+  background: var(--ui-surface, #fff);
+}
+.help-notice {
+  border-color: #257b6d;
+}
+@media (max-width: 850px) {
+  .help-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .help-list {
+    max-height: 20rem;
+    overflow: auto;
+  }
+}

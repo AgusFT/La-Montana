@@ -21,7 +21,7 @@ La entrada principal es el paquete nativo de `infra/instalador`: `.deb` para Ubu
 1. Instalar el paquete nativo y abrir **LaMontanaInstalador**. Se abre Firefox o Chrome; si faltan, se ofrece Firefox incluido.
 2. Verificar dependencias. Usar la copia incluida, una descarga oficial o completar la instalación manual y volver a verificar. En Windows se prepara WSL2 y la distribución propia `LaMontana-Ubuntu` con Docker Engine.
 3. Elegir una carpeta exclusiva de instalación y **Modo Desarrollo**, con acceso solo desde esta PC por defecto. LAN requiere elegir expresamente una IP local.
-4. Elegir un puerto libre y crear las credenciales del propietario. El alta de SOPORTE es opcional y también está disponible después desde **Asistencia de YG Soluciones**. Cada contraseña la define el usuario. Abrir la dirección que muestra el asistente cuando los servicios estén saludables.
+4. Elegir un puerto libre y crear las credenciales del propietario. La instalación reserva una identidad técnica bloqueada. El propietario puede definir sus credenciales durante el asistente o desde **Asistencia de YG Soluciones**, donde autoriza y revoca cada intervención. Abrir la dirección que muestra el asistente cuando los servicios estén saludables.
 5. Para mantenimiento, seleccionar esa carpeta y el directorio local de respaldos. **Actualizar** usa la versión incluida; **Reparar** exige la misma versión. Siempre se detiene la app y se verifica una copia bruta antes de modificarla. La copia todavía no dispone de un procedimiento de restauración implementado.
 
 Standard necesita una base nueva, dominio/HTTPS, SMTP real y las verificaciones que explica el asistente. No transforma datos de prueba en producción. Su aceptación de extremo a extremo queda pendiente: no se presenta como producción validada.
@@ -62,7 +62,7 @@ Los volúmenes conservan base, archivos, correo, firmas e imágenes web. No usar
 
 ## Primera instalación y acceso
 
-El asistente crea al propietario durante la instalación y permite dar de alta la cuenta de soporte. El Compose de fuentes conserva su alta manual:
+El asistente crea al propietario y reserva la identidad técnica durante la instalación. El Compose de fuentes conserva su alta manual:
 
 1. Abrir `.env` localmente y copiar `SETUP_TOKEN` al formulario `/instalacion`. Ingresar nombre, apellido, correo y contraseña propios, de 12 a 128 caracteres. No hay un administrador predeterminado. Un token manual debe tener al menos 32 caracteres.
 2. Entrar por `/acceso`. La primera alta se cierra definitivamente; reiniciar o conservar el token no permite crear otro propietario.

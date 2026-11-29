@@ -56,7 +56,7 @@ const server=createServer(async(req,res)=>{
  assert.equal(calls.filter(([p])=>p==='/api/seleccionar').length,antes);await next();assert.match(await page.locator('#error-paso').innerText(),/examiná/);
  selectorCancel=true;await page.locator('#examinar-carpeta').click();await page.getByText('Selección cancelada.',{exact:true}).waitFor();assert.equal(await page.locator('#directorio').inputValue(),chosen);selectorCancel=false;
  await folder();await next();await active('opciones');await next();await active('propietario');await next();await active('propietario');await account('propietario');await next();await active('soporte');assert.equal(await page.locator('#crear-soporte').isChecked(),false);
- await next();await active('revision');assert.match(await page.locator('#revision-datos').innerText(),/No se creará/);
+ await next();await active('revision');assert.match(await page.locator('#revision-datos').innerText(),/Identidad reservada/);
  await page.locator('#anterior').click();await page.locator('#crear-soporte').check();await next();await active('soporte');await account('soporte');
  await page.locator('#crear-soporte').uncheck();assert.equal(await page.locator('[name="soporte.contrasena"]').inputValue(),'');assert.equal(await page.locator('[name="soporte.correo"]').isDisabled(),true);
  await page.locator('#crear-soporte').check();await account('soporte');await next();await active('revision');
@@ -94,5 +94,5 @@ const server=createServer(async(req,res)=>{
  instance={existe:false};await open();await active('equipo');await page.screenshot({path:process.env.UI_SCREENSHOT||'/tmp/lamontana-v3-escritorio.png',fullPage:true});
  await page.setViewportSize({width:683,height:500});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.screenshot({path:'/tmp/lamontana-v3-zoom200.png',fullPage:true});
  await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await help.click();await page.locator('#ayuda-ampliada').waitFor({state:'visible'});const box=await page.locator('#ayuda-ampliada').boundingBox();assert.ok(box.x>=0&&box.x+box.width<=390);await page.screenshot({path:'/tmp/lamontana-v3-movil.png',fullPage:true});
- assert.deepEqual(errors,[]);await browser.close();server.close();console.log('OK: soporte opcional, validación condicional, envío sin soporte, navegación, dependencias verdes con controles, carpeta recomendada, selector/cancelación, búsqueda/ampliación, mantenimiento, errores, secretos, ayudas y diseño adaptable. Datos simulados; no se ejecutó Standard.');
+ assert.deepEqual(errors,[]);await browser.close();server.close();console.log('OK: identidad técnica reservada, configuración opcional de credenciales, validación condicional, navegación, dependencias verdes con controles, carpeta recomendada, selector/cancelación, búsqueda/ampliación, mantenimiento, errores, secretos, ayudas y diseño adaptable. Datos simulados; no se ejecutó Standard.');
 })().catch(e=>{console.error(e);server.close();process.exit(1);});

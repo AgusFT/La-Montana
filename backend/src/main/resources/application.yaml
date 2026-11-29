@@ -20,6 +20,10 @@
 spring:
   application:
     name: lamontana
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   jackson:
     deserialization:
       accept-float-as-int: false
@@ -88,6 +92,8 @@ management:
         readiness:
           include: readinessState,db
 lamontana:
+  asistencia:
+    url: ${LM_YG_URL:}
   correo:
     remitente: ${SMTP_FROM:noreply@lamontana.local}
   instalacion:

@@ -83,6 +83,7 @@ public class IdentidadService implements UserDetailsService {
                 VALUES (?,(SELECT id_rol FROM lamontana.rol WHERE codigo='ADMIN_ADMIN'),?,?,?,?, 'ACTIVO',true)
                 RETURNING id_usuario
                 """, Long.class, UUID.randomUUID(), normalizar(alta.correo()), encoder.encode(alta.contrasena()), alta.nombre().strip(), alta.apellido().strip());
+        jdbc.execute("SELECT lamontana.reservar_soporte()");
         jdbc.update("UPDATE lamontana.inicializacion_sistema SET completada_en=now(),id_usuario_propietario=? WHERE unica", id);
         jdbc.update("INSERT INTO lamontana.evento_acceso (tipo,id_usuario) VALUES ('ALTA_PROPIETARIO',?)", id);
     }
@@ -116,11 +117,11 @@ public class IdentidadService implements UserDetailsService {
 
     public Perfil perfil(String correo) {
         return jdbc.queryForObject("""
-                SELECT u.codigo_publico,u.nombre,u.apellido,u.correo,r.codigo,u.correo_verificado_en IS NOT NULL AS verificado,u.debe_cambiar_contrasena
+                SELECT u.codigo_publico,u.nombre,u.apellido,u.correo,r.codigo,u.correo_verificado_en IS NOT NULL AS verificado,u.debe_cambiar_contrasena,u.es_administrador_propietario
                 FROM lamontana.usuario u JOIN lamontana.rol r USING (id_rol)
                 WHERE lower(u.correo)=? AND u.estado='ACTIVO' AND r.activo
                 """, (rs, row) -> new Perfil(rs.getObject("codigo_publico", UUID.class), rs.getString("nombre"),
-                rs.getString("apellido"), rs.getString("correo"), rs.getString("codigo"),rs.getBoolean("verificado"),rs.getBoolean("debe_cambiar_contrasena")), normalizar(correo));
+                rs.getString("apellido"), rs.getString("correo"), rs.getString("codigo"),rs.getBoolean("verificado"),rs.getBoolean("debe_cambiar_contrasena"),rs.getBoolean("es_administrador_propietario")), normalizar(correo));
     }
 
     public void registrarAcceso(String tipo, String correo) {
@@ -129,5 +130,5 @@ public class IdentidadService implements UserDetailsService {
 
     private String normalizar(String correo) { return correo == null ? "" : correo.strip().toLowerCase(Locale.ROOT); }
     public record EstadoInstalacion(boolean requierePropietario, boolean altaHabilitada) {}
-    public record Perfil(UUID codigoPublico, String nombre, String apellido, String correo, String rol, boolean correoVerificado, boolean debeCambiarContrasena) {}
+    public record Perfil(UUID codigoPublico, String nombre, String apellido, String correo, String rol, boolean correoVerificado, boolean debeCambiarContrasena, boolean propietario) {}
 }

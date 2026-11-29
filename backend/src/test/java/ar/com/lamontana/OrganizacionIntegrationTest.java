@@ -97,7 +97,7 @@ class OrganizacionIntegrationTest {
             assertThat(guia.get("recorrido").asString()).isEqualTo("empleado");
             assertThat(guia.get("estado").asString()).isEqualTo("NUEVO");
             assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.tutorial_progreso", Integer.class)).isZero();
-            assertThat(jdbc.queryForList("SELECT correo FROM lamontana.usuario", String.class))
+            assertThat(jdbc.queryForList("SELECT correo FROM lamontana.usuario WHERE NOT es_soporte", String.class))
                     .containsExactlyInAnyOrder("admin@example.test", "alice@example.test", "bob@example.test");
             assertThat(get(alice,"/api/operacion/contexto").body()).contains(a,"ACREDITAR_PAGO").doesNotContain(b);
             assertThat(get(bob,"/api/operacion/contexto").body()).contains(b).doesNotContain(a,"ACREDITAR_PAGO");

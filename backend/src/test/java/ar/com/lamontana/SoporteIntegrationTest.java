@@ -37,7 +37,7 @@ class SoporteIntegrationTest {
     }
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans={false,true})
-    void soporteOpcionalYAltaPosterior(boolean usarOtroAdministrador) throws Exception {
+    void identidadReservadaConfiguradaSoloPorPropietario(boolean usarOtroAdministrador) throws Exception {
         try(var pg=EmbeddedPostgres.builder().start();var app=new SpringApplicationBuilder(LaMontanaApplication.class).run("--server.port=0","--spring.datasource.url="+pg.getJdbcUrl("postgres","postgres"),"--spring.datasource.username=postgres","--spring.datasource.password=","--lamontana.instalacion.token="+TOKEN)){
             port=Integer.parseInt(app.getEnvironment().getProperty("local.server.port"));var jdbc=app.getBean(JdbcTemplate.class);
             var propietario=cuenta("admin@example.test");
@@ -47,7 +47,7 @@ class SoporteIntegrationTest {
             assertThat(instalar(JSON.writeValueAsString(Map.of("propietario",propietario)),TOKEN).statusCode()).isEqualTo(200);
             var estado=HttpClient.newHttpClient().send(HttpRequest.newBuilder(uri("/api/instalador/estado")).header("X-LaMontana-Instalacion",TOKEN).build(),HttpResponse.BodyHandlers.ofString());
             assertThat(JSON.readTree(estado.body()).get("cuentasCompletas").asBoolean()).isTrue();
-            assertThat(JSON.readTree(estado.body()).get("soporteExiste").asBoolean()).isFalse();
+            assertThat(JSON.readTree(estado.body()).get("soporteExiste").asBoolean()).isTrue();
             // El token local no permite crear después una cuenta que se omitió.
             assertThat(instalar(JSON.writeValueAsString(Map.of("propietario",propietario,"soporte",cuenta("soporte@example.test"))),TOKEN).statusCode()).isEqualTo(409);
             for(String rol:List.of("ADMIN_ADMIN","EMPLEADO","CLIENTE"))jdbc.update("INSERT INTO lamontana.usuario(codigo_publico,id_rol,correo,hash_contrasena,nombre,apellido,estado) SELECT ?,(SELECT id_rol FROM lamontana.rol WHERE codigo=?),?,hash_contrasena,'Otra','Persona','ACTIVO' FROM lamontana.usuario WHERE correo='admin@example.test'",UUID.randomUUID(),rol,rol.toLowerCase(Locale.ROOT)+"@example.test");
@@ -57,16 +57,22 @@ class SoporteIntegrationTest {
                 var ajeno=cliente();assertThat(login(ajeno,rol.toLowerCase(Locale.ROOT)+"@example.test").statusCode()).isEqualTo(200);
                 assertThat(post(ajeno,"/api/admin/soporte",alta).statusCode()).isEqualTo(403);
             }
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.usuario WHERE es_soporte AND soporte_sin_configurar AND estado='DESACTIVADO'",Integer.class)).isOne();
             String actor=usarOtroAdministrador?"admin_admin@example.test":"admin@example.test";
             var admin=cliente();assertThat(login(admin,actor).statusCode()).isEqualTo(200);
             assertThat(admin.send(HttpRequest.newBuilder(uri("/api/admin/soporte")).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(alta))).build(),HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(403);
+            if(usarOtroAdministrador){
+                assertThat(post(admin,"/api/admin/soporte",alta).statusCode()).isEqualTo(403);
+                assertThat(get(admin,"/api/admin/asistencia/tickets").statusCode()).isEqualTo(403);
+                return;
+            }
             alta.put("contrasenaActual","incorrecta");assertThat(post(admin,"/api/admin/soporte",alta).statusCode()).isEqualTo(400);alta.put("contrasenaActual",PASSWORD);
             alta.put("correo"," ADMIN@example.test ".strip());assertThat(post(admin,"/api/admin/soporte",alta).statusCode()).isEqualTo(409);alta.put("correo","soporte@example.test");
             alta.put("contrasena","corta");assertThat(post(admin,"/api/admin/soporte",alta).statusCode()).isEqualTo(400);alta.put("contrasena",PASSWORD);
             jdbc.update("UPDATE lamontana.usuario SET debe_cambiar_contrasena=true WHERE correo=?",actor);
             assertThat(post(admin,"/api/admin/soporte",alta).statusCode()).isEqualTo(403);
             jdbc.update("UPDATE lamontana.usuario SET debe_cambiar_contrasena=false WHERE correo=?",actor);
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.usuario WHERE es_soporte",Integer.class)).isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.usuario WHERE es_soporte AND NOT soporte_sin_configurar",Integer.class)).isZero();
             var primera=java.util.concurrent.CompletableFuture.supplyAsync(()->{try{return post(admin,"/api/admin/soporte",alta).statusCode();}catch(Exception e){throw new RuntimeException(e);}});
             var segunda=java.util.concurrent.CompletableFuture.supplyAsync(()->{try{return post(admin,"/api/admin/soporte",alta).statusCode();}catch(Exception e){throw new RuntimeException(e);}});
             assertThat(List.of(primera.join(),segunda.join())).containsExactlyInAnyOrder(200,409);
@@ -77,6 +83,9 @@ class SoporteIntegrationTest {
             assertThat(post(admin,"/api/admin/soporte/autorizar",Map.of("contrasena",PASSWORD,"motivo","Ayuda posterior","horas",1)).statusCode()).isEqualTo(200);
             assertThat(login(soporte,"soporte@example.test").statusCode()).isEqualTo(200);
             assertThat(post(soporte,"/api/admin/soporte",alta).statusCode()).isEqualTo(403);
+            assertThat(get(soporte,"/api/admin/asistencia/tickets").statusCode()).isEqualTo(403);
+            assertThat(post(admin,"/api/admin/soporte/rotar",Map.of("contrasenaActual",PASSWORD,"contrasena","NuevaTemporal123456")).statusCode()).isEqualTo(200);
+            assertThat(get(soporte,"/api/admin/configuracion").statusCode()).isEqualTo(401);
             assertThat(post(admin,"/api/admin/soporte/revocar",Map.of("contrasena",PASSWORD)).statusCode()).isEqualTo(200);
             assertThat(get(soporte,"/api/admin/configuracion").statusCode()).isEqualTo(401);
             assertThat(login(admin,actor).statusCode()).isEqualTo(200);

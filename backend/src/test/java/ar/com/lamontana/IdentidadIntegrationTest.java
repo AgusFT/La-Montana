@@ -85,8 +85,8 @@ class IdentidadIntegrationTest {
                 assertThat(List.of(first.get().statusCode(), second.get().statusCode())).containsExactlyInAnyOrder(201, 409);
 
                 var jdbc = app.getBean(JdbcTemplate.class);
-                assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.usuario", Integer.class)).isEqualTo(1);
-                assertThat(jdbc.queryForObject("SELECT hash_contrasena FROM lamontana.usuario", String.class))
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.usuario WHERE es_administrador_propietario", Integer.class)).isEqualTo(1);
+                assertThat(jdbc.queryForObject("SELECT hash_contrasena FROM lamontana.usuario WHERE es_administrador_propietario", String.class))
                         .startsWith("{pbkdf2@SpringSecurity_v5_8}").doesNotContain(PASSWORD);
                 assertThat(post(client, "/api/auth/login", "username=admin%40example.test&password=incorrecta", "application/x-www-form-urlencoded", csrf).statusCode()).isEqualTo(401);
                 String beforeLogin = cookie(cookies);

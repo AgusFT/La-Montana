@@ -34,6 +34,25 @@ class MigracionesDeInstalacionTest {
         }
     }
 
+    @Test void reservaUnaSolaIdentidadBloqueadaParaUnPropietarioInstaladoEnV48() throws Exception {
+        try (var pg = EmbeddedPostgres.builder().start()) {
+            preparar(pg.getPostgresDatabase(), 48);
+            var jdbc = new JdbcTemplate(pg.getPostgresDatabase());
+            long propietario = jdbc.queryForObject("""
+                INSERT INTO lamontana.usuario(codigo_publico,id_rol,correo,hash_contrasena,nombre,apellido,estado,es_administrador_propietario)
+                SELECT gen_random_uuid(),id_rol,'propietario@example.test','hash-existente','Propietario','Prueba','ACTIVO',true
+                  FROM lamontana.rol WHERE codigo='ADMIN_ADMIN' RETURNING id_usuario
+                """,Long.class);
+            jdbc.update("UPDATE lamontana.inicializacion_sistema SET completada_en=now(),id_usuario_propietario=?", propietario);
+            arrancar(pg);
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM lamontana.usuario WHERE es_soporte AND soporte_sin_configurar AND estado='DESACTIVADO'
+                    AND NOT lamontana.soporte_habilitado(id_usuario)
+                """,Integer.class)).isOne();
+            assertThat(jdbc.queryForObject("SELECT hash_contrasena FROM lamontana.usuario WHERE id_usuario=?",String.class,propietario)).isEqualTo("hash-existente");
+        }
+    }
+
     @Test void actualizaV47ConElIntentoParcialYLosRecibosDeLaGuiaAnterior() throws Exception {
         try (var pg = EmbeddedPostgres.builder().start()) {
             preparar(pg.getPostgresDatabase(),47);
@@ -101,8 +120,8 @@ class MigracionesDeInstalacionTest {
                       SELECT id_usuario,'ACCESO','administracion',200 FROM lamontana.usuario WHERE es_soporte;
                     """);
             String consultaSoporte = """
-                    SELECT to_jsonb(e) AS entorno, to_jsonb(s) AS cuenta, to_jsonb(p) AS propietario,
-                           to_jsonb(a) AS autorizacion, to_jsonb(h) AS evento, lamontana.soporte_habilitado(s.id_usuario) AS habilitado
+                    SELECT to_jsonb(e) AS entorno, (to_jsonb(s)-'soporte_sin_configurar') AS cuenta, (to_jsonb(p)-'soporte_sin_configurar') AS propietario,
+                           (to_jsonb(a)-'ticket_yg') AS autorizacion, to_jsonb(h) AS evento, lamontana.soporte_habilitado(s.id_usuario) AS habilitado
                     FROM lamontana.entorno_instalacion e CROSS JOIN lamontana.autorizacion_soporte a
                     JOIN lamontana.usuario s ON s.id_usuario=a.id_usuario_soporte
                     JOIN lamontana.usuario p ON p.id_usuario=a.id_usuario_habilitante

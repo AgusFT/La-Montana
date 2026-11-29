@@ -27,7 +27,7 @@ public class InstaladorController {
         // El bloqueo del alta del propietario cierra también este canal al completarla.
         identidad.crearPropietario(new IdentidadController.AltaPropietario(token,v.propietario().nombre(),v.propietario().apellido(),v.propietario().correo(),v.propietario().contrasena()));
         if(v.soporte()!=null)soporte.crear(v.soporte().nombre(),v.soporte().apellido(),v.soporte().correo(),v.soporte().contrasena());
-        return Map.of("mensaje",v.soporte()==null?"Propietario creado. Podés crear SOPORTE después desde la aplicación.":"Cuentas preparadas; SOPORTE permanece bloqueado hasta autorización del negocio.");
+        return Map.of("mensaje",v.soporte()==null?"Propietario creado. La identidad de soporte quedó reservada. Podés definir su acceso desde la aplicación.":"Cuentas preparadas; SOPORTE permanece bloqueado hasta que el propietario autorice la intervención.");
     }
     @PostMapping("/correo")
     public Map<String,String> probarCorreo(@RequestHeader("X-LaMontana-Instalacion") String recibido,@Valid @RequestBody PruebaCorreo v){autenticar(recibido);correo.enviarCodigo(v.destino(),"Comprobación SMTP del instalador",v.codigo());return Map.of("mensaje","Correo enviado; falta confirmar la recepción.");}

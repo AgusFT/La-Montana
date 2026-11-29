@@ -23,7 +23,7 @@
  * - [public] void cambiarClave(String email, String actual, String nueva)
  * - [private] void actualizarClave(Usuario u, String nueva, String tipo)
  * - [public] void revocar(long usuario)
- * - [private] Usuario usuario(String email)
+ * - [private] Usuario usuario(String email, boolean soloVerificacion)
  * - [private] void emitir(Usuario u, Tipo tipo)
  * - [private] Desafio validar(Usuario u, Tipo tipo, String token)
  * - [private] void consumir(Tipo tipo, Desafio d)
@@ -77,20 +77,20 @@ public class CredencialService {
 
     @Transactional
     public void solicitarVerificacion(String email) {
-        Usuario u=usuario(email);
+        Usuario u=usuario(email,true);
         if(u==null) throw error(HttpStatus.UNAUTHORIZED,"Iniciá sesión para continuar.");
         if(u.verificado()) return;
         emitir(u,Tipo.VERIFICACION);
     }
     @Transactional
     public void solicitarRecuperacion(String email) {
-        Usuario u=usuario(email);
+        Usuario u=usuario(email,false);
         if(u!=null) emitir(u,Tipo.RECUPERACION);
     }
     // Los intentos inválidos deben persistir aunque la respuesta sea un error de validación.
     @Transactional(noRollbackFor=ResponseStatusException.class)
     public void confirmarVerificacion(String email,String token) {
-        Usuario u=usuario(email);
+        Usuario u=usuario(email,true);
         if(u==null) throw invalido();
         Desafio desafio=validar(u,Tipo.VERIFICACION,token);
         consumir(Tipo.VERIFICACION,desafio);
@@ -99,7 +99,7 @@ public class CredencialService {
     }
     @Transactional(noRollbackFor=ResponseStatusException.class)
     public void recuperar(String email,String token,String nueva) {
-        Usuario u=usuario(email);
+        Usuario u=usuario(email,false);
         if(u==null) throw invalido();
         Desafio desafio=validar(u,Tipo.RECUPERACION,token);
         diferente(u,nueva);
@@ -108,7 +108,7 @@ public class CredencialService {
     }
     @Transactional
     public void cambiarClave(String email,String actual,String nueva) {
-        Usuario u=usuario(email);
+        Usuario u=usuario(email,false);
         if(u==null || !encoder.matches(actual,u.hash())) throw error(HttpStatus.BAD_REQUEST,"La contraseña actual no es correcta.");
         diferente(u,nueva);
         actualizarClave(u,nueva,"CONTRASENA_CAMBIADA");
@@ -124,12 +124,12 @@ public class CredencialService {
         for(Tipo tipo:Tipo.values()) jdbc.update("UPDATE lamontana."+tipo.tabla+" SET fecha_revocacion=now() WHERE id_usuario=? AND fecha_consumo IS NULL AND fecha_revocacion IS NULL",usuario);
         jdbc.update("UPDATE lamontana.autorizacion_configuracion SET fecha_revocacion=clock_timestamp() WHERE id_actor=? AND fecha_consumo IS NULL AND fecha_revocacion IS NULL",usuario);
     }
-    private Usuario usuario(String email) {
+    private Usuario usuario(String email,boolean soloVerificacion) {
         return jdbc.query("""
                 SELECT u.id_usuario,u.correo,u.hash_contrasena,u.correo_verificado_en IS NOT NULL AS verificado
                 FROM lamontana.usuario u JOIN lamontana.rol r USING(id_rol)
-                WHERE u.correo=? AND u.estado='ACTIVO' AND r.activo FOR UPDATE OF u
-                """,(rs,row)->new Usuario(rs.getLong(1),rs.getString(2),rs.getString(3),rs.getBoolean(4)),email.strip().toLowerCase(Locale.ROOT))
+                WHERE u.correo=? AND u.estado='ACTIVO' AND (? OR NOT u.es_soporte) AND r.activo FOR UPDATE OF u
+                """,(rs,row)->new Usuario(rs.getLong(1),rs.getString(2),rs.getString(3),rs.getBoolean(4)),email.strip().toLowerCase(Locale.ROOT),soloVerificacion)
                 .stream().findFirst().orElse(null);
     }
     private void emitir(Usuario u,Tipo tipo) {

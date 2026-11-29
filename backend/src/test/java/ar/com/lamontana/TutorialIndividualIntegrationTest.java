@@ -3,6 +3,7 @@ package ar.com.lamontana;
 import static org.assertj.core.api.Assertions.assertThat;
 import ar.com.lamontana.identidad.IdentidadController.AltaPropietario;
 import ar.com.lamontana.identidad.IdentidadService;
+import ar.com.lamontana.identidad.SoporteService;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import java.net.*;
 import java.net.http.*;
@@ -324,14 +325,12 @@ class TutorialIndividualIntegrationTest {
 
     @Test void rolAdministradorSinPropiedadYSoporteAutorizadoNoAccedenAlTutorialDelPropietario() throws Exception {
         String correo = "tutorial-soporte@example.test";
-        cuenta(correo,"ADMIN_ADMIN");
-        assertThat(get(sesion(correo).http(),RUTA).statusCode()).isEqualTo(403);
-        jdbc.update("UPDATE lamontana.usuario SET es_soporte=true WHERE correo=?",correo);
-        jdbc.update("""
-                INSERT INTO lamontana.autorizacion_soporte(id_usuario_soporte,id_usuario_habilitante,motivo,estado,fecha_inicio,fecha_fin)
-                SELECT u.id_usuario,o.id_usuario,'Prueba','VIGENTE',now(),now()+interval '1 hour'
-                FROM lamontana.usuario u CROSS JOIN lamontana.usuario o WHERE u.correo=? AND o.correo=?
-                """,correo,DUENO);
+        String admin = "tutorial-administrador@example.test";
+        cuenta(admin,"ADMIN_ADMIN");
+        assertThat(get(sesion(admin).http(),RUTA).statusCode()).isEqualTo(403);
+        var tecnico = app.getBean(SoporteService.class);
+        tecnico.crearDesdeApp(DUENO,CLAVE,"Soporte","Prueba",correo,CLAVE);
+        tecnico.autorizar(DUENO,CLAVE,"Prueba",1,null);
         var s = sesion(correo);
         assertThat(get(s.http(),RUTA).statusCode()).isEqualTo(403);
         assertThat(get(s.http(),"/api/admin/pagina-web/opciones").statusCode()).isEqualTo(200);

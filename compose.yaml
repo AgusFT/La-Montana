@@ -31,6 +31,7 @@ services:
       PDF_INSPECTOR_JAR: /app/app.jar
       CLAMAV_HOST: antivirus
       CLAMAV_PORT: "3310"
+      LM_YG_URL: ${LM_YG_URL:-}
       SETUP_TOKEN: ${SETUP_TOKEN:-}
       SESSION_COOKIE_SECURE: "false"
       SMTP_HOST: mailpit

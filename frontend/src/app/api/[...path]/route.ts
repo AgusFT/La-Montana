@@ -34,7 +34,7 @@ import { uuidPattern } from "@/lib/organization-types";
 
 const allowed: Record<string, readonly string[]> = {
   "tutorial": ["GET", "POST"],
-  "admin/soporte": ["GET", "POST"], "admin/soporte/autorizar": ["POST"], "admin/soporte/revocar": ["POST"],
+  "admin/soporte": ["GET", "POST"], "admin/soporte/autorizar": ["POST"], "admin/soporte/revocar": ["POST"], "admin/soporte/rotar": ["POST"],
   "setup/estado": ["GET"], "auth/csrf": ["GET"], "auth/me": ["GET"],
   "setup/propietario": ["POST"], "auth/login": ["POST"], "auth/logout": ["POST"], "auth/registro": ["POST"],
   "admin/pagina-web": ["GET"], "admin/pagina-web/borrador": ["PUT"], "admin/pagina-web/revision": ["GET"], "admin/pagina-web/publicar": ["POST"], "publico/pagina-web": ["GET"],
@@ -144,7 +144,15 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   const receivedMethods=path.length===4&&path[0]==="operacion"&&path[1]==="sucursales"&&uuidPattern.test(path[2])&&path[3]==="archivos"?["GET"]:null;
   const branchDeletion=path.length===4&&path[0]==="admin"&&path[1]==="sucursales"&&uuidPattern.test(path[2])&&path[3]==="eliminar"?["POST"]:null;
   const catalogServiceMethods=path[0]==="admin"&&path[1]==="catalogo"&&path[2]==="servicios"&&uuidPattern.test(path[3]??"")?(path.length===4?["DELETE"]:path.length===5&&path[4]==="estado"?["PUT"]:null):null;
-  const methods = preparedMethods ?? collectionResolution ?? catalogServiceMethods ?? branchDeletion ?? websiteMethods ?? rescheduleMethods ?? fulfillmentMethods ?? productionMethods ?? correctionMethods ?? orderAction ?? orderReview ?? orderMethods ?? orderQueue ?? proofMethods ?? paymentMethods ?? paymentQueue ?? receivedMethods ?? fileMethods ?? quoteMethods ?? rollbackMethods ?? copyMethods ?? historyMethods ?? scheduledReview ?? scheduledActivation ?? scheduleCancellation ?? activationMethods ?? reviewMethods ?? availabilityMethods ?? pointMethods ?? deliveryMethods ?? resourceMethods ?? (Object.hasOwn(allowed, route) ? allowed[route]
+  const supportRoute = path[0] === "admin" && path[1] === "asistencia";
+  const supportId = (id?:string) => /^[A-Za-z0-9_-]{1,100}$/.test(id ?? "");
+  const supportReceipt = supportRoute && path.length===5 && path[2]==="tickets" && supportId(path[3]) && ["receipts","attachments"].includes(path[4]);
+  const supportDownload = supportRoute && path.length===4 && path[2]==="attachments" && supportId(path[3]);
+  const supportMethods = supportRoute && path.length===3 && ["conexion","tickets"].includes(path[2]) ? ["GET"]
+    : supportRoute && path.length===3 && ["activar","credencial","validar","consultas"].includes(path[2]) ? ["POST"]
+    : supportDownload || supportRoute && path.length===4 && path[2]==="tickets" && supportId(path[3]) ? ["GET"]
+    : supportRoute && path[2]==="tickets" && supportId(path[3]) && (path.length===5 && ["messages","decision","receipts","attachments"].includes(path[4]) || path.length===7 && path[4]==="messages" && supportId(path[5]) && path[6]==="ack") ? ["POST"] : null;
+  const methods = supportMethods ?? preparedMethods ?? collectionResolution ?? catalogServiceMethods ?? branchDeletion ?? websiteMethods ?? rescheduleMethods ?? fulfillmentMethods ?? productionMethods ?? correctionMethods ?? orderAction ?? orderReview ?? orderMethods ?? orderQueue ?? proofMethods ?? paymentMethods ?? paymentQueue ?? receivedMethods ?? fileMethods ?? quoteMethods ?? rollbackMethods ?? copyMethods ?? historyMethods ?? scheduledReview ?? scheduledActivation ?? scheduleCancellation ?? activationMethods ?? reviewMethods ?? availabilityMethods ?? pointMethods ?? deliveryMethods ?? resourceMethods ?? (Object.hasOwn(allowed, route) ? allowed[route]
     : path.length === 3 && uuidPattern.test(path[2]) && path[0] === "admin" && ["empleados", "sucursales"].includes(path[1]) ? ["PUT"]
       : path.length === 3 && uuidPattern.test(path[2]) && path[0] === "operacion" && path[1] === "sucursales" ? ["GET"]
         : path.length === 4 && path[0] === "admin" && path[1] === "catalogo" && path[2] === "revisiones" && uuidPattern.test(path[3]) ? ["GET"] : path.length === 5 && path[0] === "admin" && path[1] === "catalogo" && path[2] === "programaciones" && uuidPattern.test(path[3]) && path[4] === "cancelar" ? ["POST"] : path.length === 5 && path[0] === "admin" && path[1] === "configuracion" && path[2] === "borradores" && uuidPattern.test(path[3]) && ["modelo", "pagos"].includes(path[4]) ? ["PUT"] : path.length === 6 && path[0] === "admin" && path[1] === "configuracion" && path[2] === "borradores" && uuidPattern.test(path[3]) && ((path[4] === "cancelacion" && ["solicitar", "confirmar", "revocar"].includes(path[5])) || (path[4] === "pagos" && path[5] === "simular")) ? ["POST"] : null);
@@ -176,16 +184,16 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
       if (request.headers.get("Content-Type")?.split(";")[0] !== "application/octet-stream") return error(415, "Enviá la imagen como archivo binario.");
       if (Number(request.headers.get("Content-Length") ?? 0) > maxUploadBytes) return error(413, "La imagen supera los 10 MiB.");
     }
-    if (binaryUpload || websiteUpload) {
-      const upload = await readUpload(request, websiteUpload ? "la imagen" : "el PDF");
+    if (binaryUpload || websiteUpload || supportReceipt) {
+      const upload = await readUpload(request, supportReceipt ? "el comprobante" : websiteUpload ? "la imagen" : "el PDF");
       if (upload instanceof Response) return upload;
       body = upload;
     } else body=["POST", "PUT"].includes(request.method)?await request.text():undefined;
     const maxBytes = route==="admin/pagina-web/borrador"?1048576:(route === "admin/catalogo/revisiones" || pointMethods || quoteMethods || correctionQuote || preparedMethods) ? 131072 : 16384;
     if (typeof body==="string" && new TextEncoder().encode(body).length > maxBytes) return error(413, "Los datos enviados son demasiado extensos.");
-    const query = route==="admin/pedidos" || websiteMethods || rescheduleMethods || orderMethods || orderQueue || historyMethods || quoteMethods || receivedMethods || paymentQueue || proofRoute ? new URL(request.url).search : "";
+    const query = supportRoute || route==="admin/pedidos" || websiteMethods || rescheduleMethods || orderMethods || orderQueue || historyMethods || quoteMethods || receivedMethods || paymentQueue || proofRoute ? new URL(request.url).search : "";
     const response = await fetch(`${base.replace(/\/+$/, "")}/api/${route}${query}`, {
-      method: request.method, headers, body, redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(binaryUpload?90000:binaryDownload||websiteMethods?30000:8000),
+      method: request.method, headers, body, redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(binaryUpload||supportReceipt?90000:binaryDownload||websiteMethods||supportRoute?30000:8000),
     });
     const resultHeaders = new Headers({ "Cache-Control": "no-store" });
     responseHeaders = resultHeaders;
@@ -205,9 +213,9 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
       resultHeaders.set("X-Content-Type-Options","nosniff");resultHeaders.set("Content-Security-Policy","default-src 'none'; sandbox");
       return new Response(response.body,{status:response.status,headers:resultHeaders});
     }
-    if(binaryDownload&&response.ok&&["application/pdf","image/png"].includes(contentType??"")){
+    if((binaryDownload || supportDownload)&&response.ok&&(supportDownload || ["application/pdf","image/png"].includes(contentType??""))){
       resultHeaders.set("X-Content-Type-Options","nosniff");resultHeaders.set("Content-Security-Policy","default-src 'none'; sandbox");
-      const disposition=response.headers.get("Content-Disposition");if(disposition)resultHeaders.set("Content-Disposition",disposition);
+      const disposition=response.headers.get("Content-Disposition");if(disposition)resultHeaders.set("Content-Disposition",disposition);else if(supportDownload)resultHeaders.set("Content-Disposition","attachment");
       return new Response(await response.arrayBuffer(),{status:response.status,headers:resultHeaders});
     }
     if (!contentType?.includes("application/json")) return error(502, "El sistema respondió con un formato inesperado.", resultHeaders);

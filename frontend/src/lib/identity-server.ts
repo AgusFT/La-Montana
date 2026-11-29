@@ -29,7 +29,7 @@ import { isRole, type Role } from "@/lib/roles";
 import { cookies } from "next/headers";
 
 export type SetupState = { requierePropietario: boolean; altaHabilitada: boolean };
-export type Profile = { codigoPublico: string; nombre: string; apellido: string; correo: string; rol: Role; correoVerificado: boolean; debeCambiarContrasena: boolean };
+export type Profile = { codigoPublico: string; nombre: string; apellido: string; correo: string; rol: Role; correoVerificado: boolean; debeCambiarContrasena: boolean; propietario?: boolean };
 
 async function getIdentityResource(path: "setup/estado" | "auth/me", cookie?: string) {
   const base = process.env.BACKEND_INTERNAL_URL;
