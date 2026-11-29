@@ -1,6 +1,6 @@
 "use client";
 
-import {useEffect, useRef, useState} from "react";
+import {useEffect, useEffectEvent, useRef, useState} from "react";
 import {chapterExample, lessons, roleTitles, roleIntros, isPracticeState, type PracticeState} from "@/lib/tutorial-practice";
 import {secureMutation, MutationError} from "@/lib/secure-mutation";
 import {MountainMark} from "./mountain-brand";
@@ -31,17 +31,16 @@ function Instruction({fallback}:{fallback:string}) {
 function RestartDialog({close,confirm}:{close:()=>void;confirm:()=>void}) {
   const ref=useRef<HTMLDialogElement>(null);
   useEffect(()=>{ref.current?.showModal();},[]);
-  return <dialog ref={ref} id="tutorial-restart-dialog" className="practice-dialog" aria-labelledby="restart-label" onClose={close}>
-    <h2 id="restart-label">¿Volver a empezar?</h2><p>Se reemplazarán tus elecciones de práctica y volverás al primer paso de este recorrido.</p>
-    <div className="practice-actions"><button autoFocus onClick={()=>ref.current?.close()}>Seguir con mi avance</button>
-      <button className="practice-primary" onClick={()=>{ref.current?.close();confirm();}}>Reiniciar tutorial</button></div>
+  return <dialog ref={ref} id="tutorial-restart-dialog" className="practice-dialog" aria-labelledby="restart-label" aria-describedby="restart-description" onClose={close}>
+    <h2 id="restart-label">¿Empezar de nuevo?</h2><p id="restart-description">Vas a volver al primer capítulo. Se reemplazarán el avance y las elecciones de este intento.</p>
+    <div className="practice-actions"><button autoFocus onClick={()=>ref.current?.close()}>Cancelar</button>
+      <button className="practice-primary" onClick={()=>{ref.current?.close();confirm();}}>Empezar de nuevo</button></div>
   </dialog>;
 }
 
 export function PracticeWorkspace({initial,home,account}:{initial:PracticeState;home:string;account:string}) {
   const [progress,setProgress]=useState(initial);
   const [ready,setReady]=useState(false);
-  useEffect(()=>setReady(true),[]);
   const [opened,setOpened]=useState(false);
   const [topic,setTopic]=useState<string|null>(null);
   const [example,setExample]=useState<Record<string,string>>({});
@@ -66,8 +65,23 @@ export function PracticeWorkspace({initial,home,account}:{initial:PracticeState;
   const [,title,hint]=sequence[Math.max(0,stepIndex)];
   const active=(opened && progress.estado==="ACTIVO") || !!topic;
   const complete=progress.estado==="COMPLETO";
+  const inProgress=progress.estado==="ACTIVO" || progress.estado==="PAUSADO";
   const role=roleTitles[progress.recorrido];
   const Scenario={cliente:ClientScenario, empleado:StaffScenario, propietario:OwnerScenario}[progress.recorrido];
+
+  const openPanelChoice=useEffectEvent((choice:string)=>{
+    if (choice==="#retomar" && inProgress) act("retomar");
+    if (choice==="#empezar-de-nuevo" && progress.estado!=="NUEVO") setRestart(true);
+  });
+  useEffect(()=>{
+    setReady(true);
+    const choice=window.location.hash;
+    if (choice==="#retomar" || choice==="#empezar-de-nuevo") {
+      // Tras usar el acceso del panel, recargar vuelve al selector del tutorial.
+      window.history.replaceState(window.history.state,"",window.location.pathname+window.location.search);
+      openPanelChoice(choice);
+    }
+  },[]);
 
   useEffect(()=>{
     if (active) focusStep.current?.focus({preventScroll:true});
@@ -161,7 +175,6 @@ export function PracticeWorkspace({initial,home,account}:{initial:PracticeState;
 
   function returnToCourse() {
     setTopic(null);setTopicDone(false);setShowIndex(false);setNotice("");
-    if (!opened && progress.estado!=="NUEVO" && !complete) act("retomar");
   }
 
   function renderIndex() {
@@ -199,13 +212,13 @@ export function PracticeWorkspace({initial,home,account}:{initial:PracticeState;
         {reloadRequired ? <p>Volvé a cargar el recorrido para comprobar tu cuenta y los permisos actuales.</p> : !active ? <>
           <div className="practice-intro">
             <div><p className="practice-overline">Manual interactivo · Edición 2</p>
-              <h1>{complete ? "Recorrido completado" : progress.estado==="NUEVO" ? "Tu tutorial de "+role.toLocaleLowerCase("es") : "Retomá tu práctica"}</h1>
-              <p>{complete ? "Podés volver a practicar cualquier capítulo desde el índice." : roleIntros[progress.recorrido]}</p>
+              <h1>{complete ? "Recorrido completado" : "Tu tutorial de "+role.toLocaleLowerCase("es")}</h1>
+              <p>{inProgress ? `Quedaste en «${title}». Podés retomar desde ahí o empezar desde el primer capítulo.` : complete ? "Podés volver a practicar cualquier capítulo desde el índice." : roleIntros[progress.recorrido]}</p>
               <p className="practice-caption">Trabajás con datos ficticios. Tu avance se guarda en tu cuenta.</p>
               <div className="practice-actions">{!complete &&
                 <button className="practice-primary" disabled={!ready||busy||!!retry} onClick={()=>act(progress.estado==="NUEVO"?"iniciar":"retomar")}>{progress.estado==="NUEVO"?"Empezar recorrido":"Retomar recorrido"}</button>}
-                <button disabled={!ready} onClick={chooseTopic}>Ver capítulos</button>
-                {progress.estado!=="NUEVO" && <button disabled={!ready||busy||!!retry} onClick={()=>setRestart(true)}>Reiniciar</button>}</div>
+                {progress.estado!=="NUEVO" && <button disabled={!ready||busy||!!retry} onClick={()=>setRestart(true)}>Empezar de nuevo</button>}
+                <button disabled={!ready} onClick={chooseTopic}>Ver capítulos</button></div>
             </div><img src="/tutorial/taller.webp" alt="Muestras de impresión y papeles de color del taller"/>
           </div>
         </> : <>
