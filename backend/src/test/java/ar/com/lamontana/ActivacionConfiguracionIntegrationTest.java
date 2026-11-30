@@ -512,6 +512,37 @@ class ActivacionConfiguracionIntegrationTest {
             status(post(punto,"/api/punto/recibir",Map.of("operacion",UUID.randomUUID(),"pedidos",items)),200);
         }
     }
+    @Test void despachoConjuntoValidaTodoElLoteYConservaUnSoloRecorrido() throws Exception {
+        prepararTresEntregas();
+        var cliente = particularCotizacion("despacho-conjunto");
+        var pedidos = new ArrayList<Map<String,Object>>();
+        for (int i = 0; i < 2; i++) {
+            var pedido = dejarListo(pedidoModalidad(cliente,"ENVIO_DOMICILIO",null),true);
+            var preparar = entregaComando(entregaVista(pedido));
+            preparar.put("accion","PREPARAR_ENVIO");
+            registrarProduccion(entregaRuta(pedido,true)+"/movimientos",preparar);
+            pedidos.add(Map.of("pedido",pedido.get("codigoPublico").asString(),"version",pedidoActual(pedido).get("version").asLong()));
+        }
+        var alta = post(admin,"/api/admin/empleados",Map.of("nombre","Repartidor","apellido","Lote",
+                "correo","repartidor-lote@example.test","contrasena",CLAVE,"sucursales",List.of(a),"permisos",List.of(),"repartidor",true));
+        status(alta,201);
+        var repartidor = JSON.readTree(alta.body()).get("codigoPublico").asString();
+        String ruta = "/api/operacion/entregas/lotes";
+        Map<String,Object> movimiento = Map.of("operacion",UUID.randomUUID(),"accion","SALIR_REPARTO","pedidos",pedidos,"repartidor",repartidor);
+        var segundo = pedidos.get(1);
+        var desactualizado = new HashMap<>(movimiento);
+        desactualizado.put("pedidos",List.of(pedidos.get(0),Map.of("pedido",segundo.get("pedido"),"version",(long)segundo.get("version")-1)));
+        long antes = contar("movimiento_entrega");
+        status(post(admin,ruta,desactualizado),409);
+        assertThat(contar("movimiento_entrega")).isEqualTo(antes);
+        var salida = registrarProduccion(ruta,movimiento);
+        var reintento = post(admin,ruta,movimiento);
+        status(reintento,200);
+        assertThat(JSON.readTree(reintento.body()).get("recorrido")).isEqualTo(salida.get("recorrido"));
+        assertThat(salida.get("cantidad").asInt()).isEqualTo(2);
+        assertThat(contar("recorrido_reparto")).isEqualTo(1);
+        assertThat(contar("movimiento_entrega")).isEqualTo(antes+2);
+    }
     private JsonNode validarEnDestino(JsonNode pedido,String codigo,HttpClient punto) throws Exception {
         var ruta=punto==null?entregaRuta(pedido,true)+"/validar":"/api/punto/pedidos/"+pedido.get("codigoPublico").asString()+"/validar-codigo";
         var respuesta=post(punto==null?admin:punto,ruta,validarEntrega(pedidoActual(pedido),codigo));
