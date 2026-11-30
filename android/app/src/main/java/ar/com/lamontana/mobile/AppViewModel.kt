@@ -42,6 +42,7 @@ data class AppUiState(
     val financePage: Int = 0,
     val pointUncertain: Boolean = false,
     val pointDetail: PointOrderDetail? = null,
+    val validatedPointCode: String? = null,
     val riderRoutes: List<RiderRoute> = emptyList(),
     val branchContext: BranchContext? = null,
     val branchId: String? = null,
@@ -181,11 +182,25 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
     }
 
     fun openPointOrder(order: PointOrder) = request({ api.pointOrderDetail(order.pedido) }) {
-        mutableState.value = state.value.copy(pointDetail = it, message = null)
+        mutableState.value = state.value.copy(pointDetail = it, validatedPointCode = null, message = null)
     }
 
     fun closePointOrder() {
-        if (!state.value.loading) mutableState.value = state.value.copy(pointDetail = null, error = null)
+        if (!state.value.loading) mutableState.value = state.value.copy(pointDetail = null, validatedPointCode = null, error = null)
+    }
+
+    fun validatePointCode(code:String){
+        val detail=state.value.pointDetail?:return
+        if(state.value.pointUncertain||!validCode(code))return
+        val key=listOf("POINT_CODE",detail.order.pedido,detail.order.version,code)
+        val operation=operationFor(key)
+        val body=JSONObject().put("operacion",operation).put("version",detail.order.version).put("codigo",code).toString()
+        request({JSONObject(api.secureRequest("/api/punto/pedidos/${detail.order.pedido}/validar-codigo","POST",body))}){response->
+            retry=null
+            val accepted=response.optBoolean("aceptado")
+            mutableState.value=state.value.copy(validatedPointCode=code.takeIf{accepted},
+                error=if(accepted)null else response.optString("mensaje","Código incorrecto."))
+        }
     }
 
     fun receivePointOrders(ids: Set<String>) {
@@ -203,20 +218,28 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
     fun deliverPointOrder(code: String, payment: PointPayment?) {
         val detail = state.value.pointDetail ?: return
         if (state.value.loading || state.value.pointUncertain) return
-        val transfer = payment?.medio=="TRANSFERENCIA"
-        if(!transfer && !validCode(code))return
-        val action=when {transfer->"avisos";payment!=null->"cobro-entrega";else->"entregar"}
+        if(payment?.medio=="TRANSFERENCIA"||state.value.validatedPointCode!=code||!validCode(code))return
+        val action=if(payment!=null)"cobro-entrega" else "entregar"
         val body=JSONObject().put("operacion",UUID.randomUUID().toString()).put("version",detail.order.version)
-            .put("confirmado",true)
-        if(!transfer)body.put("codigo",code)
+            .put("confirmado",true).put("codigo",code)
         payment?.let{body.put("importe",detail.order.saldo).put("medio",it.medio).put("referencia",it.referencia)
-            if(transfer)body.put("cuenta",it.destino) else body.put("destino","PUNTO_ENTREGA")}
+            .put("destino","PUNTO_ENTREGA")}
         sendPoint(PointCommand("/api/punto/pedidos/${detail.order.pedido}/$action",body.toString(),
-            if(transfer)"Transferencia informada. Pendiente de acreditación." else "Entrega confirmada."))
+            "Entrega confirmada."))
+    }
+    fun transferAndDeliverPointOrder(code:String,payment:PointPayment,pdf:String){
+        val detail=state.value.pointDetail?:return
+        if(state.value.loading||state.value.pointUncertain||state.value.validatedPointCode!=code||!validCode(code)
+            ||payment.medio!="TRANSFERENCIA"||payment.destino.isBlank()||payment.referencia.isNullOrBlank()||pdf.isBlank())return
+        val body=JSONObject().put("operacion",UUID.randomUUID().toString()).put("version",detail.order.version)
+            .put("codigo",code).put("confirmado",true).put("importe",detail.order.saldo)
+            .put("cuenta",payment.destino).put("referencia",payment.referencia.trim()).put("pdf",pdf)
+        sendPoint(PointCommand("/api/punto/pedidos/${detail.order.pedido}/transferencia-entrega",body.toString(),
+            "Pedido entregado con comprobante. La transferencia sigue pendiente de verificación por la sucursal."))
     }
     fun releasePointOrderWithNotice(code:String,notice:String,pdf:String?){
         val detail=state.value.pointDetail?:return
-        if(state.value.loading||state.value.pointUncertain||!validCode(code)||detail.pendingNotice!=notice||(!detail.proofReady&&pdf==null))return
+        if(state.value.loading||state.value.pointUncertain||state.value.validatedPointCode!=code||!validCode(code)||detail.pendingNotice!=notice||(!detail.proofReady&&pdf==null))return
         val body=JSONObject().put("operacion",UUID.randomUUID().toString()).put("version",detail.order.version)
             .put("aviso",notice).put("codigo",code).put("confirmado",true)
         if(pdf!=null)body.put("pdf",pdf)
@@ -244,7 +267,7 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
         viewModelScope.launch {
             try{
                 val reply=withContext(Dispatchers.IO){api.secureRequest(command.path,"POST",command.body)}
-                if(command.path.endsWith("/entregar")||command.path.endsWith("/cobro-entrega")||command.path.endsWith("/entrega-con-aviso")||command.path.endsWith("/comprobante-entrega")){
+                if(command.path.endsWith("/entregar")||command.path.endsWith("/cobro-entrega")||command.path.endsWith("/entrega-con-aviso")||command.path.endsWith("/comprobante-entrega")||command.path.endsWith("/transferencia-entrega")){
                     val response=JSONObject(reply)
                     if(!response.getBoolean("aceptado")){
                         pendingPoint=null

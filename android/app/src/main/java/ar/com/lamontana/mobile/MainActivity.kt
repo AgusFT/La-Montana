@@ -117,6 +117,7 @@ fun LaMontanaApp(vm: AppViewModel = viewModel()) {
         MobileDestination.POINT -> PointDeskScreen(
             state, vm::refreshPoint, vm::loadPointOrders, vm::openPointOrder,
             vm::closePointOrder, vm::receivePointOrders, vm::deliverPointOrder, vm::logout, vm::loadFinance,vm::sendPoint,vm::retryPoint,vm::releasePointOrderWithNotice,
+            vm::validatePointCode,vm::transferAndDeliverPointOrder,
         )
         MobileDestination.RIDER -> RiderDesk(state, vm::refreshRider, vm::presentRiderOrders, vm::riderAction, vm::logout)
         MobileDestination.BRANCH -> BranchDeskScreen(
@@ -205,6 +206,8 @@ private fun PointDeskScreen(
     onCommand:(ar.com.lamontana.mobile.data.PointCommand)->Unit = {},
     onRetry:()->Unit = {},
     onRelease:(String,String,String?)->Unit = {_,_,_->},
+    onValidateCode:(String)->Unit = {},
+    onTransfer:(String,PointPayment,String)->Unit = {_,_,_->},
 ) {
     val section = state.pointSection
     val point = state.point
@@ -250,7 +253,7 @@ private fun PointDeskScreen(
         }
     }
     if(!state.pointUncertain)state.pointDetail?.let {
-        PointOrderDialog(it, point?.nombre.orEmpty(), loading, state.error, onCloseOrder, onDeliver, onReceive, onCommand, onRelease)
+        PointOrderDialog(it, point?.nombre.orEmpty(), loading, state.error, state.validatedPointCode, onCloseOrder, onDeliver, onReceive, onCommand, onRelease,onValidateCode,onTransfer)
     }
 }
 
@@ -359,18 +362,22 @@ private fun PointOrderDialog(
     pointName: String,
     loading: Boolean,
     error: String?,
+    validatedCode: String?,
     onClose: () -> Unit,
     onDeliver: (String, PointPayment?) -> Unit,
     onReceive: (Set<String>) -> Unit,
     onCommand: (PointCommand) -> Unit,
     onRelease: (String,String,String?) -> Unit,
+    onValidateCode: (String) -> Unit,
+    onTransfer: (String,PointPayment,String) -> Unit,
 ) {
     val order = detail.order
-    val collect = order.recorrido == "DISPONIBLE_PUNTO" && detail.paymentMethods.isNotEmpty()
+    val collect = order.recorrido == "DISPONIBLE_PUNTO" && !detail.transferPending && detail.paymentMethods.isNotEmpty()
     val canDeliver = order.recorrido == "DISPONIBLE_PUNTO" && (detail.deliveryBlocks.isEmpty() || collect)
 
     var code by remember(order.pedido) { mutableStateOf("") }
     var pendingPdf by remember(order.pedido) { mutableStateOf<String?>(null) }
+    val codeVerified=code.length==8 && validatedCode==code
     var method by remember(order.pedido, detail.paymentMethods) {
         mutableStateOf(order.medio.takeIf { it in detail.paymentMethods } ?: detail.paymentMethods.firstOrNull().orEmpty())
     }
@@ -379,7 +386,7 @@ private fun PointOrderDialog(
     val transfer = collect && method == "TRANSFERENCIA"
     val balance = order.saldo.toBigDecimalOrNull()?.signum() == 1
     var showWork by remember(order.pedido) { mutableStateOf(false) }
-    val action = if(transfer)"Informar transferencia" else if (collect) "Confirmar cobro y entrega" else "Confirmar entrega"
+    val action = if(transfer)"Enviar comprobante y entregar" else if (collect) "Confirmar cobro y entrega" else "Confirmar entrega"
     AlertDialog(
         onDismissRequest = onClose,
         title = {
@@ -409,27 +416,30 @@ private fun PointOrderDialog(
                         "El rider debe presentar este pedido antes de que puedas confirmar la recepción."
                     })
                 }
-                if (detail.transferPending) {
+                if(order.recorrido=="DISPONIBLE_PUNTO") {
+                    OutlinedTextField(value=code,onValueChange={code=it.uppercase().trim().take(8)},
+                        label={Text("Código de entrega")},enabled=!loading && !codeVerified,
+                        singleLine=true,modifier=Modifier.fillMaxWidth())
+                    if(codeVerified) Text("Código verificado. Elegí cómo se recibe el pago.",color=Green,fontSize=13.sp,fontWeight=FontWeight.SemiBold)
+                    else Button(enabled=!loading && code.length==8,onClick={onValidateCode(code)}){Text(if(loading)"Verificando…" else "Verificar código")}
+                }
+                if (codeVerified && detail.transferPending) {
                     Text("Transferencia informada · pendiente de acreditación", color = Color(0xFF685223), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     detail.pendingNotice?.let { notice ->
                         if (!detail.proofReady) {
                             Text("Adjuntá una foto legible del comprobante que muestra el cliente. Se enviará a la sucursal.", fontSize = 12.sp)
                             TransferProofPicker(enabled = !loading, onProof = { pendingPdf = it })
-                            if(pendingPdf!=null) Text("Foto preparada para enviar con la entrega.",color=Green,fontSize=12.sp)
+                            if(pendingPdf!=null) Text("Comprobante preparado para enviar con la entrega.",color=Green,fontSize=12.sp)
                         } else {
                             Text("Comprobante recibido. El pago seguirá pendiente hasta que la sucursal lo verifique.", fontSize = 12.sp)
                         }
-                        if(detail.proofReady || pendingPdf!=null) {
-                            OutlinedTextField(value = code,onValueChange = { code = it.uppercase().trim().take(8) },
-                                label = { Text("Código de retiro") },enabled = !loading,singleLine = true,modifier = Modifier.fillMaxWidth())
-                        }
                     }
                 }
-                else if (order.recorrido == "DISPONIBLE_PUNTO" && order.saldo.toBigDecimalOrNull()?.signum() == 1 &&
+                else if (codeVerified && order.recorrido == "DISPONIBLE_PUNTO" && order.saldo.toBigDecimalOrNull()?.signum() == 1 &&
                     "TRANSFERENCIA" !in detail.paymentMethods && detail.accounts.isEmpty()) Text(
                     "Transferencia no disponible: Administración debe habilitar una cuenta del punto o de la sucursal de origen.",
                     color = Color(0xFF685223), fontSize = 13.sp)
-                if (collect) {
+                if (codeVerified && collect) {
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text("¿Cómo recibís ${money(order.saldo)}?", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         Text("El cliente eligió ${logisticsLabel(order.medio)} al pedir. Podés registrar cualquiera de estos medios.", color = Color(0xFF52677E), fontSize = 12.sp)
@@ -460,7 +470,9 @@ private fun PointOrderDialog(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        Text("Al informarla, volvé a abrir el pedido. Adjuntá una foto del comprobante y el código de retiro para entregarlo; la acreditación quedará pendiente de verificación.", color = Color(0xFF685223), fontSize = 12.sp)
+                        TransferProofPicker(enabled=!loading,onProof={pendingPdf=it})
+                        if(pendingPdf!=null) Text("Comprobante preparado: se enviará a la sucursal.",color=Green,fontSize=12.sp)
+                        Text("La foto o el PDF y la referencia informan el pago. La sucursal verificará la acreditación después de la entrega.", color = Color(0xFF685223), fontSize = 12.sp)
                     } else {
                         Text("Confirmá el cobro sólo cuando tengas el efectivo en el punto.", color = Color(0xFF52677E), fontSize = 12.sp)
                     }
@@ -468,14 +480,6 @@ private fun PointOrderDialog(
                 if (order.recorrido == "DISPONIBLE_PUNTO" && !collect) {
                     detail.deliveryBlocks.forEach { Text(it, color = Color(0xFF685223), fontSize = 12.sp) }
                 }
-                if (canDeliver && !transfer) OutlinedTextField(
-                    value = code,
-                    onValueChange = { code = it.uppercase().trim().take(8) },
-                    label = { Text("Código de entrega") },
-                    enabled = !loading,
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
                 if (detail.works.isNotEmpty() || detail.receipts.isNotEmpty()) {
                     TextButton(onClick = { showWork = !showWork }) { Text(if (showWork) "Ocultar trabajo y pagos" else "Ver trabajo y pagos anteriores") }
                     if (showWork) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -487,20 +491,16 @@ private fun PointOrderDialog(
             }
         },
         confirmButton = {
-            if(detail.transferPending && detail.pendingNotice!=null && order.recorrido=="DISPONIBLE_PUNTO")
-                Button(enabled=!loading && code.length==8 && (detail.proofReady||pendingPdf!=null),onClick={onRelease(code,detail.pendingNotice,pendingPdf)}){Text(if(loading)"Registrando…" else "Enviar y entregar")}
+            if(codeVerified && detail.transferPending && detail.pendingNotice!=null && order.recorrido=="DISPONIBLE_PUNTO")
+                Button(enabled=!loading && (detail.proofReady||pendingPdf!=null),onClick={onRelease(code,detail.pendingNotice,pendingPdf)}){Text(if(loading)"Registrando…" else "Enviar y entregar")}
             if (order.puedeRecibir) Button(enabled = !loading, onClick = { onReceive(setOf(order.pedido)) }) {
                 Text(if (loading) "Registrando…" else "Confirmar recepción")
             }
-            if (canDeliver) Button(
-                enabled = !loading && (if(transfer) destination.isNotBlank() && reference.isNotBlank() else code.length == 8),
+            if (canDeliver && codeVerified && !detail.transferPending) Button(
+                enabled = !loading && (!transfer || destination.isNotBlank() && reference.isNotBlank() && pendingPdf!=null),
                 onClick = {
-                    val payment = if (!collect) null else PointPayment(
-                        method,
-                        if (transfer) destination else "PUNTO_ENTREGA",
-                        reference.trim().takeIf { transfer },
-                    )
-                    onDeliver(code, payment)
+                    if(transfer) onTransfer(code,PointPayment("TRANSFERENCIA",destination,reference.trim()),requireNotNull(pendingPdf))
+                    else onDeliver(code,if(collect)PointPayment(method,"PUNTO_ENTREGA",null) else null)
                 },
             ) {
                 Text(if (loading) "Registrando…" else action)
@@ -521,6 +521,10 @@ private fun TransferProofPicker(enabled:Boolean,onProof:(String)->Unit){
         runCatching {
             val source=requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
             require(source.isNotEmpty() && source.size<=10*1024*1024)
+            if(source.size>=5 && source.copyOfRange(0,5).contentEquals("%PDF-".toByteArray())){
+                require(source.size<=2097152)
+                error="";onProof(Base64.encodeToString(source,Base64.NO_WRAP));return@runCatching
+            }
             val options=BitmapFactory.Options().apply { inJustDecodeBounds=true }
             BitmapFactory.decodeByteArray(source,0,source.size,options)
             require(options.outWidth>0 && options.outHeight>0)
@@ -537,9 +541,9 @@ private fun TransferProofPicker(enabled:Boolean,onProof:(String)->Unit){
                 require(output.size() in 1..2097152)
                 error="";onProof(Base64.encodeToString(output.toByteArray(),Base64.NO_WRAP))
             }finally{pdf.close();bitmap.recycle()}
-        }.onFailure{error="No pudimos preparar la imagen. Elegí una foto legible de hasta 10 MiB."}
+        }.onFailure{error="No pudimos preparar el comprobante. Elegí una foto de hasta 10 MiB o un PDF de hasta 2 MiB."}
     }
-    val picker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->if(uri!=null)prepare(uri)}
+    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)prepare(uri)}
     val camera=rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()){saved->
         val uri=cameraUri
         if(saved && uri!=null)prepare(uri)
@@ -552,7 +556,7 @@ private fun TransferProofPicker(enabled:Boolean,onProof:(String)->Unit){
             val uri=FileProvider.getUriForFile(context,"${context.packageName}.proofs",file)
             cameraFile=file;cameraUri=uri;camera.launch(uri)
         }.onFailure{error="No pudimos abrir la cámara."}}){Text("Sacar foto")}
-        TextButton(enabled=enabled,onClick={picker.launch("image/*")}){Text("Elegir imagen")}
+        TextButton(enabled=enabled,onClick={picker.launch(arrayOf("image/*","application/pdf"))}){Text("Elegir foto o PDF")}
     }
     if(error.isNotBlank())Text(error,color=Color(0xFFB3261E),fontSize=12.sp)
 }
