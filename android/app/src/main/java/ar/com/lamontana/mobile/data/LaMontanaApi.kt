@@ -67,7 +67,7 @@ class LaMontanaApi(private val baseUrl: String = BuildConfig.API_BASE_URL.trimEn
         )
     }
 
-    fun pointOrders(section: PointSection, text: String, page: Int): PointPage {
+    fun pointOrders(section: PointSection, text: String, page: Int, period: String = "HOY"): PointPage {
         require(section != PointSection.FINANCE)
         val state = when (section) {
             PointSection.ARRIVING -> "POR_LLEGAR"
@@ -75,8 +75,9 @@ class LaMontanaApi(private val baseUrl: String = BuildConfig.API_BASE_URL.trimEn
             PointSection.DELIVERED -> "ENTREGADOS"
             PointSection.FINANCE -> error("Finanzas usa su propio contrato.")
         }
-        val body = JSONObject().put("estado", state).put("texto", text.trim()).put("pagina", page).toString()
-        val result = JSONObject(secureRequest("/api/punto/pedidos/buscar", "POST", body))
+        val body = JSONObject().put("estado", state).put("texto", text.trim()).put("pagina", page)
+        if (section == PointSection.DELIVERED) body.put("periodo", period)
+        val result = JSONObject(secureRequest("/api/punto/pedidos/buscar", "POST", body.toString()))
         val rows = result.getJSONArray("pedidos")
         return PointPage(List(rows.length()) { pointOrder(rows.getJSONObject(it)) }, result.getInt("total"), result.getInt("pagina"))
     }
@@ -93,6 +94,7 @@ class LaMontanaApi(private val baseUrl: String = BuildConfig.API_BASE_URL.trimEn
         version = json.getLong("version"),
         puedeRecibir = json.optBoolean("puedeRecibir", false),
         franja = json.optString("franja"),
+        entregaDocumentada = json.optBoolean("entregaDocumentada"),
     )
 
     fun pointOrderDetail(id: String): PointOrderDetail {

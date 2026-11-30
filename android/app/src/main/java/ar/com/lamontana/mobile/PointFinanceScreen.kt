@@ -102,16 +102,17 @@ internal fun PointFinanceScreen(state:AppUiState,load:(Boolean,String,Int)->Unit
         Text("Movimientos del período",fontWeight=FontWeight.Bold,fontSize=18.sp)
         if(view.movements.isEmpty())Text("No hay movimientos en este período.")
         view.movements.forEach{m->OutlinedButton(enabled=enabled,onClick={detail=m},modifier=Modifier.fillMaxWidth()){
-            Text("PED-${m.order} · ${money(m.amount)}\n${m.state} · ${m.recipient}")
+            Text("PED-${m.order} · ${money(m.amount)}\n${if(m.documentedDelivery) "Entrega con comprobante registrada" else m.state} · ${m.recipient}")
         }}
         Row{if(state.financePage>0)TextButton(enabled=enabled,onClick={load(false,state.financePeriod,state.financePage-1)}){Text("Anteriores")}
             if((state.financePage+1)*25<view.total)TextButton(enabled=enabled,onClick={load(false,state.financePeriod,state.financePage+1)}){Text("Siguientes")}}
     }
     detail?.let{m->AlertDialog(onDismissRequest={detail=null},title={Text("PED-${m.order} · ${money(m.amount)}")},
         text={Column{
-            Text("${localMoment(m.date)}\n${m.method} · ${m.recipient}\n${m.state}\n${m.reference}")
+            Text("${localMoment(m.date)}\n${m.method} · ${m.recipient}\n${if(m.documentedDelivery) "Entrega documentada por el punto" else m.state}\n${m.reference}")
+            if(m.documentedDelivery) Text("Comprobante y referencia enviados a la imprenta. La acreditación se concilia en Caja.", fontSize=12.sp)
             var fileError by remember{mutableStateOf("")}
-            if(m.state=="PENDIENTE")ProofPicker("Adjuntar comprobante PDF","application/pdf",{file->
+            if(m.state=="PENDIENTE"&&!m.documentedDelivery)ProofPicker("Adjuntar comprobante PDF","application/pdf",{file->
                 detail=null
                 send(PointCommand("/api/punto/avisos/${m.id}/comprobante",JSONObject().put("operacion",UUID.randomUUID().toString()).put("pdf",file).toString(),"Comprobante guardado."))
             },{fileError=it})

@@ -36,6 +36,7 @@ data class AppUiState(
     val pointPage: PointPage = PointPage(emptyList(), 0, 0),
     val pointSection: PointSection = PointSection.READY,
     val pointQuery: String = "",
+    val deliveredPeriod: String = "HOY",
     val finance: FinanceView? = null,
     val remittances: Boolean = false,
     val financePeriod: String = "HOY",
@@ -157,6 +158,12 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
         loadPointOrders(s.pointSection, s.pointQuery, s.pointPage.page)
     }
 
+    fun selectDeliveredPeriod(period: String) {
+        if (period !in setOf("HOY", "AYER", "SEMANA") || state.value.loading || state.value.pointUncertain) return
+        mutableState.value = state.value.copy(deliveredPeriod = period, pointPage = PointPage(emptyList(), 0, 0))
+        loadPointOrders(PointSection.DELIVERED, state.value.pointQuery, 0)
+    }
+
     fun loadPointOrders(section: PointSection, text: String, page: Int) {
         val s = state.value
         if (s.loading) return
@@ -174,8 +181,8 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
         )
         request({
             val context = api.pointContext()
-            val result = api.pointOrders(section, text, page)
-            context to if (result.orders.isEmpty() && result.page > 0) api.pointOrders(section, text, 0) else result
+            val result = api.pointOrders(section, text, page, s.deliveredPeriod)
+            context to if (result.orders.isEmpty() && result.page > 0) api.pointOrders(section, text, 0, s.deliveredPeriod) else result
         }) { (context, result) ->
             mutableState.value = state.value.copy(point = context, pointPage = result)
         }
@@ -235,7 +242,7 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
             .put("codigo",code).put("confirmado",true).put("importe",detail.order.saldo)
             .put("cuenta",payment.destino).put("referencia",payment.referencia.trim()).put("pdf",pdf)
         sendPoint(PointCommand("/api/punto/pedidos/${detail.order.pedido}/transferencia-entrega",body.toString(),
-            "Pedido entregado con comprobante. La transferencia sigue pendiente de verificación por la sucursal."))
+            "Pedido entregado. Comprobante y referencia enviados a la imprenta."))
     }
     fun releasePointOrderWithNotice(code:String,notice:String,pdf:String?){
         val detail=state.value.pointDetail?:return
@@ -244,7 +251,7 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
             .put("aviso",notice).put("codigo",code).put("confirmado",true)
         if(pdf!=null)body.put("pdf",pdf)
         sendPoint(PointCommand("/api/punto/pedidos/${detail.order.pedido}/${if(pdf!=null)"comprobante-entrega" else "entrega-con-aviso"}",body.toString(),
-            "Pedido entregado con comprobante. La transferencia sigue pendiente de verificación por la sucursal."))
+            "Pedido entregado. Comprobante y referencia enviados a la imprenta."))
     }
 
     fun loadFinance(remittances:Boolean,period:String,page:Int){

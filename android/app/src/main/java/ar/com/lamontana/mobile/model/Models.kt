@@ -32,6 +32,7 @@ data class PointOrder(
     val version: Long = 0,
     val puedeRecibir: Boolean = false,
     val franja: String = "",
+    val entregaDocumentada: Boolean = false,
 )
 
 data class PointPage(val orders: List<PointOrder>, val total: Int, val page: Int)

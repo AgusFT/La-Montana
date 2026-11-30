@@ -47,6 +47,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -118,6 +119,7 @@ fun LaMontanaApp(vm: AppViewModel = viewModel()) {
             state, vm::refreshPoint, vm::loadPointOrders, vm::openPointOrder,
             vm::closePointOrder, vm::receivePointOrders, vm::deliverPointOrder, vm::logout, vm::loadFinance,vm::sendPoint,vm::retryPoint,vm::releasePointOrderWithNotice,
             vm::validatePointCode,vm::transferAndDeliverPointOrder,
+            vm::selectDeliveredPeriod,
         )
         MobileDestination.RIDER -> RiderDesk(state, vm::refreshRider, vm::presentRiderOrders, vm::riderAction, vm::logout)
         MobileDestination.BRANCH -> BranchDeskScreen(
@@ -208,6 +210,7 @@ private fun PointDeskScreen(
     onRelease:(String,String,String?)->Unit = {_,_,_->},
     onValidateCode:(String)->Unit = {},
     onTransfer:(String,PointPayment,String)->Unit = {_,_,_->},
+    onDeliveredPeriod:(String)->Unit = {},
 ) {
     val section = state.pointSection
     val point = state.point
@@ -248,7 +251,7 @@ private fun PointDeskScreen(
             if (section == PointSection.FINANCE) {
                 PointFinanceScreen(state,onFinance,onCommand)
             } else {
-                OrdersSection(section, page, state.pointQuery, loading, onLoadOrders, onOpenOrder, onReceive)
+                OrdersSection(section, page, state.pointQuery, state.deliveredPeriod, loading, onLoadOrders, onOpenOrder, onReceive, onDeliveredPeriod)
             }
         }
     }
@@ -262,10 +265,12 @@ private fun OrdersSection(
     section: PointSection,
     page: PointPage,
     appliedQuery: String,
+    deliveredPeriod: String,
     loading: Boolean,
     onSearch: (PointSection, String, Int) -> Unit,
     onOpen: (PointOrder) -> Unit,
     onReceive: (Set<String>) -> Unit,
+    onDeliveredPeriod: (String) -> Unit,
 ) {
     var query by remember(section, appliedQuery) { mutableStateOf(appliedQuery) }
     var selected by remember(section, page) { mutableStateOf(emptySet<String>()) }
@@ -280,7 +285,17 @@ private fun OrdersSection(
         singleLine = true,
     )
     Text(section.title, modifier = Modifier.padding(top = 22.dp, bottom = 10.dp), fontWeight = FontWeight.Bold, fontSize = 18.sp)
-    if (page.orders.isEmpty() && !loading) EmptySection("Sin pedidos", "No hay pedidos para esta búsqueda.")
+    if (section == PointSection.DELIVERED) {
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            listOf("HOY" to "Hoy", "AYER" to "Ayer", "SEMANA" to "7 días").forEach { (value, label) ->
+                FilterChip(selected = deliveredPeriod == value, enabled = !loading,
+                    onClick = { onDeliveredPeriod(value) }, label = { Text(label) })
+            }
+        }
+        Text("${page.total} entregas en este período · el contador superior muestra el total histórico",
+            fontSize = 12.sp, color = Color(0xFF60758C))
+    }
+    if (page.orders.isEmpty() && !loading) EmptySection("Sin pedidos", if (section == PointSection.DELIVERED) "No hubo entregas en este período." else "No hay pedidos para esta búsqueda.")
     if (section == PointSection.ARRIVING && page.orders.isNotEmpty()) {
         Text("Seleccioná los pedidos que el rider ya dejó en el punto.", modifier = Modifier.padding(bottom = 8.dp))
         Button(enabled = selected.isNotEmpty() && !loading, onClick = { confirming = true }) {
@@ -337,7 +352,9 @@ private fun PointOrderCard(
             }
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Column {
-                    if (order.saldo.toBigDecimalOrNull()?.signum() == 0) {
+                    if (order.estado == "ENTREGADO" || order.estado == "CERRADO") {
+                        Text(if (order.entregaDocumentada) "Entrega y comprobante registrados" else "Entrega completada", fontWeight = FontWeight.Bold, color = Green, fontSize = 12.sp)
+                    } else if (order.saldo.toBigDecimalOrNull()?.signum() == 0) {
                         Text("Sin deuda pendiente", fontWeight = FontWeight.Bold)
                     } else {
                         Text("Saldo pendiente", fontSize = 11.sp, color = Color(0xFF6A7B8E))
@@ -401,9 +418,9 @@ private fun PointOrderDialog(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Navy).padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    Text(if (balance) "IMPORTE A COBRAR" else "SALDO DEL PEDIDO", color = Color(0xFFB8D4EB), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(if (order.entregaDocumentada) "IMPORTE INFORMADO EN LA ENTREGA" else if (balance && order.recorrido == "DISPONIBLE_PUNTO") "IMPORTE A COBRAR" else "SALDO DEL PEDIDO", color = Color(0xFFB8D4EB), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     Text(money(order.saldo), color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
-                    Text(if (balance) "Saldo pendiente para entregar este pedido" else "Sin deuda pendiente", color = Color(0xFFD9E8F5), fontSize = 12.sp)
+                    Text(if (order.recorrido != "DISPONIBLE_PUNTO") (if (order.entregaDocumentada) "Entrega registrada con comprobante" else "Pedido entregado") else if (balance) "Saldo pendiente para entregar este pedido" else "Sin deuda pendiente", color = Color(0xFFD9E8F5), fontSize = 12.sp)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(if (order.puedeRecibir) "Listo para confirmar recepción" else logisticsLabel(order.recorrido), fontWeight = FontWeight.SemiBold)
