@@ -228,6 +228,53 @@ public class FinanzasPunto {
     public List<Map<String,Object>> saldos(Principal p){
         puntos.admin(p.getName());return jdbc.queryForList("SELECT pt.codigo_publico punto,"+PuntoRetiroService.NOMBRE+" nombre,recibido::text,confirmado::text,pendiente::text,reservado::text,(SELECT coalesce(sum(m.importe),0)::text FROM lamontana.movimiento_punto m WHERE m.id_punto_entrega=pt.id_punto_entrega AND m.tipo='COBRO' AND m.destino='SUCURSAL_ORIGEN') directa,(SELECT coalesce(sum(g.importe),0)::text FROM lamontana.caja_egreso g WHERE g.id_punto_beneficiario=pt.id_punto_entrega) servicios FROM lamontana.saldo_punto JOIN lamontana.punto_entrega pt USING(id_punto_entrega) ORDER BY pt.codigo");
     }
+    @GetMapping("/api/admin/caja/resumen")
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    public Map<String,Object> resumenGeneral(Principal p,@RequestParam(required=false) LocalDate desde,
+        @RequestParam(required=false) LocalDate hasta,@RequestParam(required=false) UUID sucursal,
+        @RequestParam(required=false) UUID punto,@RequestParam(defaultValue="TODOS") String ambito,
+        @RequestParam(defaultValue="TODOS") String medio){
+        puntos.admin(p.getName());
+        var hoy=LocalDate.now(ZoneId.of("America/Argentina/Buenos_Aires"));
+        if(desde==null)desde=hoy.withDayOfMonth(1);
+        if(hasta==null)hasta=hoy;
+        if(desde.isAfter(hasta)||hasta.isAfter(hoy)||!List.of("TODOS","SUCURSAL","PUNTO").contains(ambito)
+            ||!List.of("TODOS","EFECTIVO","TRANSFERENCIA").contains(medio))throw conflicto("Filtros de caja inválidos.");
+        // Cada peso acreditado entra una sola vez. La recepción de una rendición traslada
+        // fondos entre ubicaciones; los avisos pendientes nunca son ingresos reales.
+        String sql="""
+            WITH entradas AS (
+              SELECT m.importe,m.medio,m.fecha,'SUCURSAL'::text ambito,s.codigo_publico sucursal,
+                     coalesce(mp.id_punto_entrega,g.id_punto_beneficiario) id_punto_entrega
+              FROM lamontana.caja_movimiento m JOIN lamontana.sucursal s USING(id_sucursal)
+              LEFT JOIN lamontana.movimiento_punto mp ON mp.codigo=m.codigo AND mp.tipo IN ('COBRO','DEVOLUCION')
+                   AND mp.destino='SUCURSAL_ORIGEN'
+              LEFT JOIN lamontana.caja_egreso g ON g.id_operacion=m.codigo
+              WHERE m.tipo NOT IN ('RECEPCION_PUNTO','RENDICION')
+              UNION ALL
+              SELECT m.importe,m.medio,m.fecha,'PUNTO',s.codigo_publico,m.id_punto_entrega
+              FROM lamontana.movimiento_punto m JOIN lamontana.cotizacion c USING(id_cotizacion)
+              JOIN lamontana.sucursal s USING(id_sucursal)
+              WHERE m.destino='PUNTO_ENTREGA' AND m.tipo IN ('COBRO','DEVOLUCION')
+            ) SELECT coalesce(sum(e.importe) FILTER(WHERE e.importe>0),0)::text ingresos,
+              coalesce(-sum(e.importe) FILTER(WHERE e.importe<0),0)::text egresos,
+              coalesce(sum(e.importe),0)::text neto,
+              coalesce(sum(e.importe) FILTER(WHERE e.medio='EFECTIVO'),0)::text efectivo,
+              coalesce(sum(e.importe) FILTER(WHERE e.medio='TRANSFERENCIA'),0)::text transferencias,
+              count(*) movimientos FROM entradas e LEFT JOIN lamontana.punto_entrega pt USING(id_punto_entrega)
+              WHERE e.fecha>=? AND e.fecha<?
+            """;
+        var zona=ZoneId.of("America/Argentina/Buenos_Aires");
+        var args=new ArrayList<Object>(List.of(java.sql.Timestamp.from(desde.atStartOfDay(zona).toInstant()),
+            java.sql.Timestamp.from(hasta.plusDays(1).atStartOfDay(zona).toInstant())));
+        if(sucursal!=null){sql+=" AND e.sucursal=?";args.add(sucursal);}
+        if(punto!=null){sql+=" AND pt.codigo_publico=?";args.add(punto);}
+        if(!ambito.equals("TODOS")){sql+=" AND e.ambito=?";args.add(ambito);}
+        if(!medio.equals("TODOS")){sql+=" AND e.medio=?";args.add(medio);}
+        var result=jdbc.queryForMap(sql,args.toArray());
+        result.put("desde",desde.toString());result.put("hasta",hasta.toString());
+        return result;
+    }
     public record Revision(@NotNull UUID operacion,@NotNull UUID pago,@NotNull PagoService.DestinoCobro destino,@NotBlank @Size(max=300) String motivo){}
     @PostMapping("/api/admin/finanzas-puntos/revisiones")
     @ResponseStatus(HttpStatus.NO_CONTENT)

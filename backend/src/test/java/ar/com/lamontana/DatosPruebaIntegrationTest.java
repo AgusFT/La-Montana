@@ -34,6 +34,30 @@ class DatosPruebaIntegrationTest {
     private static final JsonMapper JSON=JsonMapper.builder().build();
     private int port;
 
+    @Test void cajaGeneralConsolidaSucursalesYPuntosSinDuplicarRendiciones() throws Exception {
+        Path files=Files.createTempDirectory("lamontana-caja-global-");
+        try(var pg=postgres();var app=iniciar(pg,files,"pruebas")){
+            var jdbc=app.getBean(JdbcTemplate.class);
+            var admin=login(ADMIN);var sucursal=login("sucursal.floresta");
+            String url="/api/admin/caja/resumen?desde=2026-01-01&hasta="+LocalDate.now(ZoneId.of("America/Argentina/Buenos_Aires"));
+            get(sucursal,url,403);
+            var all=get(admin,url,200);var branches=get(admin,url+"&ambito=SUCURSAL",200);var points=get(admin,url+"&ambito=PUNTO",200);
+            for(String field:List.of("ingresos","egresos","neto","efectivo","transferencias"))
+                assertThat(new BigDecimal(all.get(field).asString()))
+                    .isEqualByComparingTo(new BigDecimal(branches.get(field).asString()).add(new BigDecimal(points.get(field).asString())));
+            assertThat(all.get("movimientos").asLong()).isEqualTo(branches.get("movimientos").asLong()+points.get("movimientos").asLong());
+            assertThat(new BigDecimal(all.get("ingresos").asString()).subtract(new BigDecimal(all.get("egresos").asString())))
+                .isEqualByComparingTo(new BigDecimal(all.get("neto").asString()));
+            UUID floresta=jdbc.queryForObject("SELECT codigo_publico FROM lamontana.sucursal WHERE codigo='FLORESTA'",UUID.class);
+            UUID point=jdbc.queryForObject("SELECT codigo_publico FROM lamontana.punto_entrega ORDER BY id_punto_entrega LIMIT 1",UUID.class);
+            var selected=get(admin,url+"&sucursal="+floresta+"&punto="+point,200);
+            var selectedBranch=get(admin,url+"&sucursal="+floresta+"&punto="+point+"&ambito=SUCURSAL",200);
+            var selectedPoint=get(admin,url+"&sucursal="+floresta+"&punto="+point+"&ambito=PUNTO",200);
+            assertThat(selected.get("movimientos").asLong()).isEqualTo(selectedBranch.get("movimientos").asLong()+selectedPoint.get("movimientos").asLong());
+            get(admin,"/api/admin/caja/resumen?desde=2026-12-01&hasta=2026-01-01",409);
+        }finally{limpiar(files);}
+    }
+
     @Test void cajaComparteSaldoPorSucursalYAislaMovimientosComprobantesYArqueos() throws Exception {
         Path files=Files.createTempDirectory("lamontana-caja-");
         try(var pg=postgres();var app=iniciar(pg,files,"pruebas")){
