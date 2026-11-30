@@ -46,8 +46,9 @@ function Private-Directory($Path) {
     if ($owner -notin @('S-1-5-18','S-1-5-32-544')) { throw "La carpeta ya existe y pertenece a otra cuenta: $Path" }
 }
 
-function Grant-Path($Path, $Who, $Rights, [bool]$Recurse = $false) {
-    $argList = @($Path,'/grant:r',("${Who}:(OI)(CI)$Rights"))
+function Grant-Path($Path, $Who, $Rights, [bool]$Recurse = $false, [bool]$Inherit = $true) {
+    $rule = if ($Inherit) { "${Who}:(OI)(CI)$Rights" } else { "${Who}:$Rights" }
+    $argList = @($Path,'/grant:r',$rule)
     if ($Recurse) { $argList += '/T' }
     & "$env:SystemRoot\System32\icacls.exe" @argList | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "No se pudo conceder el acceso necesario en $Path." }
@@ -165,7 +166,11 @@ function Wait-LocalService($Name,$Data) {
             if ($state.estado -eq 'SALUDABLE') { return }
             if ($state.estado -eq 'ERROR') { throw "No se pudo iniciar la imprenta. $($state.detalle) Revisá $Data\registros." }
         }
-        if ((Get-Service $Name).Status -eq 'Stopped') { throw "El servicio se detuvo. Revisá $Data\registros." }
+        if ((Get-Service $Name).Status -eq 'Stopped') {
+            $svc = Get-CimInstance Win32_Service -Filter "Name='$Name'"
+            throw "Windows detuvo $Name (código $($svc.ExitCode)). Revisá $Data\supervisor.log y $Data\registros."
+        }
+        if ($script:progressForm) { Show-InstallationProgress 'Iniciando la base, el antivirus y la vidriera. El primer inicio puede tardar varios minutos…' }
         Start-Sleep -Seconds 2
     }
     throw "El inicio sigue pendiente. Revisá $Data\registros y retomá la instalación."

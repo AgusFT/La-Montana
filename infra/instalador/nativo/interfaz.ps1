@@ -85,6 +85,31 @@ function Show-Page($Title, $Description, $Fields, $Button = 'Continuar', $Check 
     } finally { $form.Dispose() }
 }
 
+function Show-InstallationProgress($Text) {
+    if (!$script:progressForm) {
+        $script:progressForm = New-Object Windows.Forms.Form
+        $script:progressForm.Text = 'La Montaña · Preparando la imprenta'
+        $script:progressForm.ClientSize = New-Object Drawing.Size(470,95)
+        $script:progressForm.StartPosition = 'CenterScreen'
+        $script:progressForm.FormBorderStyle = 'FixedDialog'; $script:progressForm.ControlBox = $false
+        $script:progressLabel = New-Object Windows.Forms.Label
+        $script:progressLabel.Dock = 'Fill'; $script:progressLabel.Padding = New-Object Windows.Forms.Padding(15)
+        $script:progressLabel.Font = New-Object Drawing.Font('Segoe UI',10)
+        $script:progressForm.Controls.Add($script:progressLabel)
+        $script:progressForm.Show()
+    }
+    $script:progressLabel.Text = $Text
+    $script:progressForm.Refresh()
+    [Windows.Forms.Application]::DoEvents()
+}
+
+function Close-InstallationProgress {
+    if ($script:progressForm) {
+        $script:progressForm.Dispose()
+        $script:progressForm = $null
+    }
+}
+
 function Read-Agreement($Previous, $Root) {
     $description = 'Leé el acuerdo completo antes de instalar. La licencia prohíbe la reventa y ofrecer el software a terceros como servicio. Guardaremos localmente tu nombre, el carácter en que actuás, la fecha, la instalación y el texto aceptado.'
     if ($Previous) {

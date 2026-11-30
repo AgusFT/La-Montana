@@ -23,25 +23,32 @@ static void WINAPI control(DWORD code) {
 }
 
 static void WINAPI run(DWORD argc, LPWSTR *argv) {
-    WCHAR java[2048], command[8192], sentinel[2048];
+    WCHAR java[2048], command[8192], sentinel[2048], log_path[2048];
     (void)argc; (void)argv;
     scm = RegisterServiceCtrlHandlerW(name, control);
     if (!scm) return;
     report(SERVICE_START_PENDING, 0, 10000);
     DWORD error = ERROR_INVALID_PARAMETER;
-    HANDLE job = NULL;
+    HANDLE job = NULL, log = INVALID_HANDLE_VALUE, input = INVALID_HANDLE_VALUE;
     PROCESS_INFORMATION child = {0};
     STARTUPINFOW startup = { .cb = sizeof(STARTUPINFOW) };
     if (_snwprintf(java, 2048, L"%ls\\java\\bin\\java.exe", program) < 0 ||
         _snwprintf(command, 8192, L"\"%ls\" -Xmx64m -jar \"%ls\\supervisor.jar\" \"%ls\" \"%ls\"", java, program, program, data) < 0 ||
-        _snwprintf(sentinel, 2048, L"%ls\\detener", data) < 0) goto done;
+        _snwprintf(sentinel, 2048, L"%ls\\detener", data) < 0 ||
+        _snwprintf(log_path, 2048, L"%ls\\supervisor.log", data) < 0) goto done;
     stop_event = CreateEventW(NULL, TRUE, FALSE, NULL);
     job = CreateJobObjectW(NULL, NULL);
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {0};
     limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
     if (!stop_event || !job || !SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits))) { error = GetLastError(); goto done; }
     if (!DeleteFileW(sentinel) && GetLastError() != ERROR_FILE_NOT_FOUND) { error = GetLastError(); goto done; }
-    if (!CreateProcessW(java, command, NULL, NULL, FALSE, CREATE_SUSPENDED | CREATE_NO_WINDOW, NULL, program, &startup, &child)) { error = GetLastError(); goto done; }
+    SECURITY_ATTRIBUTES inherit = { sizeof(SECURITY_ATTRIBUTES), NULL, TRUE };
+    log = CreateFileW(log_path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, &inherit, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    input = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &inherit, OPEN_EXISTING, 0, NULL);
+    if (log == INVALID_HANDLE_VALUE || input == INVALID_HANDLE_VALUE) { error = GetLastError(); goto done; }
+    startup.dwFlags = STARTF_USESTDHANDLES;
+    startup.hStdOutput = log; startup.hStdError = log; startup.hStdInput = input;
+    if (!CreateProcessW(java, command, NULL, NULL, TRUE, CREATE_SUSPENDED | CREATE_NO_WINDOW, NULL, program, &startup, &child)) { error = GetLastError(); goto done; }
     if (!AssignProcessToJobObject(job, child.hProcess) || ResumeThread(child.hThread) == (DWORD)-1) {
         error = GetLastError(); TerminateProcess(child.hProcess, error); goto done;
     }
@@ -63,6 +70,8 @@ static void WINAPI run(DWORD argc, LPWSTR *argv) {
     } else error = ERROR_PROCESS_ABORTED;
 done:
     if (job) CloseHandle(job);
+    if (log != INVALID_HANDLE_VALUE) CloseHandle(log);
+    if (input != INVALID_HANDLE_VALUE) CloseHandle(input);
     if (child.hProcess) CloseHandle(child.hProcess);
     if (child.hThread) CloseHandle(child.hThread);
     report(SERVICE_STOPPED, error, 0);

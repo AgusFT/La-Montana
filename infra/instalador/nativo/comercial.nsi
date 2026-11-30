@@ -16,6 +16,8 @@ VIAddVersionKey "CompanyName" "YG Soluciones"
 VIAddVersionKey "FileDescription" "Instalación comercial para Windows 11 x64"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "Alejandro Herms y Agustín Tejero"
+Caption "Instalación de La Montaña"
+LoadLanguageFile "${NSISDIR}/Contrib/Language files/Spanish.nlf"
 Page instfiles
 Function .onInit
   IfSilent 0 +3

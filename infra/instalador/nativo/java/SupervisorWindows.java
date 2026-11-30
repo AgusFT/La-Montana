@@ -45,7 +45,8 @@ public final class SupervisorWindows {
     private final Path registros;
     private final Path cluster;
     private final Map<String, Process> servicios = new LinkedHashMap<>();
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+    private final HttpClient http = HttpClient.newBuilder()
+        .version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(2)).build();
     private Config config;
     private RutasNativas rutas;
     private ProcessHandle postgres;
@@ -57,8 +58,10 @@ public final class SupervisorWindows {
     private String detalle = "Preparando los servicios locales.";
 
     private SupervisorWindows(Path programa, Path datos) throws IOException {
-        this.programa = programa.toRealPath();
-        this.datos = datos.toRealPath();
+        // El instalador ya comprobó las rutas. La cuenta del servicio puede atravesar
+        // los directorios privados superiores, pero Windows no le permite enumerarlos.
+        this.programa = programa.toAbsolutePath().normalize();
+        this.datos = datos.toAbsolutePath().normalize();
         this.registros = Files.createDirectories(this.datos.resolve("registros"));
         this.cluster = this.datos.resolve("postgres");
     }

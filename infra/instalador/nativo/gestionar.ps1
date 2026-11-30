@@ -205,20 +205,24 @@ function Invoke-Assistant {
         if ($person) { Record-Agreement $agreement $prior.id $Version $Huella $person }
         if (!(Test-Agreement $agreement $cfg.id $Huella)) { throw 'No se pudo verificar la aceptación para esta instalación.' }
         [void][IO.Directory]::CreateDirectory($programBase)
+        Show-InstallationProgress 'Preparando la instalación. Si ya existe una base, se hará un respaldo antes de actualizar.'
         $oldService = Get-Service $name -ErrorAction SilentlyContinue
         $wasRunning = $oldService -and $oldService.Status -eq 'Running'
         Stop-OwnedService $name $program $data
         try {
-        if ([IO.File]::Exists("$data\postgres\PG_VERSION")) {
-            Private-Directory $store
-            Backup-Installation $data (Join-Path $store ([DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss-fff')))
-        }
-        Install-Payload $program $data "$PSScriptRoot\contenido.zip" "$PSScriptRoot\inventario.sha256"
+            if ([IO.File]::Exists("$data\postgres\PG_VERSION")) {
+                Private-Directory $store
+                Backup-Installation $data (Join-Path $store ([DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss-fff')))
+            }
+            Install-Payload $program $data "$PSScriptRoot\contenido.zip" "$PSScriptRoot\inventario.sha256" { param($message) Show-InstallationProgress $message }
         } catch {
             if ($wasRunning) { Start-Service $name }
             throw
         }
+        Show-InstallationProgress 'Preparando el servicio y los permisos de Windows…'
         Register-LocalService $name $program $data
+        Grant-Path $base "NT SERVICE\$name" 'RX' $false $false
+        Grant-Path $homeDir "NT SERVICE\$name" 'RX' $false $false
         Grant-Path $program "NT SERVICE\$name" 'RX' $true
         Grant-Path $program '*S-1-5-32-545' 'RX' $true
         Grant-Path $data "NT SERVICE\$name" 'M' $true
@@ -228,6 +232,7 @@ function Invoke-Assistant {
         [IO.File]::Replace($updated,$saved,"$updated.bak")
         [IO.File]::Delete("$updated.bak")
         Wait-LocalService $name $data
+        Close-InstallationProgress
         Confirm-Owner $cfg
         $localUrl = Get-LocalEntry $cfg
         $response = Invoke-WebRequest -UseBasicParsing -Uri $localUrl -TimeoutSec 20 -MaximumRedirection 0
@@ -236,7 +241,7 @@ function Invoke-Assistant {
         $null = Show-Page 'Instalación local completada' "El propietario y la cuenta técnica están preparados. Ingresá desde la vidriera para configurar tu imprenta. Dirección local: $localUrl. Si configuraste un dominio, comprobá la publicación y el correo desde Mantenimiento." @() 'Abrir La Montaña'
         Start-Process $localUrl
         return 0
-    } finally { $lock.ReleaseMutex(); $lock.Dispose() }
+    } finally { Close-InstallationProgress; $lock.ReleaseMutex(); $lock.Dispose() }
 }
 
 try { $rc = Invoke-Assistant; exit [int]$rc }

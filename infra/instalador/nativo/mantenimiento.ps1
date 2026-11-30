@@ -161,7 +161,7 @@ function Invoke-LmMaintenance([scriptblock] $Work) {
     }
 }
 
-function Expand-LmPayload([string] $Zip, [string] $Stage, $Inventory) {
+function Expand-LmPayload([string] $Zip, [string] $Stage, $Inventory, [scriptblock] $Notify) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction Stop
     $seenFiles = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $seenDirectories = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -189,6 +189,9 @@ function Expand-LmPayload([string] $Zip, [string] $Stage, $Inventory) {
             Assert-LmRelativePath $relative
             if (-not $Inventory.ContainsKey($relative) -or -not $seenFiles.Add($relative)) {
                 throw "Archivo inesperado o duplicado en el ZIP: $relative"
+            }
+            if ($Notify -and $seenFiles.Count % 75 -eq 1) {
+                & $Notify "Verificando archivos del paquete ($($seenFiles.Count) de $($Inventory.Count))…"
             }
             $targetPath = Get-LmChildPath $Stage $relative
             # El stage es privado y cada recurso se crea como archivo ordinario.
@@ -226,7 +229,7 @@ function Get-LmPayloadItem([string] $ProgramDir, [string] $Relative, $Directorie
     if ($exists) { return Get-LmItem $path ([IO.Path]::GetFileName($path)) }
 }
 
-function Set-LmPayload([string] $ProgramDir, [string] $Stage, $NewInventory, [ref] $RetainStage) {
+function Set-LmPayload([string] $ProgramDir, [string] $Stage, $NewInventory, [ref] $RetainStage, [scriptblock] $Notify) {
     $inventoryName = 'inventario.sha256'
     $installed = Get-LmChildPath $ProgramDir $inventoryName
     $program = Get-LmItem $ProgramDir
@@ -276,6 +279,9 @@ function Set-LmPayload([string] $ProgramDir, [string] $Stage, $NewInventory, [re
         }
         if ($NewInventory) {
             foreach ($relative in @($NewInventory.Keys) + @($inventoryName)) {
+                if ($Notify -and $newFiles.Count % 75 -eq 0) {
+                    & $Notify "Instalando archivos ($($newFiles.Count) de $($NewInventory.Count))…"
+                }
                 $from = Get-LmChildPath $incoming $relative
                 $to = Get-LmChildPath $ProgramDir $relative
                 $missing = [Collections.Generic.Stack[string]]::new()
@@ -316,7 +322,7 @@ function Set-LmPayload([string] $ProgramDir, [string] $Stage, $NewInventory, [re
     }
 }
 
-function Install-Payload([string] $ProgramDir, [string] $DataDir, [string] $Zip, [string] $Manifest) {
+function Install-Payload([string] $ProgramDir, [string] $DataDir, [string] $Zip, [string] $Manifest, [scriptblock] $Notify) {
     Invoke-LmMaintenance {
         $ProgramDir = Resolve-LmPath $ProgramDir -External
         $DataDir = Resolve-LmPath $DataDir -External
@@ -329,10 +335,16 @@ function Install-Payload([string] $ProgramDir, [string] $DataDir, [string] $Zip,
         try {
             $incoming = Join-Path $stage programa
             $null = [IO.Directory]::CreateDirectory($incoming)
-            Expand-LmPayload $Zip $incoming $inventory
+            Expand-LmPayload $Zip $incoming $inventory $Notify
             $manifestLines = @($inventory.Keys | Sort-Object | ForEach-Object { "$($inventory[$_])  $_" })
             [IO.File]::WriteAllLines((Join-Path $incoming 'inventario.sha256'), [string[]]$manifestLines, [Text.UTF8Encoding]::new($false))
-            Set-LmPayload $ProgramDir $stage $inventory ([ref]$retainStage)
+            if (!(Get-LmItem $ProgramDir)) {
+                # La carpeta temporal ya contiene el inventario completo y está en el volumen de destino.
+                if ($Notify) { & $Notify 'Activando los archivos verificados…' }
+                [IO.Directory]::Move($incoming, $ProgramDir)
+            } else {
+                Set-LmPayload $ProgramDir $stage $inventory ([ref]$retainStage) $Notify
+            }
         } finally {
             if (-not $retainStage) { Remove-LmStage $stage }
         }
