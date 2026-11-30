@@ -43,7 +43,7 @@ const allowed: Record<string, readonly string[]> = {
   "admin/puntos-entrega/disponibilidad": ["GET"],
   "admin/red-puntos": ["GET","POST"],
   "admin/configuracion": ["GET"], "admin/configuracion/borradores": ["POST"],
-  "punto/rendiciones":["GET","POST"],"punto/finanzas/verificar":["POST"],"admin/finanzas-puntos":["GET"],
+  "punto/rendiciones":["GET","POST"],"punto/finanzas/verificar":["POST"],"admin/finanzas-puntos":["GET"],"admin/caja/resumen":["GET"],
   "admin/finanzas-puntos/revisiones":["POST"],"admin/finanzas-puntos/historial":["GET"],"admin/finanzas-puntos/configuracion":["GET","POST"],
   "punto/contexto":["GET"],"punto/finanzas":["GET"],"punto/pedidos/buscar":["POST"],"punto/recibir":["POST"],"admin/puntos-entrega/cuentas":["GET"],
   "operacion/contexto": ["GET"], "auth/contrasena": ["POST"],
@@ -188,7 +188,7 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
     }
     const maxBytes = cashExpense||pointProof||remittance||route==="punto/rendiciones"?2_810_000:route==="admin/pagina-web/borrador"?1048576:(route === "admin/catalogo/revisiones" || pointNetwork || route==="admin/red-puntos" || pointMethods || quoteMethods || correctionQuote || preparedMethods) ? 131072 : 16384;
     if (typeof body==="string" && new TextEncoder().encode(body).length > maxBytes) return error(413, "Los datos enviados son demasiado extensos.");
-    const query = cashRoute&&path.length===4 || branchPickupMethods || route==="punto/finanzas" || route==="admin/finanzas-puntos/historial" || route==="admin/pedidos" || websiteMethods || rescheduleMethods || orderMethods || orderQueue || historyMethods || quoteMethods || receivedMethods || paymentQueue || proofRoute ? new URL(request.url).search : "";
+    const query = cashRoute&&path.length===4 || branchPickupMethods || route==="punto/finanzas" || route==="admin/finanzas-puntos/historial" || route==="admin/caja/resumen" || route==="admin/pedidos" || websiteMethods || rescheduleMethods || orderMethods || orderQueue || historyMethods || quoteMethods || receivedMethods || paymentQueue || proofRoute ? new URL(request.url).search : "";
     const response = await fetch(`${base.replace(/\/+$/, "")}/api/${route}${query}`, {
       method: request.method, headers, body, redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(binaryUpload?90000:binaryDownload||websiteMethods?30000:8000),
     });

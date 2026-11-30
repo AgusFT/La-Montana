@@ -8,6 +8,19 @@ test('la ruta global no habilita escrituras ni rutas administrativas vecinas',as
  for(const method of ['POST','PUT']){const r=await m.exports[method](new Request('http://app.test/api/admin/pedidos',{method,body:'{}'}),{params:Promise.resolve({path:['admin','pedidos']})});assert.equal(r.status,405);}
  for(const path of [['admin','pedidos','otro'],['admin','pedidos-globales']]){const r=await m.exports.GET(new Request('http://app.test/api/'+path.join('/')),{params:Promise.resolve({path})});assert.equal(r.status,404);}
 });
+test('caja general permite leer el resumen y conserva todas las combinaciones de filtros',async()=>{
+ const old=global.fetch;process.env.BACKEND_INTERNAL_URL='http://backend.test';const calls=[];
+ global.fetch=async(url,init)=>{calls.push({url,init});return Response.json({ingresos:'100.00',egresos:'0.00'});};
+ const path=['admin','caja','resumen'],query='?desde=2026-11-01&hasta=2026-11-29&sucursal=11111111-1111-4111-8111-111111111111&punto=22222222-2222-4222-8222-222222222222&ambito=PUNTO&medio=TRANSFERENCIA';
+ try{
+  const response=await m.exports.GET(new Request('http://app.test/api/admin/caja/resumen'+query,{headers:{Cookie:'SESSION=admin'}}),{params:Promise.resolve({path})});
+  assert.equal(response.status,200);assert.equal(calls[0].url,'http://backend.test/api/admin/caja/resumen'+query);
+  assert.equal(calls[0].init.headers.get('Cookie'),'SESSION=admin');assert.equal(calls[0].init.cache,'no-store');
+  assert.equal((await m.exports.POST(new Request('http://app.test/api/admin/caja/resumen',{method:'POST'}),{params:Promise.resolve({path})})).status,405);
+  assert.equal((await m.exports.GET(new Request('http://app.test/api/admin/caja/otro'),{params:Promise.resolve({path:['admin','caja','otro']})})).status,404);
+  assert.equal(calls.length,1);
+ }finally{global.fetch=old;}
+});
 test('la bandeja conserva el orden temporal y el grupo sólo habilita POST a su ruta exacta',async()=>{
  const old=global.fetch;process.env.BACKEND_INTERNAL_URL='http://backend.test';const calls=[];
  global.fetch=async(url,init)=>{calls.push({url,init});return Response.json({cantidad:2});};
