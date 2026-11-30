@@ -1,3 +1,5 @@
+import {ContextHelp} from "@/components/context-help";
+import {TutorialLink} from "@/components/tutorial-link";
 import {redirect} from "next/navigation";
 import {AdminShell} from "@/components/admin-shell";
 import {LogoutButton} from "@/components/identity-forms";
@@ -18,7 +20,7 @@ export default async function RepartoPage(){
   if(profile.debeCambiarContrasena||profile.puntoRetiro||(!admin&&!(profile.rol==="EMPLEADO"&&profile.repartidor)))
     redirect(sessionHome(profile));
   const name=`${profile.nombre} ${profile.apellido}`;
-  const desk=<RiderDesk enabled={!!profile.repartidor} admin={admin}/>;
+  const desk=profile.repartidor?<ContextHelp area="reparto" role="repartidor"><RiderDesk enabled admin={admin}/></ContextHelp>:<RiderDesk enabled={false} admin={admin}/>;
   if(admin)return <AdminShell title="Mis repartos" description="Pedidos asignados a tu cuenta y próximos destinos." name={name} active="reparto">{desk}</AdminShell>;
   const context=await getOperationContext();
   return <div className="standalone-account-layout">
@@ -29,6 +31,7 @@ export default async function RepartoPage(){
       <h1>Mis repartos</h1>
       <nav className="client-actions" aria-label="Mi cuenta">
         {!!context?.permisos.length&&<a className="admin-button secondary" href="/operacion">Mi operación</a>}
+        <TutorialLink recorrido="repartidor"/>
         <a className="admin-button secondary" href="/cuenta/seguridad">Seguridad de la cuenta</a>
       </nav>
       {desk}

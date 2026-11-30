@@ -1,3 +1,5 @@
+import {ContextHelp} from "@/components/context-help";
+import {getPractice} from "@/lib/tutorial-server";
 //#region ENCABEZADO · src/app/cuenta/seguridad/page.tsx
 /*
  * ========================================================================
@@ -39,12 +41,14 @@ export default async function AccountSecurityPage() {
   if (session.state === "unavailable") return <IdentityShell title="Seguridad de la cuenta" description="Verificación de tu sesión."><p className="form-message error-message" role="alert">No pudimos verificar la sesión. <a href="/cuenta/seguridad">Volver a comprobar</a></p></IdentityShell>;
   if (session.state !== "authenticated") return null;
   const { profile } = session;
+  const practice=profile.debeCambiarContrasena?null:await getPractice();
   return <IdentityShell title="Seguridad de la cuenta" description="Verificá tu correo y administrá tu contraseña.">
+    <ContextHelp area="seguridad" role={practice?.status==="ok"?practice.progress.recorrido:"cliente"} practiceLink={practice?.status==="ok"}>
     <div className="owner-profile"><h2>{profile.nombre} {profile.apellido}</h2><p>{profile.correo}</p></div>
     {profile.debeCambiarContrasena && <p className="form-message security-notice" role="status">Antes de continuar, cambiá tu contraseña inicial. Luego podrás volver a ingresar y acceder a tus sucursales.</p>}
     {profile.debeCambiarContrasena && <PasswordChangeForm />}
     <EmailVerificationForm correo={profile.correo} verified={profile.correoVerificado} />
     {!profile.debeCambiarContrasena && <PasswordChangeForm />}
     <div className="page-actions">{!profile.debeCambiarContrasena && <a className="secondary-link" href={profile.puntoRetiro?"/punto-retiro":roleHome(profile.rol)}>Volver a mi espacio</a>}<LogoutButton /></div>
-  </IdentityShell>;
+  </ContextHelp></IdentityShell>;
 }

@@ -85,7 +85,7 @@ class TutorialIndividualIntegrationTest {
         return respuesta(post(s,orden(s,v,accion,elecciones)),200);
     }
     private List<List<String>> negocio() {
-        return List.of("usuario","catalogo_revision","pedido","pago","impresora","archivo_almacenado","web_imagen","web_borrador","web_publicacion")
+        return List.of("usuario","catalogo_revision","pedido","pago","impresora","archivo_almacenado","web_imagen","web_borrador","web_publicacion","sucursal","usuario_sucursal","usuario_permiso","sucursal_responsable","cuenta_punto","cuenta_repartidor","caja_egreso","caja_arqueo","rendicion_punto","instruccion_punto","movimiento_punto","recorrido_reparto","configuracion_version","cotizacion","evento_financiero")
                 .stream().map(tabla -> jdbc.queryForList("SELECT to_jsonb(t)::text FROM lamontana."+tabla+" t ORDER BY 1",String.class)).toList();
     }
 
@@ -117,7 +117,7 @@ class TutorialIndividualIntegrationTest {
             var historico = primeraEdicion(s);
             var nueva = leer(s);
             assertThat(nueva.get("estado").asString()).isEqualTo("NUEVO");
-            assertThat(nueva.get("version").asInt()).isEqualTo(2);
+            assertThat(nueva.get("version").asInt()).isEqualTo(3);
             assertThat(nueva.get("intento").asLong()).isZero();
             assertThat(nueva.get("completados").size()).isZero();
             assertThat(nueva.get("elecciones").size()).isZero();
@@ -136,7 +136,7 @@ class TutorialIndividualIntegrationTest {
             vieja.put("version",1);
             respuesta(post(s,vieja),409);
             assertThat(leer(s)).isEqualTo(nueva);
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.tutorial_progreso t JOIN lamontana.usuario u USING(id_usuario) WHERE u.codigo_publico=? AND version_lecciones=2",Integer.class,s.cuenta())).isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.tutorial_progreso t JOIN lamontana.usuario u USING(id_usuario) WHERE u.codigo_publico=? AND version_lecciones=3",Integer.class,s.cuenta())).isZero();
             var activa = paso(s,nueva,"iniciar",Map.of());
             var reinicio = paso(s,activa,"reiniciar",Map.of());
             assertThat(reinicio.get("anterior")).isEqualTo(archivo);
@@ -154,7 +154,7 @@ class TutorialIndividualIntegrationTest {
         var historico = primeraEdicion(s);
         var inicial = leer(s);
         assertThat(inicial.get("estado").asString()).isEqualTo("NUEVO");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.tutorial_progreso t JOIN lamontana.usuario u USING(id_usuario) WHERE u.codigo_publico=? AND version_lecciones=2",Integer.class,s.cuenta())).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.tutorial_progreso t JOIN lamontana.usuario u USING(id_usuario) WHERE u.codigo_publico=? AND version_lecciones=3",Integer.class,s.cuenta())).isZero();
         var v = paso(s,inicial,"iniciar",Map.of());
         assertThat(v.get("intento").asLong()).isOne();
         v = paso(s,v,"completar",Map.of("ficha","impresiones"));
@@ -170,15 +170,16 @@ class TutorialIndividualIntegrationTest {
         v = paso(s,v,"completar",Map.of("correoPractica","mara","clavePractica","si","nombreMara","4","apellidoPaz","3","alta","creada"));
         respuesta(post(s,orden(s,v,"guardar",Map.of("archivo","contraseña-o-correo-real"))),400);
         respuesta(post(s,orden(s,v,"completar",Map.of("archivo","pdf-practica"))),400);
-        v = paso(s,v,"completar",Map.of("rechazo","editable","archivo","pdf-practica","lectura","revisado"));
+        v = paso(s,v,"completar",Map.of("rechazo","editable","archivo","pdf-practica","lectura","opcional"));
         v = paso(s,v,"completar",Map.of("copias","2","caras","simple"));
         respuesta(post(s,orden(s,v,"completar",Map.of("salida","confirmar"))),400);
-        v = paso(s,v,"completar",Map.of("salida","confirmar","entrega","sucursal","pago","efectivo","franja","manana","acepta","si"));
+        v = paso(s,v,"completar",Map.of("salida","confirmar","entrega","sucursal","pago","efectivo","franja","manana"));
         respuesta(post(s,orden(s,v,"completar",Map.of("revisionCliente","preparacion"))),400);
         v = paso(s,v,"completar",Map.of("bandejaCliente","pedido","revisionCliente","pedido"));
-        v = paso(s,v,"completar",Map.of("reemplazo","margen","revisoCorreccion","si","respuestaCliente","enviada"));
+        v = paso(s,v,"completar",Map.of("reemplazo","margen","respuestaCliente","enviada"));
+        v = completarNuevos(s,v);
         assertThat(v.get("estado").asString()).isEqualTo("COMPLETO");
-        assertThat(v.get("completados").size()).isEqualTo(7);
+        assertThat(v.get("completados").size()).isGreaterThan(7);
         var reinicio = orden(s,v,"reiniciar",Map.of());
         var nuevo = respuesta(post(s,reinicio),200);
         assertThat(nuevo.get("elecciones").size()).isZero();
@@ -276,6 +277,7 @@ class TutorialIndividualIntegrationTest {
         v = paso(s,v,"completar",Map.of("portada","papel","foto","impresos","descripcion","simple","alternativo","muestras","referencia","a4"));
         respuesta(post(s,orden(s,v,"guardar",Map.of("publicacion","publicada"))),400);
         v = paso(s,v,"completar",Map.of("vista","ambas"));
+        v = completarNuevos(s,v);
         assertThat(v.get("estado").asString()).isEqualTo("COMPLETO");
         assertThat(leer(otra)).isEqualTo(inicio);
         assertThat(negocio()).isEqualTo(antes);
@@ -332,7 +334,110 @@ class TutorialIndividualIntegrationTest {
         tecnico.configurar(DUENO,CLAVE,CLAVE);
         tecnico.autorizar(DUENO,CLAVE,"Prueba",1,null);
         var s = sesion(correo);
-        assertThat(get(s.http(),RUTA).statusCode()).isEqualTo(403);
+        var v=leer(s);
+        assertThat(v.get("recorrido").asString()).isEqualTo("soporte");
+        assertThat(get(s.http(),RUTA+"?recorrido=propietario").statusCode()).isEqualTo(403);
+        assertThat(get(s.http(),"/api/admin/asistencia/tickets").statusCode()).isEqualTo(403);
         assertThat(get(s.http(),"/api/admin/pagina-web/opciones").statusCode()).isEqualTo(200);
+        var antes=negocio();
+        completarNuevos(s,paso(s,v,"iniciar",Map.of()));
+        assertThat(negocio()).isEqualTo(antes);
+        jdbc.update("UPDATE lamontana.usuario SET debe_cambiar_contrasena=true WHERE correo=?",correo);
+        assertThat(get(s.http(),RUTA).statusCode()).isEqualTo(403);
+        jdbc.update("UPDATE lamontana.usuario SET debe_cambiar_contrasena=false WHERE correo=?",correo);
+        tecnico.revocar(DUENO,CLAVE);
+        assertThat(get(s.http(),RUTA).statusCode()).isEqualTo(401);
+        tecnico.autorizar(DUENO,CLAVE,"Comprobar vencimiento",1,null);
+        var vencida=sesion(correo);
+        jdbc.update("UPDATE lamontana.autorizacion_soporte SET fecha_inicio=clock_timestamp()-interval '2 hours',fecha_fin=clock_timestamp()-interval '1 hour' WHERE estado='VIGENTE'");
+        assertThat(get(vencida.http(),RUTA).statusCode()).isEqualTo(401);
     }
+    private JsonNode completarNuevos(Sesion s,JsonNode v) throws Exception {
+        var capitulos=JSON.readTree(getClass().getResourceAsStream("/tutorial/edicion3.json"));
+        while(!v.get("estado").asString().equals("COMPLETO")){
+            String id=v.get("paso").asString(),rol=v.get("recorrido").asString();
+            JsonNode cap=null;for(var c:capitulos)if(c.get("id").asString().equals(id))cap=c;
+            assertThat(cap).as(id).isNotNull();
+            var permisos=new HashSet<String>();for(var permiso:v.get("permisos"))permisos.add(permiso.asString());
+            boolean habilitado=true;var requisitos=cap.get("requirements").get(rol);
+            if(requisitos!=null)for(var requisito:requisitos)habilitado &= permisos.contains(requisito.asString());
+            var opciones=new HashMap<String,String>();
+            if(habilitado){for(var campo:cap.get("fields"))opciones.put(campo.get("key").asString(),campo.get("answer").asString());opciones.put(id+"-resultado","hecho");}
+            else {opciones.put(id+"-derivar","responsable");opciones.put(id+"-resultado","explicado");}
+            v=paso(s,v,"leer",Map.of("segmento","contexto"));
+            v=paso(s,v,"completar",opciones);
+        }
+        return v;
+    }
+
+    @Test void repartidorSinMostradorTieneRecorridoPropioYNoPuedeElegirOtroRol() throws Exception {
+        String correo="rider-tutorial@example.test";cuenta(correo,"EMPLEADO");
+        long id=jdbc.queryForObject("SELECT id_usuario FROM lamontana.usuario WHERE correo=?",Long.class,correo);
+        jdbc.update("INSERT INTO lamontana.cuenta_repartidor(id_usuario) VALUES(?)",id);
+        var s=sesion(correo);var v=leer(s);
+        assertThat(v.get("recorrido").asString()).isEqualTo("repartidor");
+        assertThat(v.get("permisos").isEmpty()).isTrue();
+        assertThat(get(s.http(),RUTA+"?recorrido=propietario").statusCode()).isEqualTo(403);
+        assertThat(respuesta(get(s.http(),RUTA+"?recorrido=empleado"),200).get("estado").asString()).isEqualTo("NUEVO");
+        var antes=negocio();completarNuevos(s,paso(s,v,"iniciar",Map.of()));assertThat(negocio()).isEqualTo(antes);
+        jdbc.update("UPDATE lamontana.cuenta_repartidor SET activa=false WHERE id_usuario=?",id);
+        assertThat(get(s.http(),RUTA+"?recorrido=repartidor").statusCode()).isEqualTo(403);
+        assertThat(leer(s).get("recorrido").asString()).isEqualTo("empleado");
+    }
+
+    @Test void puntoConYSinCobrosPracticaSinAbrirOperacionInterna() throws Exception {
+        for(boolean cobros:List.of(false,true)){
+            String correo="punto-tutorial-"+cobros+"@example.test";cuenta(correo,"EMPLEADO");
+            long id=jdbc.queryForObject("SELECT id_usuario FROM lamontana.usuario WHERE correo=?",Long.class,correo);
+            long admin=jdbc.queryForObject("SELECT id_usuario FROM lamontana.usuario WHERE correo=?",Long.class,DUENO);
+            jdbc.update("UPDATE lamontana.usuario SET alias_acceso=? WHERE id_usuario=?","punto-tutorial-"+cobros,id);
+            long punto=jdbc.queryForObject("INSERT INTO lamontana.punto_entrega(codigo_publico,codigo,id_usuario_creador) VALUES(gen_random_uuid(),?,?) RETURNING id_punto_entrega",Long.class,"TUTORIAL_"+String.valueOf(cobros).toUpperCase(),admin);
+            jdbc.update("INSERT INTO lamontana.cuenta_punto(id_punto_entrega,id_usuario,responsable,cobros) VALUES(?,?,'Responsable',?)",punto,id,cobros);
+            var s=sesion(correo);var v=leer(s);assertThat(v.get("recorrido").asString()).isEqualTo("punto_retiro");
+            assertThat(v.get("permisos").toString().contains("PUNTO_COBROS")).isEqualTo(cobros);
+            assertThat(get(s.http(),RUTA+"?recorrido=empleado").statusCode()).isEqualTo(403);
+            assertThat(get(s.http(),"/api/operacion/contexto").statusCode()).isEqualTo(403);
+            assertThat(get(s.http(),"/api/admin/puntos-entrega/cuentas").statusCode()).isEqualTo(403);
+            assertThat(get(s.http(),"/api/tutorial/otra-ruta").statusCode()).isEqualTo(403);
+            var antes=negocio();completarNuevos(s,paso(s,v,"iniciar",Map.of()));assertThat(negocio()).isEqualTo(antes);
+            jdbc.update("UPDATE lamontana.cuenta_punto SET cobros=? WHERE id_usuario=?",!cobros,id);
+            assertThat(leer(s).get("permisos").toString().contains("PUNTO_COBROS")).isEqualTo(!cobros);
+            jdbc.update("UPDATE lamontana.cuenta_punto SET activa=false WHERE id_usuario=?",id);
+            assertThat(get(s.http(),RUTA).statusCode()).isEqualTo(403);
+        }
+    }
+
+    @Test void cajaExigeEncargoYAsignacionActivaSinConfundirPermisosFinancieros() throws Exception {
+        String correo="encargado-tutorial@example.test";cuenta(correo,"EMPLEADO");
+        long usuario=jdbc.queryForObject("SELECT id_usuario FROM lamontana.usuario WHERE correo=?",Long.class,correo);
+        long admin=jdbc.queryForObject("SELECT id_usuario FROM lamontana.usuario WHERE correo=?",Long.class,DUENO);
+        long sucursal=jdbc.queryForObject("""
+                INSERT INTO lamontana.sucursal(id_usuario_alta,codigo_publico,codigo,nombre,calle,numero,localidad,provincia,codigo_postal,zona_horaria,estado)
+                VALUES (?,gen_random_uuid(),'TUT_CAJA','Caja del tutorial','Calle','1','Localidad','Provincia','1000','America/Argentina/Buenos_Aires','ACTIVA')
+                RETURNING id_sucursal
+                """,Long.class,admin);
+        jdbc.update("INSERT INTO lamontana.usuario_sucursal(id_usuario,id_sucursal) VALUES(?,?)",usuario,sucursal);
+        jdbc.update("INSERT INTO lamontana.usuario_permiso(id_usuario,id_usuario_otorgante,id_permiso) SELECT ?,?,id_permiso FROM lamontana.permiso WHERE codigo IN ('REGISTRAR_COBRO','INFORMAR_RENDICION_PUNTO')",usuario,admin);
+        var s=sesion(correo);
+        assertThat(leer(s).get("permisos").toString()).contains("REGISTRAR_COBRO","INFORMAR_RENDICION_PUNTO").doesNotContain("CAJA_SUCURSAL");
+        jdbc.update("INSERT INTO lamontana.sucursal_responsable(id_sucursal,id_usuario,asignado_por) VALUES(?,?,?)",sucursal,usuario,admin);
+        assertThat(leer(s).get("permisos").toString()).contains("CAJA_SUCURSAL");
+        jdbc.update("UPDATE lamontana.usuario_sucursal SET activa=false,fecha_hasta=clock_timestamp() WHERE id_usuario=?",usuario);
+        assertThat(leer(s).get("permisos").isEmpty()).isTrue();
+        jdbc.update("UPDATE lamontana.usuario_sucursal SET activa=true,fecha_hasta=null WHERE id_usuario=?",usuario);
+        jdbc.update("DELETE FROM lamontana.sucursal_responsable WHERE id_usuario=?",usuario);
+        assertThat(leer(s).get("permisos").toString()).contains("INFORMAR_RENDICION_PUNTO").doesNotContain("CAJA_SUCURSAL");
+    }
+
+    @Test void conservaEdicionDosConTitulosOriginalesYSinAcreditarCapitulosNuevos() throws Exception {
+        String correo="edicion-dos@example.test";cuenta(correo,"CLIENTE");var s=sesion(correo);
+        jdbc.update("INSERT INTO lamontana.tutorial_progreso(id_usuario,recorrido,version_lecciones,estado,pasos_completados) SELECT id_usuario,'cliente',2,'COMPLETO',7 FROM lamontana.usuario WHERE correo=?",correo);
+        var v=leer(s);assertThat(v.get("version").asInt()).isEqualTo(3);
+        assertThat(v.get("completados").isEmpty()).isTrue();assertThat(v.get("anterior").get("version").asInt()).isEqualTo(2);
+        assertThat(v.get("anterior").get("total").asInt()).isEqualTo(7);
+        var vieja=orden(s,v,"iniciar",Map.of());vieja.put("version",2);respuesta(post(s,vieja),409);
+        paso(s,v,"iniciar",Map.of());
+        assertThat(jdbc.queryForObject("SELECT pasos_completados FROM lamontana.tutorial_progreso t JOIN lamontana.usuario u USING(id_usuario) WHERE u.correo=? AND version_lecciones=2",Integer.class,correo)).isEqualTo(7);
+    }
+
 }

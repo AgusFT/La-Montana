@@ -1,0 +1,1492 @@
+[
+  {
+    "id": "seguridad-cuenta",
+    "roles": [
+      "propietario",
+      "empleado",
+      "cliente",
+      "repartidor",
+      "punto_retiro",
+      "soporte"
+    ],
+    "title": "Ingresar y cuidar mi cuenta",
+    "path": "Mi cuenta › Seguridad",
+    "intro": "La cuenta identifica a quien trabaja. Si exige cambiar la contraseña inicial, primero completá ese paso. El comprobante personal del primer acceso sólo permite consultar los datos originales; editarlo no cambia la cuenta.",
+    "facts": [
+      "Cambiar la contraseña o el correo se hace desde Seguridad de la cuenta y con las comprobaciones que pide la pantalla.",
+      "Si olvidaste la clave, usá la recuperación disponible. No compartas claves, comprobantes de acceso ni sesiones."
+    ],
+    "fields": [
+      {
+        "key": "seguridad-cuenta-1",
+        "label": "¿Dónde cambia Mara su clave inicial?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Editando el archivo del primer acceso"
+          },
+          {
+            "value": "1",
+            "label": "En Seguridad de la cuenta"
+          }
+        ],
+        "answer": "1",
+        "feedback": "El archivo es una constancia de lectura. El cambio se confirma dentro de la aplicación."
+      }
+    ],
+    "result": "Mara reconoce dónde cambiar la clave y conserva su comprobante en privado. Esta práctica no cambia ninguna credencial.",
+    "area": "seguridad",
+    "requirements": {},
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "plantas",
+    "roles": [
+      "propietario"
+    ],
+    "title": "Organizar producción y calendarios",
+    "path": "Administración › Configurador › Recursos y entrega",
+    "intro": "Taller Sur y Centro tienen impresoras y calendarios propios. El catálogo comercial es global, pero cada planta sólo puede producir con sus equipos compatibles.",
+    "facts": [
+      "Cada impresora necesita una sucursal activa. La casa matriz es el respaldo cuando corresponde, no el calendario universal.",
+      "Un retiro en sucursal se produce en esa planta. Para un punto, se elige la primera planta compatible según sus prioridades. El traslado depende del origen productivo y del destino."
+    ],
+    "fields": [
+      {
+        "key": "plantas-1",
+        "label": "Centro prepara el pedido. ¿Qué calendario se usa?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Siempre el calendario de la matriz"
+          },
+          {
+            "value": "1",
+            "label": "El calendario de Centro"
+          }
+        ],
+        "answer": "1",
+        "feedback": "La preparación usa las aperturas de la planta asignada."
+      },
+      {
+        "key": "plantas-2",
+        "label": "Falla el equipo de Centro. ¿Qué revisa el administrador antes de derivar?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Sólo el nombre de la impresora"
+          },
+          {
+            "value": "1",
+            "label": "Compatibilidad y disponibilidad de otra planta, conservando el destino"
+          }
+        ],
+        "answer": "1",
+        "feedback": "Derivar cambia el origen de producción, no el destino acordado con el cliente."
+      }
+    ],
+    "result": "La preparación queda vinculada a Centro; una derivación requiere otra planta compatible y comprobar sus plazos.",
+    "area": "configuracion",
+    "requirements": {},
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "personal-funciones",
+    "roles": [
+      "propietario"
+    ],
+    "title": "Asignar encargado, permisos y reparto",
+    "path": "Administración › Empleados",
+    "intro": "Un empleado puede combinar funciones autorizadas. Asignar una sucursal, nombrar un encargado y habilitar reparto son decisiones distintas.",
+    "facts": [
+      "El encargado activo tiene exactamente una sucursal asignada; cada sucursal tiene su responsable de Caja.",
+      "Registrar cobros no concede Caja. Repartir no concede permisos de mostrador. La cuenta cambia su clave inicial al ingresar."
+    ],
+    "fields": [
+      {
+        "key": "personal-funciones-1",
+        "label": "Necesitás que una persona haga arqueos de Centro. ¿Qué asignás?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Sólo Registrar cobros"
+          },
+          {
+            "value": "1",
+            "label": "El encargado de Centro"
+          }
+        ],
+        "answer": "1",
+        "feedback": "Caja consulta la responsabilidad de sucursal, además de la cuenta activa."
+      },
+      {
+        "key": "personal-funciones-2",
+        "label": "La misma persona también reparte. ¿Qué conservás?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Una segunda identidad compartida"
+          },
+          {
+            "value": "1",
+            "label": "Sus permisos y la habilitación de repartidor en la misma cuenta"
+          }
+        ],
+        "answer": "1",
+        "feedback": "Operación y reparto pueden convivir sin compartir contraseñas."
+      }
+    ],
+    "result": "El ejemplo distingue los permisos del puesto, la responsabilidad de Caja y la habilitación de reparto.",
+    "area": "empleados",
+    "requirements": {},
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "puntos-configuracion",
+    "roles": [
+      "propietario"
+    ],
+    "title": "Preparar un punto y sus orígenes",
+    "path": "Puntos de entrega",
+    "intro": "El punto Biblioteca recibe trabajos de Taller Sur y Centro. Cada origen tiene prioridad, horarios y capacidad.",
+    "facts": [
+      "Creá el punto, asigná sus plantas y prioridades; se elige la primera compatible con todo el trabajo.",
+      "La cuenta del punto sólo opera sus pedidos. Su habilitación de cobros no la convierte en administradora. Las instrucciones financieras se configuran por separado."
+    ],
+    "fields": [
+      {
+        "key": "puntos-configuracion-1",
+        "label": "Sur tiene mayor prioridad pero no admite un archivo. ¿Qué corresponde?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Forzar la producción en Sur"
+          },
+          {
+            "value": "1",
+            "label": "Evaluar el siguiente origen compatible"
+          }
+        ],
+        "answer": "1",
+        "feedback": "La prioridad ordena candidatos; no reemplaza la compatibilidad."
+      },
+      {
+        "key": "puntos-configuracion-2",
+        "label": "¿Qué pedidos ve la cuenta de Biblioteca?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Todos los de la imprenta"
+          },
+          {
+            "value": "1",
+            "label": "Los destinados a Biblioteca"
+          }
+        ],
+        "answer": "1",
+        "feedback": "La cuenta queda limitada a su punto."
+      }
+    ],
+    "result": "El punto tiene orígenes compatibles y una cuenta con alcance propio.",
+    "area": "puntos",
+    "requirements": {},
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "mostrador",
+    "roles": [
+      "propietario",
+      "empleado"
+    ],
+    "title": "Crear un pedido de mostrador",
+    "path": "Pedidos y tareas › Nuevo pedido",
+    "intro": "Una persona sin cuenta solicita copias en Centro. El trabajo se carga desde Nuevo pedido y cada PDF conserva sus opciones.",
+    "facts": [
+      "Elegí cliente registrado o invitado. El invitado requiere su nombre y no crea una cuenta de cliente.",
+      "Revisá archivos, cantidad, servicios, precio y entrega antes de confirmar. Un cobro no equivale a aprobar ni iniciar la impresión."
+    ],
+    "fields": [
+      {
+        "key": "mostrador-1",
+        "label": "La persona no tiene cuenta. ¿Qué elegís?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Una cuenta prestada de otro cliente"
+          },
+          {
+            "value": "1",
+            "label": "Invitado, con su nombre"
+          }
+        ],
+        "answer": "1",
+        "feedback": "Un invitado permite registrar el pedido sin inventar una identidad."
+      },
+      {
+        "key": "mostrador-2",
+        "label": "Hay dos PDF con distinta cantidad de copias. ¿Cómo los configurás?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Aplicando sin revisar la cantidad del primero a ambos"
+          },
+          {
+            "value": "1",
+            "label": "Seleccionando cada archivo y sus opciones"
+          }
+        ],
+        "answer": "1",
+        "feedback": "La preparación conserva las opciones de cada PDF."
+      }
+    ],
+    "result": "El pedido de ejemplo tiene un invitado y dos archivos revisados. Ningún cliente ni pedido se crea en la imprenta.",
+    "area": "operacion",
+    "requirements": {
+      "empleado": [
+        "SUCURSAL_ACTIVA",
+        "CREAR_PEDIDOS"
+      ]
+    },
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "impresoras-diario",
+    "roles": [
+      "propietario",
+      "empleado"
+    ],
+    "title": "Revisar impresoras y papel",
+    "path": "Impresoras y papel",
+    "intro": "Centro necesita imprimir A4. Su láser compatible está pausada y falta papel disponible.",
+    "facts": [
+      "Consultá la planta, el estado, los formatos y el papel disponible antes de elegir equipo.",
+      "Quien tiene Gestión de impresoras registra los cambios diarios. Producción trabaja con los equipos habilitados de la planta asignada."
+    ],
+    "fields": [
+      {
+        "key": "impresoras-diario-1",
+        "label": "¿Qué hacés antes de iniciar la tirada?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Elegir cualquier impresora de otra sucursal"
+          },
+          {
+            "value": "1",
+            "label": "Resolver la disponibilidad con el responsable de impresoras"
+          }
+        ],
+        "answer": "1",
+        "feedback": "La compatibilidad no reemplaza la disponibilidad ni la autorización sobre la planta."
+      }
+    ],
+    "result": "El trabajo espera un equipo compatible y disponible en su planta.",
+    "area": "impresoras",
+    "requirements": {
+      "empleado": [
+        "SUCURSAL_ACTIVA",
+        "GESTIONAR_PRODUCCION"
+      ]
+    },
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "impresoras-gestion",
+    "roles": [
+      "propietario",
+      "empleado"
+    ],
+    "title": "Registrar disponibilidad del equipo",
+    "path": "Impresoras y papel › Equipo",
+    "intro": "El responsable repone papel A4 y revisa el estado del equipo de Centro.",
+    "facts": [
+      "El stock y la disponibilidad deben reflejar el estado físico. Revisá la unidad y la cantidad que pide el formulario.",
+      "Pausar un equipo evita asignarle nuevos trabajos; resolver una falla no equivale a registrar una impresión terminada."
+    ],
+    "fields": [
+      {
+        "key": "impresoras-gestion-1",
+        "label": "¿Qué cantidad de papel registrás?",
+        "options": [
+          {
+            "value": "0",
+            "label": "La cantidad que facilitaría confirmar el pedido"
+          },
+          {
+            "value": "1",
+            "label": "La cantidad real repuesta o disponible según la acción elegida"
+          }
+        ],
+        "answer": "1",
+        "feedback": "La disponibilidad se registra a partir de lo que hay físicamente."
+      }
+    ],
+    "result": "La reposición y el estado del equipo se distinguen de los hechos de producción.",
+    "area": "impresoras",
+    "requirements": {
+      "empleado": [
+        "SUCURSAL_ACTIVA",
+        "GESTIONAR_IMPRESORAS"
+      ]
+    },
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "transferencia-verificar",
+    "roles": [
+      "propietario",
+      "empleado"
+    ],
+    "title": "Verificar una transferencia informada",
+    "path": "Pedido › Pagos",
+    "intro": "Mara informó $21 y adjuntó un comprobante. El aviso aparece pendiente de verificar.",
+    "facts": [
+      "Informar o adjuntar un comprobante no acredita dinero. La persona autorizada comprueba la recepción real.",
+      "Confirmar recepción registra el dinero y su aplicación permitida al saldo. El historial distingue aviso, recepción, aplicación y devolución."
+    ],
+    "fields": [
+      {
+        "key": "transferencia-verificar-1",
+        "label": "¿Cuándo confirmás la recepción?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Apenas aparece un archivo adjunto"
+          },
+          {
+            "value": "1",
+            "label": "Después de comprobar el dinero en la cuenta correspondiente"
+          }
+        ],
+        "answer": "1",
+        "feedback": "El comprobante ayuda a verificar; no demuestra por sí solo la acreditación."
+      }
+    ],
+    "result": "El aviso se distingue del dinero verificado y del saldo aplicado.",
+    "area": "pagos",
+    "requirements": {
+      "empleado": [
+        "SUCURSAL_ACTIVA",
+        "ACREDITAR_PAGO"
+      ]
+    },
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "devolucion",
+    "roles": [
+      "propietario",
+      "empleado"
+    ],
+    "title": "Registrar una devolución",
+    "path": "Pedido › Pagos › Historial",
+    "intro": "Hay dinero recibido que debe devolverse según la situación del pedido. La devolución es una operación financiera distinta.",
+    "facts": [
+      "Revisá el importe disponible, el medio, la referencia y el motivo.",
+      "Registrar cobros o entregar pedidos no concede el permiso de devolución. No supongas que cancelar un pedido devuelve dinero automáticamente."
+    ],
+    "fields": [
+      {
+        "key": "devolucion-1",
+        "label": "¿Qué comprobás antes de registrar la devolución?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Sólo que el pedido esté cancelado"
+          },
+          {
+            "value": "1",
+            "label": "Dinero disponible, importe y motivo de la devolución"
+          }
+        ],
+        "answer": "1",
+        "feedback": "La cancelación y el movimiento de dinero tienen controles diferentes."
+      }
+    ],
+    "result": "La devolución queda explicada con su importe, motivo e historial propio.",
+    "area": "pagos",
+    "requirements": {
+      "empleado": [
+        "SUCURSAL_ACTIVA",
+        "REGISTRAR_DEVOLUCION"
+      ]
+    },
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "caja-movimientos",
+    "roles": [
+      "propietario",
+      "empleado"
+    ],
+    "title": "Leer Caja y registrar un egreso",
+    "path": "Caja › Sucursal",
+    "intro": "Centro tiene $100 de efectivo esperado. Se pagan $20 a un proveedor, con concepto y comprobante.",
+    "facts": [
+      "El saldo de efectivo y las transferencias se leen por separado. Filtrá movimientos y revisá fecha, actor, tipo y comprobante.",
+      "El encargado consulta su sucursal hasta siete días recientes. Administración puede consultar otras sucursales y un período mayor permitido."
+    ],
+    "fields": [
+      {
+        "key": "caja-movimientos-1",
+        "label": "¿Cuánto efectivo esperado queda en el ejemplo?",
+        "options": [
+          {
+            "value": "0",
+            "label": "$120"
+          },
+          {
+            "value": "1",
+            "label": "$80"
+          }
+        ],
+        "answer": "1",
+        "feedback": "Un egreso de $20 reduce los $100 esperados a $80."
+      },
+      {
+        "key": "caja-movimientos-2",
+        "label": "¿Cómo registrás la salida?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Una devolución de un pedido ajeno"
+          },
+          {
+            "value": "1",
+            "label": "Pago a proveedor con destinatario, concepto e importe reales"
+          }
+        ],
+        "answer": "1",
+        "feedback": "El tipo de egreso debe explicar a quién y por qué se entregó dinero."
+      }
+    ],
+    "result": "La caja del ejemplo queda con $80 esperados y un egreso identificable. No se registra un movimiento real.",
+    "area": "caja",
+    "requirements": {
+      "empleado": [
+        "CAJA_SUCURSAL"
+      ]
+    },
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "caja-arqueo",
+    "roles": [
+      "propietario",
+      "empleado"
+    ],
+    "title": "Contar efectivo y hacer un arqueo",
+    "path": "Caja › Hacer arqueo",
+    "intro": "La caja espera $80, pero el conteo físico da $75.",
+    "facts": [
+      "El arqueo compara lo esperado con lo contado. Una diferencia requiere observación y revisión.",
+      "No inventes un cobro ni alteres un egreso para igualar las cifras. Una rendición a administración también es un movimiento que debe quedar registrado."
+    ],
+    "fields": [
+      {
+        "key": "caja-arqueo-1",
+        "label": "¿Qué efectivo contado informás?",
+        "options": [
+          {
+            "value": "0",
+            "label": "$80"
+          },
+          {
+            "value": "1",
+            "label": "$75"
+          }
+        ],
+        "answer": "1",
+        "feedback": "Registrá lo que contaste físicamente."
+      },
+      {
+        "key": "caja-arqueo-2",
+        "label": "¿Cómo interpretás la diferencia?",
+        "options": [
+          {
+            "value": "0",
+            "label": "El sistema debe crear automáticamente un ingreso de $5"
+          },
+          {
+            "value": "1",
+            "label": "Faltan $5 y corresponde revisar los movimientos"
+          }
+        ],
+        "answer": "1",
+        "feedback": "El arqueo deja constancia; no fabrica dinero para compensar."
+      }
+    ],
+    "result": "El arqueo simulado conserva $80 esperados, $75 contados y una diferencia de -$5.",
+    "area": "caja",
+    "requirements": {
+      "empleado": [
+        "CAJA_SUCURSAL"
+      ]
+    },
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "caja-global",
+    "roles": [
+      "propietario"
+    ],
+    "title": "Leer la caja consolidada",
+    "path": "Administración › Caja",
+    "intro": "El resumen general combina sucursales, movimientos y finanzas de puntos.",
+    "facts": [
+      "Usá los filtros y el detalle por sucursal para conocer el origen de los importes.",
+      "Una rendición traslada dinero bajo responsabilidad; no es otra venta. Diferenciá recibido, informado, confirmado, reservado y disponible."
+    ],
+    "fields": [
+      {
+        "key": "caja-global-1",
+        "label": "¿Cómo comprobás un total que no reconocés?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Lo sumás otra vez como un cobro nuevo"
+          },
+          {
+            "value": "1",
+            "label": "Abrís los movimientos y el detalle de su sucursal o punto"
+          }
+        ],
+        "answer": "1",
+        "feedback": "El consolidado reúne hechos existentes; no agrega ventas por transferir dinero."
+      }
+    ],
+    "result": "El total se puede explicar desde los movimientos de origen.",
+    "area": "caja",
+    "requirements": {},
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "rendicion-informar",
+    "roles": [
+      "propietario",
+      "empleado",
+      "punto_retiro"
+    ],
+    "title": "Informar una rendición de punto",
+    "path": "Caja / Punto de retiro › Rendiciones",
+    "intro": "Biblioteca recibió $100. Ya tiene $30 reservados en una rendición pendiente y quiere rendir otros $50.",
+    "facts": [
+      "Elegí una instrucción habilitada y el destinatario correcto. Verificá el disponible antes de informar.",
+      "Adjuntá el comprobante y la referencia cuando correspondan. Informar reserva el importe; la confirmación corresponde al receptor autorizado."
+    ],
+    "fields": [
+      {
+        "key": "rendicion-informar-1",
+        "label": "¿Qué disponible tiene Biblioteca antes del nuevo informe?",
+        "options": [
+          {
+            "value": "0",
+            "label": "$100"
+          },
+          {
+            "value": "1",
+            "label": "$70"
+          }
+        ],
+        "answer": "1",
+        "feedback": "Los $30 pendientes ya están reservados."
+      },
+      {
+        "key": "rendicion-informar-2",
+        "label": "¿El informe de $50 confirma la recepción?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Sí; informar y confirmar son lo mismo"
+          },
+          {
+            "value": "1",
+            "label": "No; queda pendiente de la decisión del receptor"
+          }
+        ],
+        "answer": "1",
+        "feedback": "Un aviso no demuestra que el receptor recibió el dinero."
+      }
+    ],
+    "result": "La nueva rendición simulada queda pendiente. El disponible baja a $20 mientras se decide la recepción.",
+    "area": "finanzas",
+    "requirements": {
+      "empleado": [
+        "SUCURSAL_ACTIVA",
+        "INFORMAR_RENDICION_PUNTO"
+      ]
+    },
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "rendicion-confirmar",
+    "roles": [
+      "propietario",
+      "empleado"
+    ],
+    "title": "Resolver una rendición pendiente",
+    "path": "Caja › Rendiciones de puntos",
+    "intro": "Llega un informe de $50 destinado a tu sucursal.",
+    "facts": [
+      "Comprobá la recepción real, el destinatario, el importe y el comprobante antes de confirmar.",
+      "Quien informa no confirma su propia rendición. Para rechazarla debe indicar el motivo; no debe duplicar el informe por una respuesta demorada."
+    ],
+    "fields": [
+      {
+        "key": "rendicion-confirmar-1",
+        "label": "El dinero no llegó. ¿Qué hacés?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Confirmás para limpiar la bandeja"
+          },
+          {
+            "value": "1",
+            "label": "Revisás el informe y, si corresponde rechazarlo, indicás el motivo"
+          }
+        ],
+        "answer": "1",
+        "feedback": "La confirmación significa que se comprobó la recepción."
+      }
+    ],
+    "result": "La decisión queda asociada al informe y a otra persona autorizada.",
+    "area": "finanzas",
+    "requirements": {
+      "empleado": [
+        "SUCURSAL_ACTIVA",
+        "CONFIRMAR_RENDICION_PUNTO"
+      ]
+    },
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "puntos-pagar",
+    "roles": [
+      "propietario",
+      "empleado"
+    ],
+    "title": "Pagar servicios de un punto",
+    "path": "Caja › Pago por servicios de un punto",
+    "intro": "La imprenta debe pagar un servicio prestado por Biblioteca.",
+    "facts": [
+      "Elegí el punto beneficiario y completá importe, transferencia, referencia obligatoria, concepto y comprobante.",
+      "Pagar al punto es distinto de recibir su rendición y de registrar el pago de un cliente."
+    ],
+    "fields": [
+      {
+        "key": "puntos-pagar-1",
+        "label": "¿Qué registrás por el servicio de Biblioteca?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Cobro de un pedido de Mara"
+          },
+          {
+            "value": "1",
+            "label": "Pago por servicios del punto beneficiario"
+          }
+        ],
+        "answer": "1",
+        "feedback": "Son movimientos distintos y deben conservar su destinatario."
+      }
+    ],
+    "result": "El egreso identifica al punto beneficiario y el servicio pagado.",
+    "area": "finanzas",
+    "requirements": {
+      "empleado": [
+        "CAJA_SUCURSAL",
+        "PAGAR_PUNTO"
+      ]
+    },
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "puntos-instrucciones",
+    "roles": [
+      "propietario"
+    ],
+    "title": "Configurar instrucciones financieras",
+    "path": "Administración › Caja › Puntos",
+    "intro": "Un punto puede recibir dinero para sí o para la sucursal de origen. Las instrucciones determinan cómo cobrar, verificar y rendir.",
+    "facts": [
+      "Elegí uso, medio, destino y quién verifica. Conservá el historial al cambiar una instrucción.",
+      "Una transferencia informada queda pendiente hasta su verificación; la entrega con transferencia documentada utiliza sólo el flujo expresamente habilitado."
+    ],
+    "fields": [
+      {
+        "key": "puntos-instrucciones-1",
+        "label": "¿Qué se debe aclarar en una instrucción de transferencia?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Sólo el nombre del punto"
+          },
+          {
+            "value": "1",
+            "label": "Cuenta de destino y quién verifica la recepción"
+          }
+        ],
+        "answer": "1",
+        "feedback": "El destino y el responsable determinan cómo se informa y acredita el dinero."
+      }
+    ],
+    "result": "Cada instrucción del ejemplo tiene uso, destino y verificación identificados.",
+    "area": "finanzas",
+    "requirements": {},
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "despacho",
+    "roles": [
+      "propietario",
+      "empleado"
+    ],
+    "title": "Despachar varios pedidos juntos",
+    "path": "Pedidos y tareas › Logística",
+    "intro": "Dos pedidos listos van a Biblioteca en el mismo recorrido.",
+    "facts": [
+      "Seleccioná sólo los pedidos listos que realmente se retiran, elegí el repartidor disponible y comprobá los destinos.",
+      "El despacho registra la salida y la custodia. La llegada del repartidor y la recepción del punto son hechos distintos."
+    ],
+    "fields": [
+      {
+        "key": "despacho-1",
+        "label": "¿Qué pedidos incluís en la salida?",
+        "options": [
+          {
+            "value": "0",
+            "label": "También uno que todavía está en producción"
+          },
+          {
+            "value": "1",
+            "label": "Los dos listos que el repartidor lleva físicamente"
+          }
+        ],
+        "answer": "1",
+        "feedback": "La selección debe coincidir con lo que sale de la sucursal."
+      }
+    ],
+    "result": "El recorrido simulado contiene dos pedidos y un repartidor identificado.",
+    "area": "entregas",
+    "requirements": {
+      "empleado": [
+        "SUCURSAL_ACTIVA",
+        "GESTIONAR_ENTREGAS"
+      ]
+    },
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "retiro-codigo",
+    "roles": [
+      "propietario",
+      "empleado",
+      "punto_retiro"
+    ],
+    "title": "Entregar con código y saldo",
+    "path": "Retiros / Punto de retiro › Entregar",
+    "intro": "Mara presenta el código del pedido disponible. Primero se verifica el destino, el código y el saldo.",
+    "facts": [
+      "El código se consulta en el pedido del cliente. Decir un nombre no lo reemplaza. Si se rechaza, comprobá el pedido; insistir con códigos erróneos puede bloquear el intento.",
+      "Usá la acción de entrega correspondiente. Si hay saldo, sólo se cobra al entregar con la habilitación y el medio admitidos; de otro modo se deriva al responsable."
+    ],
+    "fields": [
+      {
+        "key": "retiro-codigo-1",
+        "label": "El código no coincide. ¿Entregás de todos modos?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Sí, porque la persona sabe el nombre"
+          },
+          {
+            "value": "1",
+            "label": "No; verificás el pedido y resolvés la validación"
+          }
+        ],
+        "answer": "1",
+        "feedback": "La autorización del retiro se comprueba con el código."
+      },
+      {
+        "key": "retiro-codigo-2",
+        "label": "Tu cuenta no puede cobrar y el saldo está pendiente. ¿Qué hacés?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Marcás el saldo como cancelado en el tutorial y entregás"
+          },
+          {
+            "value": "1",
+            "label": "Derivás el cobro y comprobás el saldo antes de entregar"
+          }
+        ],
+        "answer": "1",
+        "feedback": "Aprender un flujo no concede un permiso de cobro."
+      }
+    ],
+    "result": "La entrega requiere código válido y la condición de pago permitida; no se omiten controles.",
+    "area": "entregas",
+    "requirements": {
+      "empleado": [
+        "SUCURSAL_ACTIVA",
+        "GESTIONAR_ENTREGAS"
+      ]
+    },
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "pedido-cierre",
+    "roles": [
+      "propietario",
+      "empleado"
+    ],
+    "title": "Separar entrega y cierre administrativo",
+    "path": "Pedido › Cierre",
+    "intro": "El pedido figura entregado, pero todavía requiere revisión administrativa.",
+    "facts": [
+      "Entregar registra la recepción física. Cerrar comprueba la situación administrativa y financiera.",
+      "El permiso de entrega no concede el de cierre. Revisá el historial y los pendientes que informa el servidor."
+    ],
+    "fields": [
+      {
+        "key": "pedido-cierre-1",
+        "label": "¿Cuándo cerrás el pedido?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Automáticamente al ver una entrega"
+          },
+          {
+            "value": "1",
+            "label": "Cuando se cumplen las condiciones de cierre y tenés permiso"
+          }
+        ],
+        "answer": "1",
+        "feedback": "La entrega y el cierre son acciones distintas."
+      }
+    ],
+    "result": "El cierre simulado se distingue de la entrega física.",
+    "area": "entregas",
+    "requirements": {
+      "empleado": [
+        "SUCURSAL_ACTIVA",
+        "CERRAR_PEDIDOS"
+      ]
+    },
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "cliente-archivos",
+    "roles": [
+      "cliente"
+    ],
+    "title": "Preparar varios PDF y consultar el visor",
+    "path": "Crear pedido › Preparar trabajo",
+    "intro": "Mara carga un afiche y un folleto. Cada PDF tiene cantidad, impresión y adicionales propios.",
+    "facts": [
+      "Seleccioná un archivo para configurar sus opciones, y repetí con el siguiente. El servidor analiza los archivos y cuenta sus páginas.",
+      "Ver mis PDF es opcional. Crear pedido confirma el resumen en un paso; no exige aceptar cada carilla ni una casilla de aceptación del PDF."
+    ],
+    "fields": [
+      {
+        "key": "cliente-archivos-1",
+        "label": "¿Cómo confirmás opciones diferentes para los dos PDF?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Copiando sin revisar los datos del primer archivo"
+          },
+          {
+            "value": "1",
+            "label": "Revisando cada archivo por separado"
+          }
+        ],
+        "answer": "1",
+        "feedback": "La lista conserva las opciones de cada PDF."
+      },
+      {
+        "key": "cliente-archivos-2",
+        "label": "¿Debés abrir todas las páginas del visor para crear el pedido?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Sí; es una aceptación obligatoria"
+          },
+          {
+            "value": "1",
+            "label": "No; la consulta del visor es opcional"
+          }
+        ],
+        "answer": "1",
+        "feedback": "La confirmación del pedido se hace desde su resumen."
+      }
+    ],
+    "result": "El ejemplo tiene dos archivos revisados y distingue consulta opcional de confirmación del pedido.",
+    "area": "cliente",
+    "requirements": {},
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "cliente-destino",
+    "roles": [
+      "cliente"
+    ],
+    "title": "Elegir dónde recibir el trabajo",
+    "path": "Crear pedido › Entrega",
+    "intro": "Mara puede elegir sucursal, punto de retiro o domicilio según las opciones disponibles.",
+    "facts": [
+      "Elegís dónde recibir el pedido. La imprenta determina la planta productiva compatible y calcula sus plazos.",
+      "Revisá destino, dirección o punto, fecha, franja, seña y total. Un cambio vuelve a calcular disponibilidad y precio."
+    ],
+    "fields": [
+      {
+        "key": "cliente-destino-1",
+        "label": "Mara quiere retirar en Biblioteca. ¿Qué confirma?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Que la casa matriz siempre produce el trabajo"
+          },
+          {
+            "value": "1",
+            "label": "El punto Biblioteca y su franja disponible"
+          }
+        ],
+        "answer": "1",
+        "feedback": "El destino del cliente y el origen de producción son datos distintos."
+      }
+    ],
+    "result": "El resumen identifica Biblioteca como destino con su franja y condiciones.",
+    "area": "cliente",
+    "requirements": {},
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "cliente-transferencia",
+    "roles": [
+      "cliente"
+    ],
+    "title": "Informar una transferencia y su comprobante",
+    "path": "Mi pedido › Informar transferencia",
+    "intro": "Mara ya transfirió $21. Quiere avisar a la imprenta.",
+    "facts": [
+      "Indicá el importe realmente transferido. Adjuntar el comprobante es opcional cuando así lo muestra el formulario.",
+      "El aviso queda pendiente de verificación. Si se pierde la respuesta, recuperá la misma operación antes de volver a enviarla."
+    ],
+    "fields": [
+      {
+        "key": "cliente-transferencia-1",
+        "label": "¿Qué estado esperás después de informar?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Pago acreditado automáticamente"
+          },
+          {
+            "value": "1",
+            "label": "Transferencia informada, pendiente de verificar"
+          }
+        ],
+        "answer": "1",
+        "feedback": "El aviso no acredita el dinero."
+      },
+      {
+        "key": "cliente-transferencia-2",
+        "label": "Falló sólo el adjunto. ¿Qué corresponde?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Volver a informar otros $21"
+          },
+          {
+            "value": "1",
+            "label": "Retomar el comprobante del aviso registrado"
+          }
+        ],
+        "answer": "1",
+        "feedback": "El aviso y el archivo se recuperan sin duplicar el importe."
+      }
+    ],
+    "result": "El aviso simulado conserva $21 pendientes de verificación y su comprobante.",
+    "area": "cliente",
+    "requirements": {},
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "cliente-seguimiento",
+    "roles": [
+      "cliente"
+    ],
+    "title": "Seguir, corregir y retirar mi pedido",
+    "path": "Mis pedidos › Detalle",
+    "intro": "El detalle muestra el estado real, mensajes, pagos, destino y las acciones disponibles.",
+    "facts": [
+      "Una corrección requiere responder al mensaje y revisar el nuevo precio o fecha si cambian. Aceptá una propuesta de fecha sólo después de comprobarla.",
+      "Cancelar aparece mientras el estado lo permite. No supone una devolución automática. Cuando esté listo, consultá el código para retirar y compartilo sólo con quien autorizás."
+    ],
+    "fields": [
+      {
+        "key": "cliente-seguimiento-1",
+        "label": "¿Qué llevás para el retiro?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Sólo el número de documento de otra persona"
+          },
+          {
+            "value": "1",
+            "label": "El código del pedido disponible en su detalle"
+          }
+        ],
+        "answer": "1",
+        "feedback": "El código identifica la autorización de entrega."
+      },
+      {
+        "key": "cliente-seguimiento-2",
+        "label": "¿Cancelar devuelve el dinero automáticamente?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Sí, siempre"
+          },
+          {
+            "value": "1",
+            "label": "No; hay que revisar el estado de pagos y la devolución"
+          }
+        ],
+        "answer": "1",
+        "feedback": "El movimiento de dinero se verifica por separado."
+      }
+    ],
+    "result": "Mara reconoce el código y consulta las condiciones de corrección, fecha y cancelación.",
+    "area": "cliente",
+    "requirements": {},
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "reparto-jornada",
+    "roles": [
+      "repartidor"
+    ],
+    "title": "Reconocer mi jornada y mis recorridos",
+    "path": "Mis repartos",
+    "intro": "Los recorridos de tu cuenta muestran los pedidos asignados y sus próximos destinos.",
+    "facts": [
+      "La disponibilidad de reparto y los pedidos asignados se comprueban antes de la salida. La jornada registra los hechos del reparto; no es un turno de Caja.",
+      "Actualizar recorridos consulta el estado actual. Si no hay asignaciones, no inventes pedidos ni cambies de identidad para encontrarlos."
+    ],
+    "fields": [
+      {
+        "key": "reparto-jornada-1",
+        "label": "No aparece el pedido que esperabas llevar. ¿Qué hacés?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Usás la cuenta de otro repartidor"
+          },
+          {
+            "value": "1",
+            "label": "Actualizás y consultás la asignación con el responsable"
+          }
+        ],
+        "answer": "1",
+        "feedback": "Los pedidos deben estar asignados a tu cuenta."
+      }
+    ],
+    "result": "El repartidor reconoce sus asignaciones y el siguiente destino.",
+    "area": "reparto",
+    "requirements": {},
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "reparto-punto",
+    "roles": [
+      "repartidor"
+    ],
+    "title": "Dejar pedidos en un punto",
+    "path": "Mis repartos › Recorrido",
+    "intro": "El recorrido lleva dos pedidos a Biblioteca. Llegaste al destino con ambos.",
+    "facts": [
+      "Confirmá sólo los pedidos que dejaste físicamente. Se pueden seleccionar juntos cuando corresponden al mismo destino.",
+      "Dejar los pedidos y que el punto los reciba son pasos distintos. No registres como dejado un paquete que sigue con vos."
+    ],
+    "fields": [
+      {
+        "key": "reparto-punto-1",
+        "label": "Dejaste sólo uno de los dos pedidos. ¿Qué seleccionás?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Los dos para terminar el recorrido"
+          },
+          {
+            "value": "1",
+            "label": "Sólo el pedido entregado al punto"
+          }
+        ],
+        "answer": "1",
+        "feedback": "La constancia debe coincidir con el traspaso físico."
+      }
+    ],
+    "result": "El ejemplo registra una entrega al punto y conserva el otro pedido en el recorrido.",
+    "area": "reparto",
+    "requirements": {},
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "reparto-domicilio",
+    "roles": [
+      "repartidor"
+    ],
+    "title": "Entregar a domicilio o registrar una incidencia",
+    "path": "Mis repartos › Entregar con código",
+    "intro": "El siguiente destino es un domicilio. El detalle ofrece las acciones correspondientes a su estado.",
+    "facts": [
+      "Para entregar se verifica el código de ocho caracteres y las condiciones del pedido.",
+      "Si no hay receptor, usá Registrar visita sin receptor. Iniciar nuevo intento retoma una visita pendiente; no confirma una entrega. La finalización depende de los hechos registrados."
+    ],
+    "fields": [
+      {
+        "key": "reparto-domicilio-1",
+        "label": "No hay nadie en el domicilio. ¿Qué acción corresponde?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Entregar con un código inventado"
+          },
+          {
+            "value": "1",
+            "label": "Registrar visita sin receptor"
+          }
+        ],
+        "answer": "1",
+        "feedback": "La visita fallida debe quedar registrada como tal."
+      },
+      {
+        "key": "reparto-domicilio-2",
+        "label": "En el reintento, ¿qué usás para entregar?",
+        "options": [
+          {
+            "value": "0",
+            "label": "El nombre como sustituto del código"
+          },
+          {
+            "value": "1",
+            "label": "El código válido presentado por el receptor"
+          }
+        ],
+        "answer": "1",
+        "feedback": "La entrega mantiene la validación del código."
+      }
+    ],
+    "result": "La incidencia y el reintento quedan diferenciados de una entrega confirmada.",
+    "area": "reparto",
+    "requirements": {},
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "punto-recepcion",
+    "roles": [
+      "punto_retiro"
+    ],
+    "title": "Recibir pedidos y ubicarlos en la bandeja",
+    "path": "Punto de retiro › Por llegar",
+    "intro": "El repartidor dejó dos pedidos para Biblioteca. La cuenta del punto verifica físicamente cuáles llegaron.",
+    "facts": [
+      "Seleccioná los pedidos recibidos y confirmá su recepción. Si llegaron juntos, podés recibirlos en conjunto.",
+      "Disponibles muestra los que pueden retirarse; Entregados conserva el historial. Un pedido en otro punto no pertenece a tu bandeja."
+    ],
+    "fields": [
+      {
+        "key": "punto-recepcion-1",
+        "label": "Uno de los paquetes no llegó. ¿Qué recibís?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Todos los que anunció el repartidor"
+          },
+          {
+            "value": "1",
+            "label": "Sólo el paquete presente"
+          }
+        ],
+        "answer": "1",
+        "feedback": "La recepción registra lo que está físicamente en el punto."
+      }
+    ],
+    "result": "El paquete recibido queda disponible en Biblioteca; el faltante continúa pendiente.",
+    "area": "punto",
+    "requirements": {},
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "punto-cobro",
+    "roles": [
+      "punto_retiro"
+    ],
+    "title": "Cobrar y entregar desde el punto",
+    "path": "Punto de retiro › Pedido",
+    "intro": "El pedido disponible tiene $21 pendientes. La cuenta del punto tiene cobros habilitados.",
+    "facts": [
+      "Revisá medio, destino e instrucciones del cobro. Si se paga en efectivo, confirmá el dinero realmente recibido.",
+      "Una transferencia puede requerir informe, comprobante y verificación según su instrucción. El flujo documentado de entrega no convierte un aviso en una acreditación automática."
+    ],
+    "fields": [
+      {
+        "key": "punto-cobro-1",
+        "label": "¿Qué revisás antes de Cobrar y entregar?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Sólo que exista un comprobante cualquiera"
+          },
+          {
+            "value": "1",
+            "label": "Código, saldo, medio, destino y recepción real del dinero"
+          }
+        ],
+        "answer": "1",
+        "feedback": "El cobro depende de la habilitación y de las instrucciones vigentes."
+      }
+    ],
+    "result": "El cobro y la entrega del caso respetan el destino del dinero y la validación del código.",
+    "area": "punto",
+    "requirements": {
+      "punto_retiro": [
+        "PUNTO_COBROS"
+      ]
+    },
+    "delegate": "Consultá a la administración para resolver el saldo; esta cuenta no tiene cobros habilitados."
+  },
+  {
+    "id": "punto-historial",
+    "roles": [
+      "punto_retiro"
+    ],
+    "title": "Consultar movimientos e instrucciones",
+    "path": "Punto de retiro › Finanzas",
+    "intro": "Biblioteca necesita distinguir lo recibido para el punto, lo enviado al origen y lo pendiente de rendir.",
+    "facts": [
+      "El historial del punto permite consultar hasta siete días recientes. Revisá medio, destino, importe y referencia.",
+      "Para rendir, elegí una instrucción habilitada y un importe disponible. Si no hay instrucciones, pedí a administración que las configure."
+    ],
+    "fields": [
+      {
+        "key": "punto-historial-1",
+        "label": "No hay una instrucción habilitada para rendir. ¿Qué hacés?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Elegís una cuenta bancaria inventada"
+          },
+          {
+            "value": "1",
+            "label": "Consultás a administración y conservás el dinero identificado"
+          }
+        ],
+        "answer": "1",
+        "feedback": "La rendición debe usar las instrucciones autorizadas."
+      }
+    ],
+    "result": "El punto identifica su disponible y sabe cómo resolver una instrucción faltante.",
+    "area": "finanzas",
+    "requirements": {},
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "asistencia-propietario",
+    "roles": [
+      "propietario"
+    ],
+    "title": "Gestionar asistencia y tickets",
+    "path": "Administración › Asistencia de YG Soluciones",
+    "intro": "El propietario consulta por su instalación y sigue la respuesta de YG Soluciones.",
+    "facts": [
+      "Consultá el estado de conexión, los tickets y sus mensajes. Adjuntá sólo la evidencia solicitada y revisá las decisiones antes de confirmarlas.",
+      "Preparar la cuenta técnica, autorizarla temporalmente, revocarla y rotar su clave son decisiones del propietario. Un ticket no habilita por sí solo el acceso técnico."
+    ],
+    "fields": [
+      {
+        "key": "asistencia-propietario-1",
+        "label": "El ticket pide una intervención. ¿Cómo habilitás al técnico?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Enviándole tu contraseña de propietario"
+          },
+          {
+            "value": "1",
+            "label": "Con una autorización temporal, motivo y plazo explícitos"
+          }
+        ],
+        "answer": "1",
+        "feedback": "La cuenta técnica conserva su identidad y su autorización."
+      },
+      {
+        "key": "asistencia-propietario-2",
+        "label": "Terminó la intervención. ¿Qué podés hacer?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Mantener compartida tu sesión personal"
+          },
+          {
+            "value": "1",
+            "label": "Revisar lo realizado y revocar el acceso"
+          }
+        ],
+        "answer": "1",
+        "feedback": "Revocar invalida las sesiones técnicas autorizadas."
+      }
+    ],
+    "result": "El caso diferencia conversación, decisión y autorización temporal. No se envía un ticket real.",
+    "area": "asistencia",
+    "requirements": {},
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "soporte-alcance",
+    "roles": [
+      "soporte"
+    ],
+    "title": "Trabajar con una autorización temporal",
+    "path": "Administración › Sesión de soporte",
+    "intro": "Ingresaste con la cuenta técnica autorizada para una intervención. Tus acciones quedan auditadas.",
+    "facts": [
+      "Usá las herramientas que permite tu sesión y el motivo acordado con el propietario. No uses su identidad.",
+      "La gestión de asistencia, tickets y autorización del técnico sigue reservada al propietario. El tutorial no habilita esas funciones."
+    ],
+    "fields": [
+      {
+        "key": "soporte-alcance-1",
+        "label": "Necesitás que se amplíe el plazo de intervención. ¿Qué hacés?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Te otorgás una autorización desde su panel"
+          },
+          {
+            "value": "1",
+            "label": "Lo coordinás con el propietario"
+          }
+        ],
+        "answer": "1",
+        "feedback": "Sólo el propietario administra tu autorización."
+      }
+    ],
+    "result": "El técnico reconoce el alcance temporal y las funciones reservadas.",
+    "area": "soporte",
+    "requirements": {},
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "soporte-diagnostico",
+    "roles": [
+      "soporte"
+    ],
+    "title": "Revisar una incidencia sin alterar el negocio",
+    "path": "Administración › Herramientas autorizadas",
+    "intro": "La incidencia informa que Centro no puede producir un PDF. Primero se revisan los datos y estados pertinentes.",
+    "facts": [
+      "Comprobá la planta asignada, el calendario, compatibilidad, disponibilidad y permisos que muestre la aplicación.",
+      "No crees pedidos o pagos para experimentar en la instalación. Pedí al propietario la evidencia necesaria por los canales de asistencia y resguardá los datos personales."
+    ],
+    "fields": [
+      {
+        "key": "soporte-diagnostico-1",
+        "label": "¿Cuál es el primer paso ante la incidencia?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Crear clientes y cobros de prueba en la imprenta"
+          },
+          {
+            "value": "1",
+            "label": "Consultar los estados y contrastarlos con el problema informado"
+          }
+        ],
+        "answer": "1",
+        "feedback": "El diagnóstico comienza con la información existente, sin operaciones ficticias en el negocio."
+      }
+    ],
+    "result": "El caso identifica la condición que impide producir y la comunica al propietario.",
+    "area": "soporte",
+    "requirements": {},
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "soporte-fin",
+    "roles": [
+      "soporte"
+    ],
+    "title": "Reconocer la revocación y cerrar la intervención",
+    "path": "Sesión de soporte › Seguridad",
+    "intro": "El propietario revocó el acceso o terminó el plazo autorizado.",
+    "facts": [
+      "Una sesión abierta no conserva la autorización vencida. La aplicación vuelve a comprobarla en cada solicitud.",
+      "Comunicá el resultado de la intervención al propietario por el canal acordado. Una nueva intervención requiere una autorización vigente."
+    ],
+    "fields": [
+      {
+        "key": "soporte-fin-1",
+        "label": "La sesión informa que el acceso cambió. ¿Cómo continuás?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Insistís con la pestaña vieja para evitar el control"
+          },
+          {
+            "value": "1",
+            "label": "Coordinás una nueva autorización si aún hace falta intervenir"
+          }
+        ],
+        "answer": "1",
+        "feedback": "El vencimiento y la revocación también alcanzan al tutorial técnico."
+      }
+    ],
+    "result": "La intervención queda finalizada; el técnico no conserva acceso por mantener una pestaña abierta.",
+    "area": "soporte",
+    "requirements": {},
+    "delegate": "Consultá al propietario o al responsable que tenga esa función habilitada."
+  },
+  {
+    "id": "puntos-disponibilidad",
+    "roles": [
+      "empleado"
+    ],
+    "title": "Actualizar la disponibilidad de un punto",
+    "path": "Operación › Puntos de entrega",
+    "intro": "Biblioteca hoy no puede recibir pedidos. La persona autorizada debe reflejar su disponibilidad temporal.",
+    "facts": [
+      "Revisá la disponibilidad de hoy y el historial. Habilitar o pausar un punto cambia las opciones que el sistema puede ofrecer según las condiciones vigentes.",
+      "La gestión diaria de disponibilidad no concede la creación de puntos, asignación de plantas, cuentas ni instrucciones financieras. Esas tareas corresponden a administración."
+    ],
+    "fields": [
+      {
+        "key": "puntos-disponibilidad-1",
+        "label": "Biblioteca no puede recibir hoy. ¿Qué corresponde?",
+        "options": [
+          {
+            "value": "0",
+            "label": "Crear otra cuenta y cambiar sus plantas"
+          },
+          {
+            "value": "1",
+            "label": "Registrar su disponibilidad temporal con el permiso vigente"
+          }
+        ],
+        "answer": "1",
+        "feedback": "Usá la disponibilidad de hoy; la configuración estructural es una tarea de administración."
+      }
+    ],
+    "result": "La disponibilidad temporal y su historial se distinguen de la configuración del punto.",
+    "area": "puntos",
+    "requirements": {
+      "empleado": [
+        "SUCURSAL_ACTIVA",
+        "GESTIONAR_PUNTOS_ENTREGA"
+      ]
+    },
+    "delegate": "Derivá el cambio al responsable autorizado para gestionar la disponibilidad de puntos."
+  }
+]

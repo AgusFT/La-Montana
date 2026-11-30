@@ -139,9 +139,9 @@ const workSteps: Record<string, WorkStep> = {
     path:"Operación → Pedido PED-024 → Producción",title:"Prepará la tirada del afiche",
     intro:"En este pedido de práctica, la imprenta ya aprobó el PDF corregido. La orden ya está disponible para preparar la tirada del afiche.",
     orientation:"Fijate en **Producción** y en el estado del archivo. La aprobación habilita la impresión. La orden indica con qué papel y en qué cantidad se prepara.",
-    facts:[["Archivo","Afiche-corregido.pdf", "La orden identifica **Afiche-corregido.pdf**. Usá la versión aprobada al elegir qué imprimir."],["Orden","3 copias · B/N · A4 de 80 g/m² · Simple faz", "El trabajo requiere **A4 de 80 g/m²**, blanco y negro y simple faz. El equipo debe admitir esa combinación."]],
+    facts:[["Archivo","Afiche-corregido.pdf", "La orden identifica **Afiche-corregido.pdf**. Usá la versión aprobada al elegir qué imprimir."],["Orden","3 copias · B/N · A4 de 80 g/m² · Simple faz", "El trabajo requiere **A4 de 80 g/m²**, blanco y negro y simple faz. El equipo debe admitir esa combinación y estar disponible en Centro, la planta asignada."]],
     fields:[
-      {key:"equipo",label:"Impresora o recurso manual",options:[["etiquetas","Etiquetadora · rollo de 62 mm"],["a4","Impresora láser · A4 de 80 g/m²"]],correct:"a4",feedback:"El afiche requiere hojas A4. El ancho de la etiquetadora admite únicamente etiquetas."},
+      {key:"equipo",label:"Impresora de la planta Centro",options:[["etiquetas","Etiquetadora de Centro · rollo de 62 mm"],["a4","Láser de Centro disponible · A4 de 80 g/m²"]],correct:"a4",feedback:"El afiche requiere hojas A4. El ancho de la etiquetadora admite únicamente etiquetas."},
       {key:"tirada",label:"Tirada para esta orden",options:[["una","1 copia A4"],["tres","3 copias A4"]],correct:"tres",feedback:"El pedido pide tres copias del mismo archivo, cada una de una carilla."},
     ],permission:"GESTIONAR_PRODUCCION",action:"Imprimir y registrar la tirada de muestra",result:"La tirada ficticia terminó con 3 copias. El trabajo pasó a control de calidad.",
     readResult:"Fijate en **3 copias** y en el destino de la tirada. Ahora control de calidad debe compararla con lo que pidió Mara.",
@@ -162,14 +162,14 @@ const workSteps: Record<string, WorkStep> = {
   entrega: {
     path:"Operación → Pedido PED-024 → Logística y entrega",title:"Verificá el retiro de Mara",
     intro:"El pedido está listo para retirar en Centro. Una persona se presenta en el mostrador a buscar las copias de Mara.",
-    orientation:"Leé **listo para retirar** como una etapa del pedido. Antes de entregar las copias se comprueban el lugar acordado, el saldo y la autorización de quien se presenta.",
-    facts:[["Destino acordado","Sucursal Centro", "El pedido está listo para retirar en **Centro**. Comprobá que se entregue en el lugar acordado."],["Saldo pendiente","$0 ARS", "El **saldo de $0 ARS** indica que el total ya está acreditado. Ahora corresponde verificar quién retira."],["Verificación ficticia","Autorización de retiro disponible en mostrador", "En mostrador se comprueba la **autorización de retiro** y que corresponda al pedido PED-024."]],
+    orientation:"Leé **listo para retirar** como una etapa del pedido. Antes de entregar las copias se comprueban el lugar acordado, el saldo y el código de quien se presenta.",
+    facts:[["Destino acordado","Sucursal Centro", "El pedido está listo para retirar en **Centro**. Comprobá que se entregue en el lugar acordado."],["Saldo pendiente","$0 ARS", "El **saldo de $0 ARS** indica que el total ya está acreditado. Ahora corresponde verificar quién retira."],["Verificación ficticia","Código de retiro ABCD2345 presentado en mostrador", "En mostrador se comprueba el **código de retiro** y que corresponda al pedido PED-024."]],
     fields:[
       {key:"retiro",label:"Lugar de entrega",options:[["sur","Sucursal Sur"],["centro","Sucursal Centro"]],correct:"centro",feedback:"El pedido figura para retiro en Centro. Comprobá el destino antes de registrar una entrega física."},
-      {key:"autorizacion",label:"Verificación del retiro",options:[["soloNombre","Me dijeron el nombre del pedido"],["validada","Verifiqué la autorización ficticia y que corresponde a PED-024"]],correct:"validada",feedback:"El nombre solo no alcanza para validar este retiro. Contrastá la autorización con el pedido."},
-    ],permission:"GESTIONAR_ENTREGAS",action:"Registrar entrega física",result:"Entrega registrada en Centro. El detalle indica quién recibió el trabajo y el saldo sigue en cero.",
-    readResult:"Buscá **Entrega registrada en Centro**. El detalle deja constancia de quién recibió el trabajo y cuánto quedó pendiente de pago.",
-    receiver:"Personal de logística y entregas",other:"Personal de diseño",handoff:"El pedido está listo en **Centro** y hay una autorización de retiro. ¿Quién puede verificarla y registrar que entregó las copias?",
+      {key:"autorizacion",label:"Verificación del retiro",options:[["soloNombre","Me dijeron el nombre del pedido"],["validada","Validé el código ficticio ABCD2345 para PED-024"]],correct:"validada",feedback:"El nombre solo no alcanza para validar este retiro. Validá el código del pedido. El nombre no lo reemplaza."},
+    ],permission:"GESTIONAR_ENTREGAS",action:"Registrar entrega física",result:"Entrega registrada en Centro. El detalle indica la recepción del trabajo y el saldo sigue en cero.",
+    readResult:"Buscá **Entrega registrada en Centro**. El detalle deja constancia de la recepción del trabajo y cuánto quedó pendiente de pago.",
+    receiver:"Personal de logística y entregas",other:"Personal de diseño",handoff:"El pedido está listo en **Centro** y se presenta el código de retiro. ¿Quién puede verificarlo y registrar que entregó las copias?",
   },
 };
 

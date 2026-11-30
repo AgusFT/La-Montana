@@ -18,12 +18,12 @@ final class RolesV2 {
         new Paso("acceso", Map.of("acceso", Set.of("registro", "ingreso"), "correoPractica", Set.of("taller", "mara"),
                 "clavePractica", SI_NO, "alta", Set.of("creada"),
                 "nombreMara", Set.of("0", "1", "2", "3", "4"), "apellidoPaz", Set.of("0", "1", "2", "3"))),
-        new Paso("archivo", Map.of("rechazo", Set.of("editable"), "archivo", Set.of("pdf-practica"), "lectura", Set.of("revisado"))),
+        new Paso("archivo", Map.of("rechazo", Set.of("editable"), "archivo", Set.of("pdf-practica"), "lectura", Set.of("opcional"))),
         new Paso("presupuesto", Map.of("copias", Set.of("1", "2", "3", "5"), "caras", Set.of("simple", "doble"))),
-        new Paso("pedido", Map.of("salida", Set.of("confirmar", "guardar"), "entrega", Set.of("sucursal", "domicilio"),
-                "pago", Set.of("efectivo", "transferencia"), "franja", Set.of("manana", "tarde"), "acepta", SI_NO)),
+        new Paso("pedido", Map.of("salida", Set.of("confirmar", "guardar"), "entrega", Set.of("sucursal", "domicilio", "punto"),
+                "pago", Set.of("efectivo", "transferencia"), "franja", Set.of("manana", "tarde"))),
         new Paso("seguimiento", Map.of("bandejaCliente", BANDEJAS, "revisionCliente", BANDEJAS)),
-        new Paso("correccion-cliente", Map.of("reemplazo", Set.of("original", "margen"), "revisoCorreccion", SI_NO,
+        new Paso("correccion-cliente", Map.of("reemplazo", Set.of("original", "margen"),
                 "respuestaCliente", Set.of("enviada")))
     );
 
@@ -71,7 +71,7 @@ final class RolesV2 {
             exigir("4".equals(datos.get("nombreMara")) && "3".equals(datos.get("apellidoPaz")));
         if (id.equals("archivo") && datos.containsKey("archivo")) exigir("editable".equals(datos.get("rechazo")));
         if (id.equals("correccion-cliente") && datos.containsKey("respuestaCliente"))
-            exigir("margen".equals(datos.get("reemplazo")) && "si".equals(datos.get("revisoCorreccion")));
+            exigir("margen".equals(datos.get("reemplazo")));
         if (!completar) return;
         switch (id) {
             case "vidriera", "archivo", "presupuesto" -> {
@@ -81,7 +81,7 @@ final class RolesV2 {
             case "acceso" -> exigir("mara".equals(datos.get("correoPractica")) && "si".equals(datos.get("clavePractica"))
                     && ("ingreso".equals(datos.get("acceso")) || ("registro".equals(datos.get("acceso")) && "creada".equals(datos.get("alta")))));
             case "pedido" -> exigir("guardar".equals(datos.get("salida")) || ("confirmar".equals(datos.get("salida"))
-                    && datos.keySet().containsAll(paso.opciones().keySet()) && "si".equals(datos.get("acepta"))));
+                    && datos.keySet().containsAll(paso.opciones().keySet())));
             case "seguimiento" -> {
                 String destino = "guardar".equals(datos.get("salida")) ? "preparacion" : "pedido";
                 exigir(destino.equals(datos.get("revisionCliente")) && destino.equals(datos.get("bandejaCliente")));

@@ -1,3 +1,4 @@
+import {ContextHelp} from "./context-help";
 //#region ENCABEZADO · src/components/client-shell.tsx
 /*
  * ========================================================================
@@ -48,6 +49,6 @@ export function ClientShell({name,title,description,active,children}:{name:strin
       <div><h1>{title}</h1><p>{description}</p></div>
       {active==="home"&&<a className="client-button" href="/cliente/cotizaciones/nueva"><span aria-hidden="true">＋</span> Crear pedido</a>}
     </div>
-    {children}
+    <ContextHelp area="cliente" role="cliente">{children}</ContextHelp>
   </main><footer className="client-footer">La Montaña impresiones · Piloto local v0.1</footer></div></div></NavigationBoundary>;
 }

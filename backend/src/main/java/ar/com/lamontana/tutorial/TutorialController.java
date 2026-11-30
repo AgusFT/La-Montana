@@ -1,7 +1,6 @@
 package ar.com.lamontana.tutorial;
 
 import ar.com.lamontana.organizacion.OrganizacionService;
-import ar.com.lamontana.web.PaginaWebService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.security.Principal;
@@ -23,11 +22,11 @@ public class TutorialController {
             @NotNull @PositiveOrZero Long intento, @NotNull @PositiveOrZero Long revision,
             @NotBlank @Size(max=48) String paso,
             @NotNull @Size(max=32) Map<@NotBlank @Size(max=48) String,@NotNull @Size(max=256) String> elecciones) {}
-    public record Anterior(String estado, long intento, List<String> completados, int total) {}
-    public record Vista(int version, String recorrido, List<String> permisos, String estado, long intento, long revision,
+    public record Anterior(int version, String estado, long intento, List<String> completados, int total) {}
+    public record Vista(int version, String recorrido, List<String> recorridos, List<String> permisos, String estado, long intento, long revision,
                         String paso, List<String> completados, Map<String,String> elecciones, Anterior anterior, String segmento) {}
-    private record Cuenta(long id, UUID codigo, String rol) {}
-    private record Actor(long id, UUID codigo, String recorrido, List<String> permisos) {}
+    private record Cuenta(long id, UUID codigo, String rol, boolean propietario, boolean soporte) {}
+    private record Actor(long id, UUID codigo, String recorrido, List<String> recorridos, List<String> permisos) {}
     private record Guardado(long intento, long revision, String estado, int completados, Map<String,String> elecciones, String segmento) {
         static Guardado nuevo() { return new Guardado(0,0,"NUEVO",0,Map.of(),null); }
 
@@ -36,53 +35,79 @@ public class TutorialController {
             var actual = pasos.get(Math.min(completados, pasos.size()-1));
             var hechos = pasos.subList(0,completados).stream().map(Lecciones.Paso::nombre).toList();
             String visible = Segmentos.admite(actor.recorrido(),actual,actor.permisos(),segmento) ? segmento : null;
-            return new Vista(Lecciones.VERSION,actor.recorrido(),actor.permisos(),estado,intento,revision,actual.nombre(),hechos,elecciones,anterior,visible);
+            return new Vista(Lecciones.VERSION,actor.recorrido(),actor.recorridos(),actor.permisos(),estado,intento,revision,actual.nombre(),hechos,elecciones,anterior,visible);
         }
     }
     private static final String CLAVE = "id_usuario=? AND recorrido=? AND version_lecciones=?";
     private static final TypeReference<Map<String,String>> ELECCIONES = new TypeReference<>() {};
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final JdbcTemplate jdbc;
-    private final PaginaWebService sitio;
     private final OrganizacionService organizacion;
 
-    public TutorialController(JdbcTemplate jdbc, PaginaWebService sitio, OrganizacionService organizacion) {
+    public TutorialController(JdbcTemplate jdbc, OrganizacionService organizacion) {
         this.jdbc = jdbc;
-        this.sitio = sitio;
         this.organizacion = organizacion;
     }
 
-    private Actor actor(String correo) {
+    private Actor actor(String correo, String solicitado) {
         var cuenta = jdbc.query("""
-                SELECT u.id_usuario,u.codigo_publico,r.codigo FROM lamontana.usuario u JOIN lamontana.rol r USING(id_rol)
-                WHERE u.correo=? AND u.estado='ACTIVO' AND r.activo AND NOT u.es_soporte
-                """, (r,n) -> new Cuenta(r.getLong(1),r.getObject(2,UUID.class),r.getString(3)), correo)
+                SELECT u.id_usuario,u.codigo_publico,r.codigo,u.es_administrador_propietario,u.es_soporte
+                FROM lamontana.usuario u JOIN lamontana.rol r USING(id_rol)
+                WHERE u.correo=? AND u.estado='ACTIVO' AND r.activo
+                AND (NOT u.es_soporte OR lamontana.soporte_habilitado(u.id_usuario))
+                """, (r,n) -> new Cuenta(r.getLong(1),r.getObject(2,UUID.class),r.getString(3),r.getBoolean(4),r.getBoolean(5)), correo)
                 .stream().findFirst().orElseThrow(TutorialController::sinRecorrido);
-        if (cuenta.rol().equals("CLIENTE")) return new Actor(cuenta.id(),cuenta.codigo(),"cliente",List.of());
-        var editor = sitio.editor(correo);
-        if (editor.puedePublicar()) return new Actor(cuenta.id(),cuenta.codigo(),"propietario",List.of());
-        if (!cuenta.rol().equals("EMPLEADO")) throw sinRecorrido();
+        var recorridos = new ArrayList<String>();
         var permisos = new ArrayList<String>();
-        organizacion.permisosConSucursalActiva(cuenta.id()).ifPresent(efectivos -> {
-            permisos.add(Lecciones.SUCURSAL);
-            permisos.addAll(efectivos);
-        });
-        return new Actor(cuenta.id(),cuenta.codigo(),"empleado",List.copyOf(permisos));
+        boolean punto = ar.com.lamontana.puntos.CuentaPuntoAcceso.punto(jdbc,correo) != null;
+        if (cuenta.soporte()) recorridos.add("soporte");
+        else if (punto) {
+            var cobros = jdbc.query("SELECT cobros FROM lamontana.cuenta_punto WHERE id_usuario=? AND activa",
+                    (r,n) -> r.getBoolean(1), cuenta.id());
+            if (cobros.isEmpty()) throw sinRecorrido();
+            recorridos.add("punto_retiro");
+            if (cobros.get(0)) permisos.add("PUNTO_COBROS");
+        } else if (cuenta.rol().equals("CLIENTE")) recorridos.add("cliente");
+        else {
+            if (cuenta.rol().equals("ADMIN_ADMIN") && cuenta.propietario()) recorridos.add("propietario");
+            else if (cuenta.rol().equals("EMPLEADO")) {
+                recorridos.add("empleado");
+                organizacion.permisosConSucursalActiva(cuenta.id()).ifPresent(efectivos -> {
+                    permisos.add(Lecciones.SUCURSAL); permisos.addAll(efectivos);
+                });
+                if (Boolean.TRUE.equals(jdbc.queryForObject("""
+                    SELECT EXISTS(SELECT 1 FROM lamontana.sucursal_responsable sr
+                    JOIN lamontana.usuario_sucursal us USING(id_sucursal,id_usuario)
+                    JOIN lamontana.sucursal s USING(id_sucursal)
+                    WHERE sr.id_usuario=? AND us.activa AND s.estado='ACTIVA')
+                    """,Boolean.class,cuenta.id()))) permisos.add("CAJA_SUCURSAL");
+            }
+            if (!recorridos.isEmpty() && Boolean.TRUE.equals(jdbc.queryForObject(
+                    "SELECT EXISTS(SELECT 1 FROM lamontana.cuenta_repartidor WHERE id_usuario=? AND activa)",Boolean.class,cuenta.id())))
+                recorridos.add("repartidor");
+        }
+        if (recorridos.isEmpty()) throw sinRecorrido();
+        String elegido = solicitado == null ? (cuenta.rol().equals("EMPLEADO") && recorridos.contains("repartidor") ? "repartidor" : recorridos.get(0)) : solicitado;
+        if (!recorridos.contains(elegido)) throw sinRecorrido();
+        return new Actor(cuenta.id(),cuenta.codigo(),elegido,List.copyOf(recorridos),List.copyOf(permisos));
     }
 
     @GetMapping
     @Transactional(readOnly=true)
-    public Vista leer(Principal sesion) {
-        var actor = actor(sesion.getName());
+    public Vista leer(Principal sesion, @RequestParam(required=false) String recorrido) {
+        var actor = actor(sesion.getName(),recorrido);
         return leerGuardado(actor,false).vista(actor, leerAnterior(actor));
     }
 
     private Anterior leerAnterior(Actor actor) {
-        var titulos = Lecciones.TITULOS_V1.get(actor.recorrido());
-        return jdbc.query("SELECT estado,intento,pasos_completados FROM lamontana.tutorial_progreso WHERE " + CLAVE,
-                (r,n) -> new Anterior(r.getString(1), r.getLong(2),
-                        titulos.subList(0, r.getInt(3)), titulos.size()),
-                actor.id(), actor.recorrido(), 1).stream().findFirst().orElse(null);
+        return jdbc.query("""
+                SELECT version_lecciones,estado,intento,pasos_completados FROM lamontana.tutorial_progreso
+                WHERE id_usuario=? AND recorrido=? AND version_lecciones<? ORDER BY version_lecciones DESC LIMIT 1
+                """, (r,n) -> {
+                    var titulos = Lecciones.titulosHistoricos(actor.recorrido(),r.getInt(1));
+                    return new Anterior(r.getInt(1),r.getString(2),r.getLong(3),
+                            titulos.subList(0,Math.min(r.getInt(4),titulos.size())),titulos.size());
+                }, actor.id(), actor.recorrido(), Lecciones.VERSION).stream().findFirst().orElse(null);
     }
 
     private Guardado leerGuardado(Actor actor, boolean bloquear) {
@@ -95,8 +120,8 @@ public class TutorialController {
 
     @PostMapping
     @Transactional
-    public Vista actuar(@Valid @RequestBody Orden orden, Principal sesion) {
-        var actor = actor(sesion.getName());
+    public Vista actuar(@Valid @RequestBody Orden orden, Principal sesion, @RequestParam(required=false) String recorrido) {
+        var actor = actor(sesion.getName(),recorrido);
         if (!Objects.equals(orden.version(), Lecciones.VERSION))
             throw conflicto("La guía cambió de edición. Volvé a cargar la página antes de continuar.");
         if (!actor.codigo().equals(orden.cuenta())) throw conflicto("Cambió la cuenta abierta. Volvé a entrar al tutorial.");

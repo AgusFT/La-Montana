@@ -85,7 +85,7 @@ export const ownerChapters: Chapter[] = [
       fields:[sample("equipoNombre","Nombre de la impresora","Nombre interno del equipo de práctica.","Laser Sur"),choice("equipoPapel","Papel admitido por el equipo","La tarifa vigente es de A4 a simple faz.","A4 · B/N","A5 · B/N"),
         check("equipoAsignacion","Confirmar asignación manual","Al producir en Taller Sur, el personal seleccionará una impresora compatible de esa sucursal.")],action:"Guardar recursos",result:"Laser Sur puede producir las copias A4 en blanco y negro. La asignación manual está confirmada para el borrador."}]},
   {id:"entrega",title:"Completar horarios y entrega",path:"Administración › Configurador › Fase 5 · Horarios y entrega",
-    intro:"La casa matriz fija el calendario de preparación. La franja de retiro indica cuándo se entrega un pedido listo. El cupo indica cuántos pedidos completos admite esa franja.",
+    intro:"Cada planta usa su propio calendario de preparación. La franja de retiro indica cuándo se entrega un pedido listo. El cupo indica cuántos pedidos completos admite esa franja.",
     groups:[{key:"matrizLista",title:"Casa matriz y calendario",intro:"Recuperá el horario de atención que cargaste al crear la sucursal y usalo como calendario de preparación del ejemplo.",
       fields:[choice("matrizSede","Casa matriz","Elegí la sede activa que propusiste en su ficha.",branch,"Sin confirmar"),check("matrizHorario","Copiar lunes de 09:00 a 17:00","Esta ventana cuenta horas disponibles para preparar la impresión.")],
       action:"Confirmar casa matriz y calendario",result:"Taller Sur es la matriz del borrador y prepara trabajos los lunes de 09:00 a 17:00."},
@@ -162,7 +162,7 @@ export const ownerFieldSegments: Record<string, FieldSegment[]> = {
   ],
   sucursalCreada: [
     block("horarios","sucLunes","Cuándo atiende el local","Habilitá el **lunes** y elegí la apertura de las **09:00**. El cierre propuesto de las 08:00 quedaría antes de abrir. Corregilo a las **17:00**."),
-    block("matriz","sucPropuesta","Qué significa proponer la casa matriz","La matriz aporta el calendario de preparación. Proponé **Taller Sur** para poder elegirla luego en el configurador. Creá la sucursal y comprobá el resultado en la línea de tiempo."),
+    block("matriz","sucPropuesta","Qué significa proponer la casa matriz","La matriz es la sucursal de respaldo cuando corresponde; cada planta usa su calendario. Proponé **Taller Sur** para poder elegirla luego en el configurador. Creá la sucursal y comprobá el resultado en la línea de tiempo."),
   ],
   papelActivo: [block("papel-activo","papelTam","El papel que vas a ofrecer","El **tamaño** son las dimensiones de la hoja y el **gramaje** indica el peso por metro cuadrado. Habilitá A4 de 80 g/m² para poder seleccionarlo al fijar el precio.")],
   servicioCreado: [block("servicio-creado","servNombre","El trabajo que pide el cliente","Creá el servicio **Impresión**. El tipo de trabajo permite tarifarlo por papel y por caras. En el próximo paso definirás cuánto cuesta una carilla.")],
@@ -181,7 +181,7 @@ export const ownerFieldSegments: Record<string, FieldSegment[]> = {
     block("equipo","equipoNombre","Qué pedidos puede imprimir el equipo","Registrá **Laser Sur** con capacidad A4 en blanco y negro. Así cubre la variante que ofreciste en la tarifa."),
     block("asignacion","equipoAsignacion","Quién elige la impresora","Con **asignación manual**, el personal elige un equipo compatible para cada trabajo. Confirmá esa modalidad y guardá el recurso."),
   ],
-  matrizLista: [block("matriz-lista","matrizSede","Desde qué sede se calcula la preparación","Confirmá **Taller Sur** como casa matriz y copiá su horario. El lunes de 09:00 a 17:00 queda disponible como tiempo de preparación.")],
+  matrizLista: [block("matriz-lista","matrizSede","Calendario de la planta del ejemplo","Confirmá **Taller Sur** como casa matriz y copiá su horario para la producción de esa planta. El lunes de 09:00 a 17:00 queda disponible como tiempo de preparación.")],
   entregaLista: [
     block("retiro","retiroActivo","Cuándo puede pasar el cliente","Habilitá el **retiro en Taller Sur** y elegí la franja del lunes de 15:00 a 17:00, cuando hay personal en el mostrador."),
     block("cupo","retiroCupo","Cuántos pedidos admite la franja","El cupo cuenta **pedidos completos**. Ingresá 3 para admitir tres retiros en la franja. Cada plaza se reserva al crear un pedido."),

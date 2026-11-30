@@ -1,7 +1,7 @@
 export const clientLessons = [
   ["vidriera", "Elegir un trabajo en la vidriera", "Buscá una categoría. La ficha te acompaña al portal para calcular el trabajo concreto."],
   ["acceso", "Crear una cuenta de cliente o ingresar", "Practicá el registro o el ingreso con los datos ficticios de Mara Paz y recuperá la ficha que eligió."],
-  ["archivo", "Corregir una carga y revisar el PDF", "Resolvé el rechazo del archivo, abrí la vista de la carilla y comprobá sus datos."],
+  ["archivo", "Corregir una carga y revisar el PDF", "Resolvé el rechazo del archivo y conocé la consulta opcional de la carilla."],
   ["presupuesto", "Comparar copias y presupuesto", "Probá otra cantidad y comprobá cómo cambia el subtotal de impresión."],
   ["pedido", "Guardar la cotización o crear el pedido", "Leé la seña, el saldo y la franja antes de reservar tu entrega."],
   ["seguimiento", "Encontrar mi cotización o mi pedido", "Volvé al portal y localizá el resultado de tu decisión."],

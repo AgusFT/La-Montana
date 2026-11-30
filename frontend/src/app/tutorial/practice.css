@@ -103,3 +103,6 @@
 .practice-archive {font-size:.87rem;color:var(--pr-muted);border-top:1px solid var(--pr-border);margin-top:1rem;padding-top:.7rem;}
 .practice-archive summary {cursor:pointer;color:var(--pr-ink);}
 .practice-archive ul {padding-left:1.3rem;}
+
+.practice-index nav[aria-label="Otros recorridos de mi cuenta"] {display:flex;flex-wrap:wrap;gap:.5rem;margin-block:.5rem;}
+.practice-index nav[aria-label="Otros recorridos de mi cuenta"] a {color:var(--pr-link);font-weight:650;}

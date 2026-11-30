@@ -1,21 +1,27 @@
+import {editionLessons,editionChapters} from "./tutorial-edition3";
 import {ownerExamples, ownerLessons} from "./tutorial-owner-lessons";
 import {clientLessons, employeeLessons, roleExamples} from "./tutorial-role-lessons";
 
 type Chapter = readonly [id:string, title:string, hint:string];
-export const lessons: Record<"propietario"|"empleado"|"cliente", readonly Chapter[]> = {
-  cliente:clientLessons, empleado:employeeLessons, propietario:ownerLessons,
+export const lessons: Record<"propietario"|"empleado"|"cliente"|"repartidor"|"punto_retiro"|"soporte", readonly Chapter[]> = {
+  cliente:[...clientLessons,...editionLessons("cliente")], empleado:[...employeeLessons,...editionLessons("empleado")], propietario:[...ownerLessons,...editionLessons("propietario")],
+  repartidor:editionLessons("repartidor"), punto_retiro:editionLessons("punto_retiro"), soporte:editionLessons("soporte"),
 };
 export type PracticeRole = keyof typeof lessons;
+export const tutorialHomes:Record<PracticeRole,string>={propietario:"/administracion",empleado:"/operacion",cliente:"/cliente",repartidor:"/reparto",punto_retiro:"/punto-retiro",soporte:"/administracion"};
 export function chapterExample(role:PracticeRole, chapter:string):Record<string,string> {
+  if(editionChapters.some(c=>c.id===chapter))return {};
+  if(role!=="propietario"&&role!=="empleado"&&role!=="cliente")return {};
   return role==="propietario" ? ownerExamples(chapter) : roleExamples(role,chapter);
 }
-export const roleTitles = {cliente:"Cliente", empleado:"Empleado", propietario:"Propietario"};
+export const roleTitles = {cliente:"Cliente", empleado:"Empleado", propietario:"Propietario",repartidor:"Repartidor",punto_retiro:"Punto de retiro",soporte:"Soporte técnico"};
 type ProgressStatus = "NUEVO" | "ACTIVO" | "PAUSADO" | "COMPLETO";
-type PreviousProgress = {estado:ProgressStatus; intento:number; completados:string[]; total:number};
+type PreviousProgress = {version:number;estado:ProgressStatus; intento:number; completados:string[]; total:number};
 export type PracticeState = {
-  version:2;
+  version:3;
   anterior:PreviousProgress|null;
   recorrido:PracticeRole;
+  recorridos:PracticeRole[];
   permisos:string[];
   estado:ProgressStatus;
   intento:number;
@@ -37,13 +43,14 @@ function isPrevious(value:unknown):value is PreviousProgress|null {
   if (value===null) return true;
   if (!value || typeof value!=="object") return false;
   const p=value as Partial<PreviousProgress>;
-  return knownStatus(p.estado) && Number.isSafeInteger(p.intento) && Number.isSafeInteger(p.total)
+  return Number.isSafeInteger(p.version) && Number(p.version)>0 && Number(p.version)<3 && knownStatus(p.estado) && Number.isSafeInteger(p.intento) && Number.isSafeInteger(p.total)
     && stringArray(p.completados) && p.completados.length<=Number(p.total);
 }
 export function isPracticeState(value:unknown): value is PracticeState {
   if (!value || typeof value!=="object") return false;
   const s=value as Partial<PracticeState>;
-  if (s.version!==2 || !isPrevious(s.anterior) || !s.recorrido || !Object.hasOwn(lessons,s.recorrido)) return false;
+  if (s.version!==3 || !isPrevious(s.anterior) || !s.recorrido || !Object.hasOwn(lessons,s.recorrido)) return false;
+  if (!Array.isArray(s.recorridos)||!s.recorridos.includes(s.recorrido)||!s.recorridos.every(r=>Object.hasOwn(lessons,r))) return false;
   if (s.segmento != null && typeof s.segmento !== "string") return false;
   const steps=lessons[s.recorrido].map(([id])=>id);
   return typeof s.paso==="string" && steps.includes(s.paso) && knownStatus(s.estado)

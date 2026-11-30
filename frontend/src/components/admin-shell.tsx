@@ -1,3 +1,5 @@
+import {ContextHelp} from "./context-help";
+import {getPractice} from "@/lib/tutorial-server";
 //#region ENCABEZADO · src/components/admin-shell.tsx
 /*
  * ========================================================================
@@ -47,13 +49,16 @@ export async function AdminShell({ title, description, name, children, active="c
   const [session, preparation, context] = await Promise.all([
     getSession(), administration ? getPreparation() : null, administration ? null : getOperationContext()
   ]);
+  const practice=await getPractice(administration?undefined:"empleado");
+  const helpArea=practice.status==="ok"&&practice.progress.recorrido==="soporte"?"soporte":active==="retiros"?"entregas":active;
+  const content=practice.status==="ok"?<ContextHelp area={helpArea} role={practice.progress.recorrido} permissions={practice.progress.permisos}>{children}</ContextHelp>:children;
   const owner=administration && session?.state==="authenticated" && session.profile.propietario===true;
   const riderAccess=administration||session?.state==="authenticated"&&session.profile.repartidor;
   const printerAccess=administration||context?.permisos.some(p=>p==="GESTIONAR_PRODUCCION"||p==="GESTIONAR_IMPRESORAS"),pointAccess=administration||context?.permisos.includes("GESTIONAR_PUNTOS_ENTREGA");
   return <InstallationProvider initial={preparation} enabled={administration}><NavigationBoundary><div className={`admin-layout${active==="configuracion"?" configuration-mode":""}${!administration?" operation-mode":""}`}>
     <aside className="admin-sidebar account-sidebar-art"><a href={administration?"/administracion":"/operacion"} className="admin-brand"><MountainMark sun/><span>La Montaña<small>IMPRESIONES</small></span></a><p className="admin-nav-label">{administration?"ADMINISTRACIÓN":"OPERACIÓN"}</p>
       <nav aria-label={administration?"Navegación administrativa":"Navegación operativa"}>
-       <TutorialLink/>
+       <TutorialLink recorrido={administration?undefined:"empleado"}/>
        {administration&&<GuidedNavLink area="dashboard" href="/administracion" current={active==="dashboard"}><AdminIcon kind="home"/>Dashboard</GuidedNavLink>}
        <GuidedNavLink area="operacion" href={administration?"/administracion/pedidos":"/operacion"} current={active==="operacion"}><AdminIcon kind="branch"/>Pedidos y tareas</GuidedNavLink>
        {(administration||context?.permisos.includes("GESTIONAR_ENTREGAS"))&&<GuidedNavLink area="retiros" href="/operacion/retiros" current={active==="retiros"}><AdminIcon kind="catalog"/>Retiros en sucursal</GuidedNavLink>}
@@ -68,7 +73,7 @@ export async function AdminShell({ title, description, name, children, active="c
       <div className="admin-sidebar-pending"><span>CUPS, pagos en línea y reclamos</span><small>En construcción</small></div><ThemeSwitch/><p className="admin-sidebar-version">La Montaña</p>
     </aside>
     <div className="admin-main"><header className="admin-topbar"><span>{administration?"Administración de la imprenta":"Operación de sucursal"}</span><div className="admin-user"><span className="admin-avatar" aria-hidden="true">{name.slice(0,1).toUpperCase()}</span><div><strong>{name}</strong><small>{userRole}</small></div><LogoutButton/></div></header>
-      <main className="admin-content"><p className="admin-breadcrumb"><a href={administration?"/administracion":"/operacion"}>{administration?"Administración":"Operación"}</a><span aria-hidden="true">›</span>{title}</p><div className="admin-title"><AdminIcon kind="catalog"/><div><h1>{title}</h1><p>{description}</p></div></div>{active==="asistencia"?children:<InstallationGate area={active}>{children}</InstallationGate>}</main>
+      <main className="admin-content"><p className="admin-breadcrumb"><a href={administration?"/administracion":"/operacion"}>{administration?"Administración":"Operación"}</a><span aria-hidden="true">›</span>{title}</p><div className="admin-title"><AdminIcon kind="catalog"/><div><h1>{title}</h1><p>{description}</p></div></div>{active==="asistencia"?content:<InstallationGate area={active}>{content}</InstallationGate>}</main>
     </div>
   </div></NavigationBoundary></InstallationProvider>;
 }

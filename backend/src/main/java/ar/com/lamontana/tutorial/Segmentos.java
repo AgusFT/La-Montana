@@ -40,6 +40,7 @@ final class Segmentos {
 
     static boolean admite(String rol, Lecciones.Paso paso, List<String> permisos, String segmento) {
         if (segmento == null) return false;
+        if (Edicion3.contiene(paso.nombre())) return Edicion3.segmento(rol,paso,permisos,segmento);
         String capitulo = paso.nombre();
         return switch (rol) {
             case "propietario" -> PROPIETARIO.get(capitulo).contains(segmento)

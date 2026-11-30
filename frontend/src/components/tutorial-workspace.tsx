@@ -10,8 +10,11 @@ import {OwnerScenario} from "./tutorial-owner";
 import {ClientScenario} from "./tutorial-client";
 import {StaffScenario} from "./tutorial-staff";
 
+import {EditionScenario} from "./tutorial-edition3";
+import {editionChapters} from "@/lib/tutorial-edition3";
+
 type Action = "iniciar"|"retomar"|"pausar"|"reiniciar"|"guardar"|"completar"|"leer";
-type Command = {version:2; accion:Action; elecciones:Record<string,string>; cuenta:string; paso:string; intento:number; revision:number; operacion:string};
+type Command = {version:3; accion:Action; elecciones:Record<string,string>; cuenta:string; paso:string; intento:number; revision:number; operacion:string};
 
 function RestartDialog({close,confirm}:{close:()=>void;confirm:()=>void}) {
   const ref=useRef<HTMLDialogElement>(null);
@@ -53,7 +56,7 @@ export function PracticeWorkspace({initial,home,account}:{initial:PracticeState;
   const complete=progress.estado==="COMPLETO";
   const inProgress=progress.estado==="ACTIVO" || progress.estado==="PAUSADO";
   const role=roleTitles[progress.recorrido];
-  const Scenario={cliente:ClientScenario, empleado:StaffScenario, propietario:OwnerScenario}[progress.recorrido];
+  const Scenario=editionChapters.some(c=>c.id===displayed) ? EditionScenario : {cliente:ClientScenario, empleado:StaffScenario, propietario:OwnerScenario,repartidor:EditionScenario,punto_retiro:EditionScenario,soporte:EditionScenario}[progress.recorrido];
 
   const startFirstVisit=useEffectEvent(()=>{
     if (progress.estado==="NUEVO") act("iniciar");
@@ -86,7 +89,7 @@ export function PracticeWorkspace({initial,home,account}:{initial:PracticeState;
     inFlight.current=command.accion;
     setBusy(true);setError("");setRetry(null);setNotice("");
     try {
-      const r=await secureMutation("/api/tutorial",JSON.stringify(command),"application/json");
+      const r=await secureMutation(`/api/tutorial?recorrido=${encodeURIComponent(initial.recorrido)}`,JSON.stringify(command),"application/json");
       const next:unknown=await r.json();
       if (!isPracticeState(next)) throw new Error("No pudimos verificar el avance guardado.");
       latest.current=next;setProgress(next);
@@ -182,12 +185,13 @@ export function PracticeWorkspace({initial,home,account}:{initial:PracticeState;
       <aside className="practice-index">
         <p className="practice-overline">Tutorial de {role.toLocaleLowerCase("es")}</p>
         <h2>Tu recorrido</h2>
+        {progress.recorridos.length>1&&<nav aria-label="Otros recorridos de mi cuenta">{progress.recorridos.filter(r=>r!==progress.recorrido).map(r=><a key={r} href={`/tutorial?recorrido=${r}`} onClick={e=>{if(busy||retry)e.preventDefault();}}>{roleTitles[r]}</a>)}</nav>}
         <p className="practice-counter">{progress.completados.length} de {sequence.length} capítulos completados</p>
         <progress value={progress.completados.length} max={sequence.length} aria-label="Avance del recorrido"/>
         <button ref={topicsButton} disabled={!ready || progress.estado==="NUEVO"} className="practice-topics-toggle" aria-expanded={showIndex} aria-controls="practice-index-body"
           onClick={()=>setShowIndex(!showIndex)}>{showIndex?"Cerrar índice":"Consultar por tema"}</button>
         {showIndex && <nav id="practice-index-body" aria-label="Capítulos de consulta">{renderIndex()}</nav>}
-        {progress.anterior && <details className="practice-archive"><summary>Mi avance en la versión 1</summary>
+        {progress.anterior && <details className="practice-archive"><summary>Mi avance en la edición {progress.anterior.version}</summary>
           <p>{progress.anterior.completados.length} de {progress.anterior.total} pasos completados.</p>
           {progress.anterior.completados.length>0 && <ul>{progress.anterior.completados.map(title=><li key={title}>{title}</li>)}</ul>}
         </details>}
@@ -197,7 +201,7 @@ export function PracticeWorkspace({initial,home,account}:{initial:PracticeState;
         {notice && <p className="practice-notice" role="status">{notice}</p>}
         {reloadRequired ? <p>Volvé a cargar el recorrido para comprobar tu cuenta y los permisos actuales.</p> : progress.estado==="NUEVO" ? (error ? null : <p role="status">Abriendo el primer capítulo…</p>) : !active ? <>
           <div className="practice-intro">
-            <div><p className="practice-overline">Manual interactivo · Edición 2</p>
+            <div><p className="practice-overline">Manual interactivo · Edición 3</p>
               <h1>{complete ? "Recorrido completado" : "Tu tutorial de "+role.toLocaleLowerCase("es")}</h1>
               <p>{inProgress ? `Quedaste en «${title}». Podés retomar desde ahí o empezar desde el primer capítulo.` : "Podés volver a practicar cualquier capítulo desde el índice."}</p>
               <p className="practice-caption">{progress.recorrido==="empleado"

@@ -124,7 +124,7 @@ function PracticeFile({elecciones, disabled, onChoice, onComplete}: ScenarioProp
   return <>
     <p className="pc-context">Mi portal · Nueva cotización · <strong>{selectedCard(elecciones).name}</strong></p>
     <h3>Tus archivos</h3>
-    <p {...segment("destino","El archivo que llegará a la imprenta","Revisá el **PDF** antes de seguir. Su tamaño y la cantidad de carillas se usan para calcular el precio.")}>La imprenta usa el mismo PDF para cotizar e imprimir tu trabajo.</p>
+    <p {...segment("destino","El archivo que llegará a la imprenta","Podés consultar el **PDF** si lo necesitás. Su tamaño y cantidad de carillas se usan para calcular el precio; abrir el visor es opcional.")}>La imprenta usa el mismo PDF para cotizar e imprimir tu trabajo.</p>
     {selected ? <>
       <div className="pc-document" data-guide-resume {...segment("carilla","Revisá la carilla que se va a imprimir","Leé el título y la hora de salida en la imagen. Comprobá que el afiche entra completo en **una carilla A4**.")}>
         <img src="/tutorial/practica.webp" alt="Página del afiche Encuentro de caminantes. Salida el sábado a las 9 desde el Refugio del Valle."/>
@@ -132,7 +132,7 @@ function PracticeFile({elecciones, disabled, onChoice, onComplete}: ScenarioProp
           <p>Comprobá que el título y los datos de la salida se lean completos en la carilla.</p>
           <a className="pc-link" href="/tutorial/practica.pdf" download="Encuentro-de-caminantes.pdf">Descargar PDF de práctica</a></div>
       </div>
-      <button type="button" disabled={disabled} className="pc-primary" data-guide-control {...segment("revisar","Aceptá el PDF revisado","Después de revisar la carilla, elegí **Aceptar la carilla revisada** para pasar a las opciones de impresión.","accion")} onClick={() => onComplete({archivo:"pdf-practica",lectura:"revisado"})}>Aceptar la carilla revisada</button>
+      <button type="button" disabled={disabled} className="pc-primary" data-guide-control {...segment("revisar","Continuá con el PDF","Podés consultar esta carilla si lo necesitás. La vista previa es opcional; **Continuar a opciones** no registra aceptación del PDF.","accion")} onClick={() => onComplete({archivo:"pdf-practica",lectura:"opcional"})}>Continuar a opciones</button>
     </> : <div className="pc-file-picker">
       {elecciones.rechazo === "editable" ? <><p role="status" data-guide-resume {...segment("rechazo","Por qué falló la carga","**Afiche.docx** es un original editable. Para conservar los márgenes de impresión, exportalo como PDF y volvé a cargarlo.")}><strong>La carga fue rechazada.</strong> Afiche.docx es un documento editable. Exportalo como PDF de tamaño A4 y volvé a seleccionar el archivo.</p>
         <button type="button" disabled={disabled} className="pc-primary" data-guide-control {...segment("cargar","Probá con el archivo exportado","Elegí **Cargar el PDF de muestra**. Podrás revisar cómo llega la página a la imprenta.","accion")} onClick={() => onChoice("archivo","pdf-practica")}>Cargar el PDF de muestra</button></>
@@ -191,7 +191,7 @@ function PracticeCheckout({elecciones, disabled, onChoice, onComplete}: Scenario
       <div className="pc-segment" data-guide-resume={!!(delivery || payment) || undefined} {...segment("decision","Guardar o enviar a la imprenta","Para confirmar, elegí **entrega, medio de pago y franja**. Revisá las condiciones y creá el pedido. Si preferís decidir más tarde, elegí **Guardar la preparación**.","accion")}>
       <div className="pc-fields">
         <div className="pc-field"><label htmlFor="pc-delivery">Modalidad de entrega</label><select id="pc-delivery" value={delivery} data-practice-target={!delivery ? "" : undefined} data-practice-hint="Elegí retiro o envío si querés confirmar el pedido. También podés guardar la preparación para otro momento." onChange={e => onChoice("entrega",e.target.value)}>
-          <option value="" disabled>Elegí la entrega</option><option value="sucursal">Retiro en sucursal</option><option value="domicilio">Envío a domicilio</option>
+          <option value="" disabled>Elegí la entrega</option><option value="sucursal">Retiro en sucursal</option><option value="punto">Retiro en punto de entrega</option><option value="domicilio">Envío a domicilio</option>
         </select></div>
         <div className="pc-field"><label htmlFor="pc-payment">Medio de pago</label><select id="pc-payment" value={payment} data-practice-target={delivery && !payment ? "" : undefined} data-practice-hint="Ahora elegí el medio de pago para poder confirmar el pedido de práctica." onChange={e => onChoice("pago",e.target.value)}>
           <option value="" disabled>Elegí el pago</option><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option>
@@ -201,11 +201,10 @@ function PracticeCheckout({elecciones, disabled, onChoice, onComplete}: Scenario
       <div className="pc-fields"><label>Franja de entrega<select value={elecciones.franja || ""} {...guide(!!delivery && !!payment && !elecciones.franja,"Elegí la franja en que vas a retirar o recibir el trabajo.")} disabled={!delivery} onChange={e=>onChoice("franja",e.target.value)}>
         <option value="" disabled>Elegí una franja</option><option value="manana">Martes · 10 a 12 h</option><option value="tarde">Miércoles · 15 a 17 h</option>
       </select></label></div>
-      <label className="pc-check"><input type="checkbox" {...guide(!!delivery && !!payment && !!elecciones.franja && elecciones.acepta !== "si","Comprobá los datos y marcá la casilla cuando estés de acuerdo.")} checked={elecciones.acepta === "si"} onChange={e=>onChoice("acepta",e.target.checked ? "si" : "no")}/>Acepto el PDF, el precio, la franja y las condiciones finales del pedido.</label>
       <p>«Crear pedido» envía el trabajo a la imprenta. «Guardar la preparación» conserva la cotización para más adelante.</p>
       <div className="pc-actions">
-        <button className="pc-primary" type="button" {...guide(!!delivery && !!payment && !!elecciones.franja && elecciones.acepta === "si","Elegí si querés crear el pedido o guardar la preparación.")}
-          disabled={!delivery || !payment || !elecciones.franja || elecciones.acepta !== "si"}
+        <button className="pc-primary" type="button" {...guide(!!delivery && !!payment && !!elecciones.franja,"Elegí si querés crear el pedido o guardar la preparación.")}
+          disabled={!delivery || !payment || !elecciones.franja}
           onClick={() => onComplete({salida:"confirmar"})}>Crear pedido</button>
         <button className="pc-secondary" type="button" onClick={() => onComplete({salida:"guardar"})}>Guardar la preparación</button>
       </div></div>
@@ -268,12 +267,12 @@ function PracticeCorrection({elecciones, disabled, onChoice, onComplete}: Scenar
     </select></label>
     {elecciones.reemplazo === "original" && <p role="status" className="pc-note" {...guide(!sent,"Compará el aviso con el pedido de la imprenta y elegí el archivo corregido.")}>Este es el archivo observado. Elegí la versión exportada con el título dentro del margen.</p>}
     </div>
-    {replacement && <><div className="pc-document" data-guide-resume={!sent && elecciones.revisoCorreccion !== "si" || undefined} {...segment("carilla","Mirá el margen corregido","Seguí el borde del título **Encuentro de caminantes**. Comprobá en la vista del afiche que todas las letras queden dentro del A4.")}><img src="/tutorial/practica.webp" alt="Afiche corregido con el título Encuentro de caminantes completo"/><div><h4>Afiche corregido</h4><p>El título quedó completo en el archivo de reemplazo.</p></div></div>
+    {replacement && <><div className="pc-document" data-guide-resume={!sent || undefined} {...segment("carilla","Mirá el margen corregido","Seguí el borde del título **Encuentro de caminantes**. Comprobá en la vista del afiche que todas las letras queden dentro del A4.")}><img src="/tutorial/practica.webp" alt="Afiche corregido con el título Encuentro de caminantes completo"/><div><h4>Afiche corregido</h4><p>El título quedó completo en el archivo de reemplazo.</p></div></div>
       <p {...segment("condiciones","Compará precio y entrega","Verificá la **diferencia de precio** y la franja de retiro antes de aceptar la corrección. En este ejemplo las condiciones se mantienen.")}>Se conservan las tres copias A4. El importe anterior y el nuevo son $30 ARS. La diferencia es <strong>$0 ARS</strong>. Se mantiene el retiro del martes.</p></>}
-    {!sent && replacement && <div className="pc-segment" data-guide-resume={elecciones.revisoCorreccion === "si" || undefined} {...segment("responder","Enviá la respuesta a la imprenta","Marcá que revisaste **archivo, precio y entrega**. Leé el mensaje de muestra y enviá la respuesta para que la imprenta revise el nuevo PDF.","accion")}><label className="pc-check"><input type="checkbox" data-guide-control={elecciones.revisoCorreccion !== "si" || undefined} checked={elecciones.revisoCorreccion === "si"} onChange={e=>onChoice("revisoCorreccion",e.target.checked ? "si" : "no")}/>
-      Revisé el PDF propuesto, el importe y las condiciones de entrega.</label>
-      <p {...guide(elecciones.revisoCorreccion === "si","Leé la respuesta que recibirá la imprenta. Después elegí «Enviar respuesta de corrección».")}>Respuesta de muestra para la imprenta: «Reemplacé el afiche y revisé el título completo».</p>
-      <button type="button" className="pc-primary" data-guide-control={elecciones.revisoCorreccion === "si" || undefined} disabled={elecciones.revisoCorreccion !== "si"} onClick={()=>onChoice("respuestaCliente","enviada")}>Enviar respuesta de corrección</button></div>}
+    {!sent && replacement && <div className="pc-segment" {...segment("responder","Enviá la respuesta a la imprenta","Leé el mensaje de muestra y las condiciones. La vista previa es opcional; **Enviar respuesta de corrección** guarda la versión del PDF y devuelve el trabajo a revisión.","accion")}>
+      <p>Respuesta de muestra para la imprenta: «Reemplacé el afiche y corregí el título completo».</p>
+      <p>Podés consultar el PDF si lo necesitás. Enviar la respuesta no cobra ni mueve dinero automáticamente.</p>
+      <button type="button" className="pc-primary" data-guide-control onClick={()=>onChoice("respuestaCliente","enviada")}>Enviar respuesta de corrección</button></div>}
     {sent && <div className="pc-segment" data-guide-resume {...segment("resultado","El pedido volvió a revisión","**Pendiente de revisión** significa que la imprenta recibió tu respuesta y puede comprobar el PDF corregido. Podés seguir el pedido desde su detalle.")}><p className="pc-note" role="status" {...guide(true,"Fijate en el nuevo estado del pedido y quién lo revisará. Después elegí «Comprobar regreso a revisión».")}><strong>Respuesta enviada · Pendiente de revisión.</strong> La persona que revisa los pedidos verá tu mensaje y el PDF corregido. Podés volver al detalle para seguir el estado.</p>
       <button className="pc-primary" type="button" data-guide-next onClick={()=>onComplete()}>Comprobar regreso a revisión</button></div>}
   </fieldset>;

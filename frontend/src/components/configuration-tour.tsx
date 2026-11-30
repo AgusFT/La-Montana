@@ -17,7 +17,7 @@ const phaseTours:Record<number,{steps:TourStep[];completion:{title:string;descri
     {target:"config-tour-resources-actions",title:"Continuá cuando esté guardado",description:"Los cambios de recursos se guardan en el borrador. Revisá que haya equipos operativos y asignaciones compatibles antes de seguir."},
   ],completion:{title:"Recursos revisados",description:"Las flotas de cada sucursal y sus capacidades se volverán a comprobar en la revisión integral y al aplicar la configuración."}},
   5:{steps:[
-    {target:"config-tour-matrix",title:"Elegí y confirmá la casa matriz",description:"Cada versión necesita una única sucursal activa como referencia de preparación. Si la selección viene de la versión anterior, confirmala otra vez. Retirar allí no suma traslado; otros destinos sí. Guardar un borrador no cambia la matriz vigente."},
+    {target:"config-tour-matrix",title:"Elegí y confirmá la casa matriz",description:"Cada versión necesita una casa matriz activa como respaldo. Confirmala aunque provenga de la versión anterior. La preparación usa el calendario de la planta asignada y el traslado depende de su destino. Guardar no cambia la versión vigente."},
     {target:"config-tour-schedule",title:"Revisá los calendarios de las plantas",description:"Cada sucursal productiva usa su propio calendario. Podés copiar el horario de su ficha y ajustarlo en el borrador. La preparación se calcula sobre la planta asignada al pedido y continúa en su próxima apertura."},
     {target:"config-tour-pickup",title:"Definí cuándo se retiran los pedidos",description:"Las franjas de retiro indican cuándo el cliente puede retirar un pedido listo en esta sucursal; no son otro horario de producción. Podés atender retiros fuera del horario de producción si hay personal para entregar pedidos listos. Por ejemplo: lunes producción de 09:00 a 18:00 y retiro de 18:00 a 20:00; miércoles sin producción y retiro de 11:00 a 13:00. Verás el aviso Producción cerrada · retiros habilitados. Estas franjas no suman horas de preparación. El cupo cuenta pedidos completos; la disponibilidad se confirma al crear el pedido."},
     {target:"config-tour-times",title:"Indicá los tiempos",description:"Cargá la preparación y el traslado estimados. Estas cifras ayudan a calcular fechas, pero no prometen tiempos de transportistas externos."},
@@ -59,7 +59,7 @@ export function ConfigurationTour({phase,owner,firstSetup,ready,hasDraft,hasSche
     completion={title:"Modelo preparado",description:"El siguiente paso define los medios de pago y la seña compatibles con esta decisión. Guardar no activa la configuración."};
   }else if(phase===4&&printerEditor){
     steps=[
-      {target:"config-tour-printer-details",title:"Identificá la impresora y sus capacidades",description:"Ingresá el nombre y las capacidades reales de color, doble faz y cantidad de hojas. Si querés, indicá dónde está físicamente para ayudar al equipo interno. Esa ubicación no limita el catálogo ni decide dónde producir."},
+      {target:"config-tour-printer-details",title:"Identificá la impresora y sus capacidades",description:"Ingresá el nombre y las capacidades reales de color, doble faz y cantidad de hojas. Asigná obligatoriamente una sucursal activa. Sus capacidades determinan qué puede producir esa planta; el catálogo comercial sigue siendo global."},
       {target:"config-tour-printer-formats",title:"Seleccioná los formatos compatibles",description:"Marcá solamente los tamaños de papel que esta impresora admite. Necesitás al menos un formato. Seleccionar todos no certifica la compatibilidad física del equipo."},
       {target:"config-tour-printer-actions",title:"Guardá y volvé a la lista",description:"Guardar impresora conserva sus datos en el borrador. Después confirmá la asignación manual por sucursal. Volver a la lista no guarda los cambios del formulario."},
     ];
@@ -69,6 +69,6 @@ export function ConfigurationTour({phase,owner,firstSetup,ready,hasDraft,hasSche
     steps=tour.steps;completion=tour.completion;
   }
   const context=phase===4&&printerEditor?":printer-editor":"";
-  const revision=phase===5?"v4":phase===3?"v2":"v1";
+  const revision="v5";
   return <GuidedTour key={`${owner}:${phase}${context}`} steps={steps} completion={completion} storageKey={`lamontana:configuration-tour:phase-${phase}${context}:${revision}:${owner}`} autoStart={firstSetup&&ready&&phase<=7} helpLabel={`Guía de la fase ${phase}${context?" · formulario de impresora":""}`}/>;
 }

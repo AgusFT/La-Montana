@@ -106,3 +106,9 @@
 .staff-work .staff-path,.staff-scenario .staff-path { color: var(--staff-muted); font-size: .86rem; }
 .staff-pdf-crop { width: min(76%,10.5rem); overflow: hidden; margin-inline: auto; border-inline-end: 2px dashed var(--staff-muted); }
 .staff-pdf .staff-pdf-crop img { display: block; width: 135%; height: auto; max-height: none; max-width: none; }
+
+.edition-scenario {display:grid;gap:1rem;}
+.edition-scenario fieldset {display:grid;gap:1rem;min-inline-size:0;margin:0;padding:1rem;border:1px solid var(--staff-line);border-radius:.7rem;}
+.edition-scenario legend {padding-inline:.4rem;font-weight:650;}
+.edition-scenario ul {padding-inline-start:1.4rem;line-height:1.6;}
+.edition-scenario [role=status] {margin-block:.65rem;}
