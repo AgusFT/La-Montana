@@ -16,9 +16,11 @@ El directorio de entrega contiene el EXE y un archivo `.exe.sha256`. En Windows 
 
 ## Instalación y mantenimiento
 
+Elegí **Standard** para usar La Montaña en tu imprenta, incluso si vas a trabajar únicamente en la PC donde la instalás. Con la dirección predeterminada `127.0.0.1` podés dejar el dominio y el SMTP en blanco. Más adelante, desde **Mantenimiento → Configurar la red y el correo**, podés conectar un remitente para enviar mensajes reales o publicar la vidriera.
+
 La elección **Standard** registra el servicio `LaMontana-Standard`. **Desarrollo** registra `LaMontana-Desarrollo` y agrega Mailpit. Cada perfil conserva su identidad y sus puertos. Los procesos de PostgreSQL, antivirus y aplicación se ejecutan con la cuenta virtual del servicio. Elegí una IP de la imprenta si querés habilitar acceso por LAN y configurá las reglas de red del equipo para la dirección elegida. Una instalación con dominio requiere resolución DNS y acceso a los puertos 80 y 443. La prueba de correo confirma la recepción de un código.
 
-El programa queda en una subcarpeta de `%ProgramFiles%\La Montana Comercial`. En `%ProgramData%\LaMontana-Comercial\<perfil>` se guardan los datos, los respaldos y las constancias del acuerdo. La constancia identifica a la persona que aceptó, su carácter declarado, la instalación, la fecha y el SHA-256 del texto. Podés recuperar el acuerdo exacto en `licencias\<sha256>\acuerdo.txt`.
+El programa queda en una subcarpeta de `%ProgramFiles%\La Montana Comercial`. En `%ProgramData%\LaMontana-Comercial\<perfil>` se guardan los datos, los respaldos y las constancias del acuerdo. El botón **Sí, acepto** registra la aceptación expresa para esa instalación, la fecha con zona horaria, las versiones del acuerdo y del instalador y el SHA-256 del texto. Se conservan las constancias de versiones anteriores. Si los términos cambian, el asistente presenta el nuevo acuerdo antes de actualizar. Podés recuperar el acuerdo exacto en `licencias\<sha256>\acuerdo.txt`.
 
 Si interrumpís el alta del propietario, volvé a abrir el EXE y seleccioná el mismo perfil. El asistente comprueba las cuentas existentes. Reparar o actualizar realiza una copia en frío si ya hay un clúster. El menú **Mantenimiento** permite crear una copia, verificarla y restaurarla en la instalación correspondiente. Los respaldos contienen credenciales, archivos y datos de negocio. Guardalos con el mismo control de acceso que el original. Los registros de servicio están en `datos\registros`.
 

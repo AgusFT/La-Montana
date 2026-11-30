@@ -18,10 +18,10 @@ Este README describe el uso de la app y el desarrollo con fuentes. La documentac
 
 ### Windows 11 x64
 
-Ejecutá el EXE comercial de La Montaña y elegí **Standard** para la imprenta o **Desarrollo** para trabajar con un buzón local. El asistente incluye Java, PostgreSQL, Node.js y ClamAV. Registrará un servicio nativo de Windows para el perfil.
+Ejecutá el EXE comercial de La Montaña y elegí **Standard** para usar el sistema en tu imprenta, incluso en una sola PC. **Desarrollo** ofrece un entorno separado con un buzón de prueba. El asistente incluye Java, PostgreSQL, Node.js y ClamAV. Registrará un servicio nativo de Windows para el perfil.
 
-1. Leé el acuerdo de licencia y los avisos de terceros. El titular o su representante autorizado puede guardar el texto y aceptar en nombre de la imprenta.
-2. Elegí la carpeta y los puertos. La dirección predeterminada admite acceso desde esta PC. Para compartir la vidriera en la red de la imprenta, seleccioná la IPv4 local del equipo. Standard admite dominio HTTPS y correo SMTP.
+1. Leé el acuerdo de licencia y elegí **Sí, acepto** para continuar. El acuerdo y los avisos de terceros quedan disponibles en los archivos instalados.
+2. Elegí la carpeta y los puertos. La dirección predeterminada admite acceso desde esta PC. Para compartir la vidriera en la red de la imprenta, seleccioná la IPv4 local del equipo. En Standard podés dejar el dominio HTTPS y el correo SMTP para más adelante. Configurá el SMTP cuando quieras enviar correos reales desde el sistema.
 3. Creá la cuenta propietaria con tus propios datos. **Abrir La Montaña** y el acceso de escritorio llevan a la vidriera. Ingresá desde allí para configurar la empresa, crear sucursales y dar de alta empleados.
 4. En **Asistencia de YG Soluciones**, el propietario puede definir la contraseña de `SoporteYG@yg-soluciones.com` y autorizar una intervención temporal. La cuenta técnica comienza desactivada.
 5. Usá el menú Inicio de Windows para respaldar, restaurar o comprobar correo y publicación. Para reparar o actualizar, abrí el EXE. La desinstalación conserva la carpeta de datos y las copias de seguridad.

@@ -1,31 +1,103 @@
 ﻿param([ValidateSet('Standard','Desarrollo')][string]$Perfil,
       [ValidateSet('Menu','Desinstalar')][string]$Accion='Menu',
-      [string]$Version,[string]$Huella)
+      [string]$Version,[string]$Huella,
+      [switch]$Consultar,[long]$Asistente,[int]$Estado,[string]$Aceptado,
+      [ValidateSet('Instalar','Reparar','Respaldar','Restaurar','Configurar','Comprobar','Desinstalar')][string]$Operacion)
 $ErrorActionPreference = 'Stop'
-. "$PSScriptRoot\interfaz.ps1"
-. "$PSScriptRoot\mantenimiento.ps1"
-. "$PSScriptRoot\operaciones.ps1"
 
-function Record-Agreement($Location,$Id,$Version,$Hash,$Person) {
+function Get-AgreementVersion($Path) {
+    return [regex]::Match([IO.File]::ReadAllText($Path),'(?m)^Versión ([0-9]+) ·').Groups[1].Value
+}
+
+function Record-Agreement($Location,$Id,$Version,$Hash) {
+    $source = "$PSScriptRoot\EULA.txt"
+    if ((Get-LmSha256 $source) -ne $Hash) { throw 'El texto del acuerdo no coincide con el del instalador.' }
+    $termsVersion = Get-AgreementVersion $source
+    if (!$termsVersion) { throw 'Falta la versión en el texto del acuerdo de licencia.' }
     Private-Directory $Location
     $dst = Join-Path $Location $Hash
     Private-Directory $dst
-    if ((Get-LmSha256 "$PSScriptRoot\EULA.txt") -ne $Hash) { throw 'El texto del acuerdo no coincide con el del instalador.' }
-    [IO.File]::Copy("$PSScriptRoot\EULA.txt","$dst\acuerdo.txt",$true)
-    $header = [regex]::Match([IO.File]::ReadAllText("$dst\acuerdo.txt"),'(?m)^Versión ([0-9]+) ·')
-    if (!$header.Success) { throw 'Falta la versión en el texto contractual.' }
-    $act = [ordered]@{acuerdo=$header.Groups[1].Value;sha256=$Hash;instalador=$Version;instalacion=$Id;fecha=[DateTimeOffset]::Now.ToString('o');nombre=$Person.nombre;caracter=$Person.caracter}
+    Copy-AgreementFile $source "$dst\acuerdo.txt" $Hash
+    $act = [ordered]@{aceptado=$true;acuerdo=$termsVersion;sha256=$Hash;instalador=$Version;instalacion=$Id;fecha=[DateTimeOffset]::Now.ToString('o')}
     $temp = "$dst\constancia-$([guid]::NewGuid()).tmp"
-    [IO.File]::WriteAllText($temp,($act|ConvertTo-Json),$utf8)
-    [IO.File]::Move($temp,"$dst\constancia.json")
+    try {
+        [IO.File]::WriteAllText($temp,($act|ConvertTo-Json),$utf8)
+        Publish-AgreementFile $temp "$dst\constancia.json"
+    } finally { [IO.File]::Delete($temp) }
+}
+
+function Publish-AgreementFile($Temp,$Path) {
+    if (Get-LmItem $Path) {
+        [IO.File]::Replace($Temp,$Path,"$Temp.bak")
+        [IO.File]::Delete("$Temp.bak")
+    } else { [IO.File]::Move($Temp,$Path) }
+}
+
+function Copy-AgreementFile($Source,$Path,$Hash) {
+    if ((Get-LmItem $Path) -and (Get-LmSha256 $Path) -eq $Hash) { return }
+    $temp = "$Path.$([guid]::NewGuid()).tmp"
+    try {
+        [IO.File]::Copy($Source,$temp)
+        if ((Get-LmSha256 $temp) -ne $Hash) { throw 'No se pudo verificar la copia del acuerdo de licencia.' }
+        Publish-AgreementFile $temp $Path
+    } finally { [IO.File]::Delete($temp) }
 }
 
 function Test-Agreement($Location,$Id,$Hash) {
-    if (!$Id -or !$Hash -or $Hash -notmatch '^[a-f0-9]{64}$') { return $false }
+    if (!$Id -or $Hash -notmatch '\A[a-f0-9]{64}\z') { return $false }
     $path = Join-Path $Location $Hash
-    if (!(Test-Path -LiteralPath "$path\constancia.json") -or !(Test-Path -LiteralPath "$path\acuerdo.txt")) { return $false }
-    $act = [IO.File]::ReadAllText("$path\constancia.json") | ConvertFrom-Json
-    return ($act.instalacion -eq $Id -and $act.sha256 -eq $Hash -and $act.nombre -and $act.caracter -and (Get-LmSha256 "$path\acuerdo.txt") -eq $Hash)
+    try {
+        if (!(Get-LmItem $Location) -or !(Get-LmItem $path) -or !(Get-LmItem "$path\constancia.json") -or !(Get-LmItem "$path\acuerdo.txt")) { return $false }
+        $json = [IO.File]::ReadAllText("$path\constancia.json").Trim()
+        if (!$json.StartsWith('{')) { return $false }
+        $act = $json | ConvertFrom-Json
+        $termsVersion = Get-AgreementVersion "$path\acuerdo.txt"
+        $date = $act.fecha
+        if ($date -is [datetime] -or $date -is [DateTimeOffset]) { $date = $date.ToString('o') }
+        $parsed = [DateTimeOffset]::MinValue
+        if (!$termsVersion -or [string]$act.instalacion -ne $Id -or [string]$act.sha256 -ne $Hash -or [string]$act.acuerdo -ne $termsVersion -or
+            [string]$act.instalador -notmatch '\A\d+\.\d+\.\d+\z' -or
+            [string]$date -notmatch '\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{7}(?:Z|[+-]\d{2}:\d{2})\z' -or
+            ![DateTimeOffset]::TryParse([string]$date,[ref]$parsed) -or
+            (Get-LmSha256 "$path\acuerdo.txt") -ne $Hash) { return $false }
+        if ($act.PSObject.Properties['aceptado']) { return ($act.aceptado -is [bool] -and $act.aceptado) }
+        return ($act.nombre -is [string] -and $act.nombre.Trim().Length -in 2..150 -and [string]$act.caracter -cin @('Titular','Representante autorizado'))
+    } catch { return $false }
+}
+
+function Get-ProfileState($Profile,$Hash) {
+    $base = Resolve-LmPath (Join-Path $env:ProgramData 'LaMontana-Comercial')
+    $homeDir = Resolve-LmPath (Join-Path $base $Profile)
+    $saved = Join-Path $homeDir 'instalacion.json'
+    $agreement = Join-Path $homeDir 'licencias'
+    $programBase = Resolve-LmPath (Join-Path $env:ProgramFiles 'La Montana Comercial')
+    $prior = $program = $null
+    $code = 10
+    $sameAgreement = $false
+    $complete = $false
+    if (Get-LmItem $saved) {
+        $prior = [IO.File]::ReadAllText($saved) | ConvertFrom-Json
+        if (!$prior.id) { throw 'No se pudo identificar la instalación anterior.' }
+        Assert-LmComponent $prior.carpeta
+        $program = Resolve-LmPath (Join-Path $programBase $prior.carpeta)
+        $complete = $prior.version -and (Get-LmItem "$program\inventario.sha256")
+        $sameAgreement = Test-Agreement $agreement $prior.id $Hash
+        # Códigos de consulta para las páginas de perfil y licencia de NSIS.
+        if ($complete) { $code = if ($sameAgreement) { 11 } else { 12 } } else {
+            $code = if ($sameAgreement) { 13 } else { 14 }
+        }
+    }
+    return @{Base=$base;Home=$homeDir;Saved=$saved;Agreement=$agreement;ProgramBase=$programBase;Program=$program;
+        Prior=$prior;Code=$code;SameAgreement=$sameAgreement;Complete=$complete}
+}
+
+function Report-WizardError([string]$Detail) {
+    $line = ($Detail -replace '\s+',' ').Trim()
+    if ($line.Length -gt 350) { $line = $line.Substring(0,350) }
+    $result = if ($line) { "error=$line" } else { 'errorPresentado=1' }
+    try {
+        [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'resultado.ini'),"[resultado]`r`n$result`r`n",[Text.Encoding]::Unicode)
+    } catch { [Console]::Error.WriteLine($_.Exception.Message) }
 }
 
 function Register-Menu($Profile,$Program,$Url,$Version) {
@@ -66,12 +138,14 @@ function Invoke-Assistant {
     $package = [IO.File]::Exists("$PSScriptRoot\contenido.zip")
     $admin = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
     if (!$admin.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-        if (!$Perfil -or $package) { throw 'Iniciá el instalador con permisos de administración de Windows.' }
+        if (!$Perfil -or $package -or $Asistente) { throw 'Iniciá el instalador con permisos de administración de Windows.' }
         $p = Start-Process "$PSHOME\powershell.exe" -ArgumentList ('-STA -NoProfile -WindowStyle Hidden -File "'+$PSCommandPath+'" -Perfil '+$Perfil+' -Accion '+$Accion) -Verb RunAs -PassThru -Wait
         return $p.ExitCode
     }
+    if ($package -and !$Asistente) { throw 'Abrí el instalador de La Montaña para elegir la operación.' }
+    if ($Asistente -and (!$package -or !$Perfil -or !$Operacion -or $Estado -notin 10..14)) { throw 'No se pudo iniciar la operación desde el instalador.' }
     if (!$Perfil) {
-        $choice = Show-Page 'Bienvenida' 'Instalación comercial para imprentas. Standard usa correo real y admite un dominio público. Desarrollo incluye un buzón local para pruebas.' @(
+        $choice = Show-Page 'Perfil de La Montaña' 'Standard permite configurar un dominio público y un servidor de correo SMTP. Desarrollo incluye un buzón local para pruebas.' @(
           @{Key='perfil';Label='Perfil de instalación';Type='choice';Values=@('Standard','Desarrollo')})
         $Perfil = $choice.perfil
     }
@@ -80,31 +154,39 @@ function Invoke-Assistant {
     try { $acquired = $lock.WaitOne(0) } catch [Threading.AbandonedMutexException] { $acquired=$true }
     if (!$acquired) { $lock.Dispose(); throw 'Ya hay un asistente abierto para este perfil.' }
     try {
-        $base = Resolve-LmPath (Join-Path $env:ProgramData 'LaMontana-Comercial')
-        $homeDir = Resolve-LmPath (Join-Path $base $Perfil)
+        $state = Get-ProfileState $Perfil $Huella
+        if ($Asistente -and $state.Code -ne $Estado) { throw 'La instalación cambió mientras el asistente estaba abierto. Cancelá y volvé a abrir el instalador.' }
+        $base = $state.Base
+        $homeDir = $state.Home
         $data = Join-Path $homeDir 'datos'
-        $saved = Join-Path $homeDir 'instalacion.json'
-        $agreement = Join-Path $homeDir 'licencias'
+        $saved = $state.Saved
+        $agreement = $state.Agreement
         $store = Join-Path $homeDir 'respaldos'
-        $programBase = Resolve-LmPath (Join-Path $env:ProgramFiles 'La Montana Comercial')
-        $prior = $null
+        $programBase = $state.ProgramBase
+        $program = $state.Program
+        $prior = $state.Prior
         foreach ($parent in @($base,$homeDir)) { if ([IO.Directory]::Exists($parent)) { Private-Directory $parent } }
-        if ([IO.File]::Exists($saved)) {
-            $prior = [IO.File]::ReadAllText($saved)|ConvertFrom-Json
-            Assert-LmComponent $prior.carpeta
-            $program = Resolve-LmPath (Join-Path $programBase $prior.carpeta)
-        }
         if (!$package -and (!$prior -or $PSScriptRoot -ine $program)) { throw 'Abrí el instalador comercial correspondiente a este equipo.' }
-        $op = 'Instalar'
-        if ($Accion -eq 'Desinstalar') { $op='Desinstalar' }
-        elseif ($prior -and (Test-Path -LiteralPath "$program\inventario.sha256")) {
-            $actions = @('Respaldar','Restaurar','Configurar red y correo','Comprobar publicación y correo','Desinstalar')
-            if ($package) { $actions = @('Retomar, reparar o actualizar') + $actions }
-            $op = (Show-Page "Mantenimiento · $Perfil" 'Los datos y las cuentas pertenecen a esta instalación. Para reparar o actualizar, usá el EXE comercial.' @(
-              @{Key='op';Label='Operación';Type='choice';Values=$actions})).op
+        if ($Asistente) { $op = $Operacion }
+        elseif ($Accion -eq 'Desinstalar') { $op = 'Desinstalar' }
+        else {
+            $actions = [ordered]@{'Respaldar'='Respaldar';'Restaurar'='Restaurar';'Configurar red y correo'='Configurar';
+                'Comprobar publicación y correo'='Comprobar';'Desinstalar'='Desinstalar'}
+            $label = (Show-Page "Mantenimiento · $Perfil" 'Usá el instalador comercial para reparar o actualizar La Montaña.' @(
+                @{Key='op';Label='Operación';Type='choice';Values=@($actions.Keys)})).op
+            $op = $actions[$label]
+        }
+        if (($op -eq 'Instalar' -and $prior) -or ($op -eq 'Reparar' -and !$prior) -or
+            ($op -notin @('Instalar','Reparar') -and !$state.Complete)) { throw 'La operación elegida no está disponible para este perfil.' }
+
+        if ($prior -and $op -ne 'Desinstalar') {
+            $cfg = Read-Properties (Resolve-LmPath "$data\instalacion.properties")
+            if ($cfg.id -ne $prior.id) { throw 'La configuración corresponde a otra instalación.' }
         }
         if ($op -eq 'Desinstalar') {
-            $null = Show-Page 'Retirar el programa' "Se detendrá el servicio y se retirarán sus archivos y accesos. Tu base, los acuerdos y los respaldos se conservan en $homeDir." @() 'Desinstalar'
+            $null = Show-Page 'Desinstalar La Montaña' "Windows detendrá el servicio y retirará el programa y sus accesos. Tu base, los acuerdos y los respaldos quedarán en $homeDir." @() 'Desinstalar'
+            $script:WizardCanGoBack = $false
+            Show-InstallationProgress 'Retirando el programa y sus accesos…'
             Stop-OwnedService $name $program $data
             if (Get-Service $name -ErrorAction SilentlyContinue) { Sc-Command @('delete',$name) }
             Remove-Payload $program
@@ -113,12 +195,14 @@ function Invoke-Assistant {
             foreach ($file in @((Join-Path $root "$label.url"),(Join-Path $root 'Mantenimiento.lnk'),(Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) "$label.url"))) { [IO.File]::Delete($file) }
             if ([IO.Directory]::Exists($root) -and ![IO.Directory]::GetFileSystemEntries($root).Length) { [IO.Directory]::Delete($root) }
             Remove-Item "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\LaMontanaNativa-$Perfil" -ErrorAction SilentlyContinue
+            Close-InstallationProgress
             Message "Programa retirado. Los datos de la imprenta siguen en $homeDir."
             return 0
         }
         if ($op -in @('Respaldar','Restaurar')) {
-            Private-Directory $store
             if ($op -eq 'Restaurar') {
+                $null = Resolve-LmPath $store
+                if (![IO.Directory]::Exists($store)) { throw 'Todavía no hay respaldos de esta instalación.' }
                 $copies = @(Get-ChildItem -LiteralPath $store -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'inventario.json') } | Sort-Object Name -Descending | ForEach-Object Name)
                 if (!$copies.Count) { throw 'Todavía no hay respaldos de esta instalación.' }
                 $selected = (Show-Page 'Restaurar la imprenta' 'Elegí la copia que querés recuperar. Se conservará la carpeta actual de datos.' @(
@@ -126,6 +210,9 @@ function Invoke-Assistant {
                 $source = Join-Path $store $selected
                 if ((Read-Properties "$source\datos\instalacion.properties").id -ne $prior.id) { throw 'El respaldo corresponde a otra instalación.' }
             }
+            $script:WizardCanGoBack = $false
+            Show-InstallationProgress $(if ($op -eq 'Respaldar') { 'Guardando el respaldo…' } else { 'Restaurando el respaldo…' })
+            Private-Directory $store
             Stop-OwnedService $name $program $data
             try {
                 if ($op -eq 'Respaldar') {
@@ -133,13 +220,17 @@ function Invoke-Assistant {
                     Backup-Installation $data $dest
                 } else { $dest = Restore-Installation $data $source }
             } finally { Wait-LocalService $name $data }
-            Message "Operación completada. Carpeta conservada: $dest"
+            Close-InstallationProgress
+            if ($op -eq 'Respaldar') { Message "Guardamos el respaldo en $dest." }
+            else { Message "Restauramos el respaldo elegido. Los datos previos se conservan en $dest." }
             return 0
         }
-        if ($op -eq 'Configurar red y correo') {
+        if ($op -eq 'Configurar') {
             $file = Join-Path $data 'instalacion.properties'
-            $previousConfig = Read-Properties $file
+            $previousConfig = $cfg
             $next = Read-Settings $Perfil $previousConfig
+            $script:WizardCanGoBack = $false
+            Show-InstallationProgress 'Aplicando los cambios de red y correo…'
             Stop-OwnedService $name $program $data
             try {
                 Write-Properties $file $next
@@ -153,12 +244,12 @@ function Invoke-Assistant {
             }
             $entry = Get-LocalEntry $next
             Register-Menu $Perfil $program $entry $prior.version
-            Message "La vidriera local está en $entry. Desde Mantenimiento podés verificar HTTPS y correo."
+            Close-InstallationProgress
+            Message "La vidriera está disponible en $entry. Podés comprobar HTTPS y el correo desde Mantenimiento."
             return 0
         }
-        if ($op -eq 'Comprobar publicación y correo') {
-            $cfg=Read-Properties "$data\instalacion.properties"
-            if (!$cfg.dominio) { Message 'HTTPS público pendiente. Esta instalación usa la vidriera local.' }
+        if ($op -eq 'Comprobar') {
+            if (!$cfg.dominio) { Message 'Esta instalación usa la vidriera local. La comprobación de HTTPS público requiere un dominio configurado.' }
             else {
                 $health=Invoke-WebRequest -UseBasicParsing -Uri ("https://"+$cfg.dominio+'/health') -MaximumRedirection 0 -TimeoutSec 15
                 if ($health.StatusCode -eq 200) { Message 'HTTPS responde desde este equipo con un certificado válido. La accesibilidad desde una red externa requiere una comprobación desde esa red.' }
@@ -166,43 +257,44 @@ function Invoke-Assistant {
             if ($Perfil -eq 'Standard' -and $cfg.smtpHost) {
                 $dest=(Show-Page 'Comprobar correo' 'Enviaremos un código por el SMTP configurado.' @(@{Key='correo';Label='Dirección de prueba'})).correo
                 $code=(New-Secret).Substring(0,12).ToUpperInvariant()
+                $script:WizardCanGoBack = $false
                 $null=Local-Api $cfg 'correo' @{destino=$dest;codigo=$code}
                 $answer=(Show-Page 'Confirmar recepción' 'Leé el mensaje recibido e ingresá el código.' @(@{Key='codigo';Label='Código recibido'})).codigo
                 if ($answer -ne $code) { throw 'No se pudo confirmar la recepción del mensaje.' }
                 Message 'Recepción del correo confirmada.'
-            } else { Message $(if ($Perfil -eq 'Desarrollo') { "Buzón local de pruebas: http://127.0.0.1:$($cfg.buzonPuerto)/" } else { 'SMTP pendiente de configurar.' }) }
+            } else { Message $(if ($Perfil -eq 'Desarrollo') { "Abrí el buzón local de pruebas en http://127.0.0.1:$($cfg.buzonPuerto)/" } else { 'Configurá un servidor SMTP para comprobar el correo.' }) }
             return 0
         }
-        if (!$package -or $Version -notmatch '^\d+\.\d+\.\d+$' -or $Huella -notmatch '^[a-f0-9]{64}$' -or (Get-LmSha256 "$PSScriptRoot\EULA.txt") -ne $Huella) { throw 'El paquete comercial está incompleto.' }
+        if (!$package -or $Version -notmatch '\A\d+\.\d+\.\d+\z' -or $Huella -notmatch '\A[a-f0-9]{64}\z' -or
+            !(Get-LmItem "$PSScriptRoot\inventario.sha256") -or (Get-LmSha256 "$PSScriptRoot\EULA.txt") -ne $Huella) { throw 'No se pudo verificar el paquete y su acuerdo de licencia.' }
         if ($prior -and $prior.version -and [version]$Version -lt [version]$prior.version) { throw 'Esta versión es anterior a la de tu instalación.' }
-        $person = $null
-        if (!(Test-Agreement $agreement $prior.id $Huella)) {
-            $last = $null
-            if (Test-Path -LiteralPath $agreement) {
-                $last = Get-ChildItem -LiteralPath $agreement -Filter acuerdo.txt -File -Recurse | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
-            }
-            $person = Read-Agreement $last $PSScriptRoot
+        if (($Aceptado -and $Aceptado -ne $Huella) -or (!$state.SameAgreement -and $Aceptado -ne $Huella)) {
+            throw 'Confirmá que aceptás el acuerdo de licencia para instalar, reparar o actualizar La Montaña.'
         }
         if (!$prior) {
             $cfg=Read-Settings $Perfil
             $program=Resolve-LmPath (Join-Path $programBase $cfg.leaf)
             if (([IO.Directory]::Exists($program) -and [IO.Directory]::GetFileSystemEntries($program).Length) -or (Get-Service $name -ErrorAction SilentlyContinue) -or [IO.Directory]::Exists($homeDir)) { throw 'La carpeta o el servicio ya existen. Elegí un destino propio o revisá la instalación anterior.' }
+            $script:WizardCanGoBack = $false
+            Show-InstallationProgress 'Preparando la instalación…'
             Private-Directory $base
             $initial = Join-Path $base ('.alta-' + [Guid]::NewGuid().ToString('N'))
             Private-Directory $initial
             try {
                 $prior=[pscustomobject]@{id=$cfg.id;carpeta=$cfg.leaf;version=$null}
-                Record-Agreement "$initial\licencias" $prior.id $Version $Huella $person
+                Record-Agreement "$initial\licencias" $prior.id $Version $Huella
                 if (!(Test-Agreement "$initial\licencias" $cfg.id $Huella)) { throw 'No se pudo verificar el acuerdo aceptado.' }
-                $person=$null
                 Private-Directory "$initial\datos"
                 $cfg.Remove('leaf')
                 Write-Properties "$initial\datos\instalacion.properties" $cfg
                 [IO.File]::WriteAllText("$initial\instalacion.json",($prior|ConvertTo-Json),$utf8)
                 [IO.Directory]::Move($initial,$homeDir)
             } finally { if ([IO.Directory]::Exists($initial)) { [IO.Directory]::Delete($initial,$true) } }
-        } else { $cfg=Read-Properties "$data\instalacion.properties" }
-        if ($person) { Record-Agreement $agreement $prior.id $Version $Huella $person }
+        } else {
+            $script:WizardCanGoBack = $false
+            Show-InstallationProgress 'Preparando la reparación o actualización…'
+            if (!$state.SameAgreement) { Record-Agreement $agreement $prior.id $Version $Huella }
+        }
         if (!(Test-Agreement $agreement $cfg.id $Huella)) { throw 'No se pudo verificar la aceptación para esta instalación.' }
         [void][IO.Directory]::CreateDirectory($programBase)
         Show-InstallationProgress 'Preparando la instalación. Si ya existe una base, se hará un respaldo antes de actualizar.'
@@ -235,15 +327,48 @@ function Invoke-Assistant {
         Close-InstallationProgress
         Confirm-Owner $cfg
         $localUrl = Get-LocalEntry $cfg
+        if ($localUrl -notmatch '\Ahttp://(?:\d{1,3}\.){3}\d{1,3}:\d{1,5}/\z') { throw 'Revisá la dirección local de la vidriera.' }
         $response = Invoke-WebRequest -UseBasicParsing -Uri $localUrl -TimeoutSec 20 -MaximumRedirection 0
         if ($response.StatusCode -ne 200) { throw 'La vidriera local todavía no responde.' }
         Register-Menu $Perfil $program $localUrl $Version
-        $null = Show-Page 'Instalación local completada' "El propietario y la cuenta técnica están preparados. Ingresá desde la vidriera para configurar tu imprenta. Dirección local: $localUrl. Si configuraste un dominio, comprobá la publicación y el correo desde Mantenimiento." @() 'Abrir La Montaña'
-        Start-Process $localUrl
+        $script:WizardEntry = $localUrl
         return 0
     } finally { Close-InstallationProgress; $lock.ReleaseMutex(); $lock.Dispose() }
 }
 
-try { $rc = Invoke-Assistant; exit [int]$rc }
-catch [OperationCanceledException] { exit 2 }
-catch { Message $_.Exception.Message 'La Montaña · Se requiere atención'; exit 1 }
+$interfaceReady = $false
+$rc = 1
+try {
+    if (!$Consultar) {
+        . "$PSScriptRoot\interfaz.ps1"
+        if ($Asistente) { Initialize-Wizard $Asistente }
+        $interfaceReady = $true
+    }
+    . "$PSScriptRoot\mantenimiento.ps1"
+    . "$PSScriptRoot\operaciones.ps1"
+    if ($Consultar) {
+        if (!$Perfil -or $Asistente) { throw 'Elegí el perfil que querés consultar.' }
+        $rc = (Get-ProfileState $Perfil $Huella).Code
+    } else { $rc = Invoke-Assistant }
+} catch [OperationCanceledException] {
+    $rc = if ($Asistente -and $_.Exception.Data['WizardBack']) { 3 } else { 2 }
+} catch {
+    $rc = 1
+    if ($interfaceReady) {
+        if ($Asistente) {
+            try {
+                Message $_.Exception.Message 'La Montaña · Se requiere atención'
+                Report-WizardError ''
+            } catch { Report-WizardError $_.Exception.Message }
+        } else { Message $_.Exception.Message 'La Montaña · Se requiere atención' }
+    } else {
+        if ($Asistente -and !$Consultar) { Report-WizardError $_.Exception.Message }
+        [Console]::Error.WriteLine($_.Exception.Message)
+    }
+} finally {
+    if ($Asistente -and !$Consultar -and (Get-Command Complete-Wizard -ErrorAction SilentlyContinue)) {
+        try { Complete-Wizard $rc $script:WizardEntry }
+        catch { $rc = 1; Report-WizardError $_.Exception.Message }
+    }
+}
+exit [int]$rc

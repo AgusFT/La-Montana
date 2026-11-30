@@ -68,14 +68,14 @@ function Get-LocalEntry($Config) {
 
 function Read-Settings($Profile,$Current=$null) {
     $dev = $Profile -eq 'Desarrollo'
-    $fields = @(@{Key='leaf';Label='Carpeta dentro de Archivos de programa de La Montaña';Value=("Imprenta " + $Profile)},
-        @{Key='bind';Label='IPv4 de la vidriera (para LAN, usá la IP local de este equipo)';Value='127.0.0.1'},
+    $fields = @(@{Key='leaf';Label='Nombre de la carpeta en Archivos de programa de La Montaña';Value=("Imprenta " + $Profile)},
+        @{Key='bind';Label='Dirección IPv4 de la vidriera';Value='127.0.0.1'},
         @{Key='webPuerto';Label='Primer puerto TCP (se reservan siete consecutivos)';Value=$(if ($dev) {'18420'} else {'18320'})})
     if (!$dev) {
         $fields += @(@{Key='dominio';Label='Dominio público para HTTPS (opcional)'},
             @{Key='smtpHost';Label='Servidor SMTP (opcional)'},@{Key='smtpPuerto';Label='Puerto SMTP';Value='587'},
             @{Key='seguridad';Label='Seguridad del correo';Type='choice';Values=@('STARTTLS','TLS','Sin cifrado')},
-            @{Key='smtpFrom';Label='Remitente'},@{Key='smtpUser';Label='Usuario SMTP'},@{Key='smtpPassword';Label='Contraseña SMTP';Type='password'})
+            @{Key='smtpFrom';Label='Dirección de correo del remitente'},@{Key='smtpUser';Label='Usuario SMTP'},@{Key='smtpPassword';Label='Contraseña SMTP';Type='password'})
     }
     if ($Current) {
         $fields = @($fields | Where-Object { $_.Key -ne 'leaf' })
@@ -87,8 +87,13 @@ function Read-Settings($Profile,$Current=$null) {
             } else { $field.Value = $Current[$field.Key] }
         }
     }
+    $description = 'Para usar la vidriera en este equipo, conservá 127.0.0.1. Para abrirla desde la red de la imprenta, ingresá la dirección IPv4 de este equipo en esa red.'
+    if ($dev) { $description += ' Desarrollo guarda los mensajes en su buzón local de pruebas.' }
+    else { $description += ' Podés dejar el dominio y el servidor SMTP vacíos y configurarlos después desde Mantenimiento. Para publicar con HTTPS necesitás un dominio y acceso a los puertos 80 y 443.' }
+    $action = if ($Current) { '&Guardar' } else { '&Instalar' }
     while ($true) {
-        $v = Show-Page "Configuración · $Profile" 'La instalación crea su propia base. La dirección predeterminada permite entrar sólo desde este equipo. Para publicar en Internet necesitás un dominio y acceso a los puertos 80 y 443.' $fields
+        $v = Show-Page "Configuración · $Profile" $description $fields $action
+        foreach ($field in $fields) { $field.Value = $v[$field.Key] }
         try {
             if (!$Current) { Assert-LmComponent $v.leaf }
             if (!$Current -and $v.leaf -notmatch '^[\p{L}\p{N}][\p{L}\p{N} _-]{0,38}$') { throw 'Usá hasta 39 letras, números, espacios o guiones para la carpeta.' }
