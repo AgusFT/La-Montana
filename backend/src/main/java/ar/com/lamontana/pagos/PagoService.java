@@ -292,7 +292,8 @@ public class PagoService {
             var instrucciones=jdbc.query("""
                 SELECT i.uso,i.id_punto_entrega,pt.codigo,i.id_sucursal,ip.importe_informado,ip.referencia_informada,
                  coalesce(actual.habilitada AND actual.verifica_punto AND actual.instrucciones=i.instrucciones,false) puede_verificar,
-                 coalesce(actual.habilitada AND actual.verifica_admin AND actual.instrucciones=i.instrucciones,false) verifica_admin
+                 coalesce((actual.habilitada AND actual.verifica_admin AND actual.instrucciones=i.instrucciones)
+                   OR (i.habilitada AND i.verifica_admin AND (NOT actual.habilitada OR actual.instrucciones<>i.instrucciones)),false) verifica_admin
                 FROM lamontana.aviso_punto av JOIN lamontana.instruccion_punto i ON i.operacion=av.instruccion
                 JOIN lamontana.punto_entrega pt USING(id_punto_entrega) JOIN lamontana.intento_pago ip USING(id_intento_pago)
                 LEFT JOIN lamontana.instruccion_punto_actual actual ON actual.id_punto_entrega=i.id_punto_entrega

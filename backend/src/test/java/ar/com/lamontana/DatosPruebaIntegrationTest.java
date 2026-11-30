@@ -311,6 +311,23 @@ class DatosPruebaIntegrationTest {
             assertThat(sendPoint(punto,"POST",base+"/transferencia-entrega",body,200).get("aceptado").asBoolean()).isTrue();
             assertThat(count(jdbc,"entrega")).isEqualTo(deliveries+1);
             assertThat(count(jdbc,"intento_pago")).isEqualTo(attempts+1);
+            var aviso=app.getBean(PagoService.class).vista(order.cotizacion(),ADMIN,true).intentos().stream()
+                .filter(i->i.estado().equals("PENDIENTE")&&i.referencia().equals(body.get("referencia"))).findFirst().orElseThrow();
+            var quitar=new HashMap<String,Object>(config);
+            quitar.put("operacion",UUID.randomUUID());quitar.put("anterior",account);
+            quitar.put("instrucciones","");quitar.put("habilitada",false);quitar.put("verificaAdmin",false);
+            sendPoint(admin,"POST","/api/admin/finanzas-puntos/configuracion",quitar,204);
+            assertThat(app.getBean(ar.com.lamontana.puntos.FinanzasPunto.class).configuracion(()->ADMIN))
+                .filteredOn(i->i.get("punto").equals(config.get("punto"))&&i.get("uso").equals("COBRO_ORIGEN")
+                    &&i.get("sucursal").equals(config.get("sucursal")))
+                .singleElement().satisfies(i->{assertThat(i.get("habilitada")).isEqualTo(false);assertThat(i.get("instrucciones")).isEqualTo("");});
+            var recibir=new ar.com.lamontana.pagos.PagoController.Recibir(UUID.randomUUID(),aviso.codigoPublico(),
+                ar.com.lamontana.configuracion.ConfiguracionController.MedioPago.TRANSFERENCIA,row.saldo(),aviso.referencia(),
+                null,true,"Verificación posterior al retiro de la cuenta",true);
+            sendPoint(admin,"POST","/api/operacion/cotizaciones/"+order.cotizacion()+"/pagos/recibir",recibir,200);
+            assertThat(app.getBean(PagoService.class).vista(order.cotizacion(),ADMIN,true).intentos())
+                .filteredOn(i->i.codigoPublico().equals(aviso.codigoPublico())).singleElement()
+                .satisfies(i->assertThat(i.estado()).isEqualTo("ACREDITADO"));
         }finally{limpiar(files);}
     }
 

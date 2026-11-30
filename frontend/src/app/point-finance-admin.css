@@ -29,6 +29,12 @@
 .point-payment-settings>summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--ui-link,#075bff)}.point-payment-settings>.finance-hint{margin:14px 0}
 .finance-agreements{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}.finance-form{margin:16px 0 4px}.finance-config-fields{grid-column:1/-1;border:0;padding:0;margin:0;min-width:0}
 .finance-form .finance-wide{grid-column:1/-1}.finance-form .finance-check{display:flex;align-items:center;gap:9px;font-size:12px;font-weight:600}.finance-check input{width:17px;height:17px;accent-color:var(--ui-accent,#075bff)}
+.finance-verification-help{margin:10px 0 0;max-width:850px}
+.finance-config-warning{margin:12px 0 0;padding:10px 12px;border-radius:8px;background:#fff4e4;color:#754400;font-size:12px;font-weight:700}
+.finance-saved{display:flex;align-items:center;gap:10px;width:fit-content;max-width:100%;padding:11px 15px;margin:14px 0 0;border:1px solid #9ed8b2;border-radius:9px;background:#e8f7ec;color:#116632;font-weight:700;font-size:13px;animation:finance-confirm .3s ease-out}
+.finance-saved span{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:50%;background:#12823e;color:white;font-size:17px}
+@keyframes finance-confirm{from{opacity:.3;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.finance-saved{animation:none}}
 .finance-operations{background:var(--ui-surface,#fff);border:1px solid var(--ui-border,#dce5ef);border-radius:12px;padding:18px;margin:12px 0;min-width:0}.finance-operations .finance-heading{margin-bottom:12px}.finance-operations h3{margin:0 0 3px;font-size:16px}
 .finance-inbox-row{border-top:1px solid var(--ui-border,#dce5ef);padding-top:16px;margin-top:16px;display:grid;gap:10px;font-size:13px}.finance-inbox-row p{margin:0}.finance-inbox-row label{display:grid;gap:6px;max-width:420px;font-weight:700}.finance-inbox-row input{min-height:40px;border:1px solid var(--ui-border,#cbd7e6);border-radius:7px;padding:9px}.finance-actions{display:flex;gap:10px;flex-wrap:wrap}
 .finance-report>summary{font-size:15px;font-weight:700;cursor:pointer;color:var(--ui-link,#075bff)}.finance-report[open]>summary{margin-bottom:16px}.finance-report .finance-form{display:block}.finance-report .finance-form fieldset{border:0;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:14px;align-items:end}.finance-report .finance-form p{grid-column:1/-1;margin:0;background:var(--ui-soft,#f4f7fb);padding:12px;border-radius:8px;font-size:13px}
