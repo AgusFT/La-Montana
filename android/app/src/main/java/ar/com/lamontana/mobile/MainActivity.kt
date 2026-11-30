@@ -7,6 +7,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -361,15 +362,31 @@ private fun PointOrderDialog(
     var destination by remember(order.pedido) { mutableStateOf(detail.accounts.firstOrNull()?.id.orEmpty()) }
     var reference by remember(order.pedido) { mutableStateOf("") }
     val transfer = collect && method == "TRANSFERENCIA"
+    val balance = order.saldo.toBigDecimalOrNull()?.signum() == 1
+    var showWork by remember(order.pedido) { mutableStateOf(false) }
     val action = if(transfer)"Informar transferencia" else if (collect) "Confirmar cobro y entrega" else "Confirmar entrega"
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("PED-${order.numero} · ${order.cliente}") },
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("PED-${order.numero}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Blue)
+                Text(order.cliente, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Ink)
+            }
+        },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (order.puedeRecibir) "Listo para confirmar recepción" else logisticsLabel(order.recorrido))
-                if (order.franja.isNotBlank()) Text(order.franja)
-                Text(if (order.saldo.toBigDecimalOrNull()?.signum() == 0) "Sin deuda pendiente" else "Saldo pendiente: ${money(order.saldo)}")
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Navy).padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Text(if (balance) "IMPORTE A COBRAR" else "SALDO DEL PEDIDO", color = Color(0xFFB8D4EB), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(money(order.saldo), color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                    Text(if (balance) "Saldo pendiente para entregar este pedido" else "Sin deuda pendiente", color = Color(0xFFD9E8F5), fontSize = 12.sp)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(if (order.puedeRecibir) "Listo para confirmar recepción" else logisticsLabel(order.recorrido), fontWeight = FontWeight.SemiBold)
+                    if (order.franja.isNotBlank()) Text(order.franja, color = Color(0xFF52677E), fontSize = 12.sp)
+                }
                 if (order.recorrido == "EN_VIAJE") {
                     Text(if (order.puedeRecibir) {
                         "El rider ya presentó el pedido. Confirmá la recepción después de verificar que lo tenés en el punto."
@@ -377,7 +394,6 @@ private fun PointOrderDialog(
                         "El rider debe presentar este pedido antes de que puedas confirmar la recepción."
                     })
                 }
-                if (collect) Text("Medio elegido al hacer el pedido: ${logisticsLabel(order.medio)}. Podés usar cualquiera de los medios disponibles para este saldo.")
                 if (detail.transferPending) Text(
                     "Ya hay una transferencia informada pendiente. La persona autorizada debe verificarla o descartarla antes de cobrar otra vez o entregar.",
                     color = Color(0xFF685223), fontSize = 13.sp)
@@ -385,26 +401,27 @@ private fun PointOrderDialog(
                     "TRANSFERENCIA" !in detail.paymentMethods && detail.accounts.isEmpty()) Text(
                     "Transferencia no disponible: Administración debe habilitar una cuenta del punto o de la sucursal de origen.",
                     color = Color(0xFF685223), fontSize = 13.sp)
-
-                detail.works.forEach { Text("${it.nombre} · ${it.paginas} pág. · ${it.copias} copias") }
-                detail.receipts.forEach {
-                    Text("${logisticsLabel(it.medio)} · ${money(it.importe)} · ${it.destino}")
-                }
-                if (order.recorrido == "DISPONIBLE_PUNTO" && !collect) {
-                    detail.deliveryBlocks.forEach { Text(it) }
-                }
                 if (collect) {
-                    Text("Medio de pago recibido", fontWeight = FontWeight.Bold)
-                    Column(Modifier.selectableGroup()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("¿Cómo recibís ${money(order.saldo)}?", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("El cliente eligió ${logisticsLabel(order.medio)} al pedir. Podés registrar cualquiera de estos medios.", color = Color(0xFF52677E), fontSize = 12.sp)
+                    }
+                    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         detail.paymentMethods.forEach { option ->
                             PaymentOption(logisticsLabel(option), method == option, !loading) { method = option }
                         }
                     }
                     if (transfer) {
-                        Text("Cuenta que recibió la transferencia", fontWeight = FontWeight.Bold)
-                        Column(Modifier.selectableGroup()) {
+                        Text("Cuenta que recibe la transferencia", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             detail.accounts.forEach { account->
-                                PaymentOption(account.name+" · "+account.instructions,destination==account.id,!loading){destination=account.id}
+                                PaymentOption(account.name,destination==account.id,!loading){destination=account.id}
+                            }
+                        }
+                        detail.accounts.find { it.id == destination }?.let { account ->
+                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Canvas).padding(12.dp)) {
+                                Text("DATOS DE LA CUENTA", color = Color(0xFF52677E), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text(account.instructions, fontSize = 13.sp, color = Ink)
                             }
                         }
                         OutlinedTextField(
@@ -413,11 +430,15 @@ private fun PointOrderDialog(
                             label = { Text("Número de operación") },
                             enabled = !loading,
                             singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
                         )
-                        Text("La entrega queda pendiente hasta verificar la acreditación.")
+                        Text("Después de informarla, verificá la acreditación antes de entregar el pedido.", color = Color(0xFF685223), fontSize = 12.sp)
                     } else {
-                        Text("Confirmá después de recibir el efectivo en el punto.")
+                        Text("Confirmá el cobro sólo cuando tengas el efectivo en el punto.", color = Color(0xFF52677E), fontSize = 12.sp)
                     }
+                }
+                if (order.recorrido == "DISPONIBLE_PUNTO" && !collect) {
+                    detail.deliveryBlocks.forEach { Text(it, color = Color(0xFF685223), fontSize = 12.sp) }
                 }
                 if (canDeliver && !transfer) OutlinedTextField(
                     value = code,
@@ -425,7 +446,15 @@ private fun PointOrderDialog(
                     label = { Text("Código de entrega") },
                     enabled = !loading,
                     singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
                 )
+                if (detail.works.isNotEmpty() || detail.receipts.isNotEmpty()) {
+                    TextButton(onClick = { showWork = !showWork }) { Text(if (showWork) "Ocultar trabajo y pagos" else "Ver trabajo y pagos anteriores") }
+                    if (showWork) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        detail.works.forEach { Text("${it.nombre} · ${it.paginas} pág. · ${it.copias} copias", fontSize = 12.sp) }
+                        detail.receipts.forEach { Text("${logisticsLabel(it.medio)} · ${money(it.importe)} · ${it.destino}", fontSize = 12.sp) }
+                    }
+                }
                 error?.let { Text(it, color = Color(0xFFB3261E)) }
             }
         },
@@ -455,13 +484,16 @@ private fun PointOrderDialog(
 private fun PaymentOption(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) Color(0xFFEAF2FF) else Color.White)
+            .border(1.dp, if (selected) Blue else Color(0xFFD8E2EE), RoundedCornerShape(10.dp))
             .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
-            .padding(vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         RadioButton(selected = selected, onClick = null, enabled = enabled)
-        Text(label)
+        Text(label, color = Ink, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, fontSize = 13.sp)
     }
 }
 
