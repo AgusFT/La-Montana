@@ -88,6 +88,7 @@ import ar.com.lamontana.mobile.model.PointOrderDetail
 import ar.com.lamontana.mobile.model.PointPayment
 import ar.com.lamontana.mobile.model.PointPage
 import ar.com.lamontana.mobile.model.PointSection
+import ar.com.lamontana.mobile.model.FinanceTab
 import ar.com.lamontana.mobile.ui.Blue
 import ar.com.lamontana.mobile.ui.Canvas
 import ar.com.lamontana.mobile.ui.Green
@@ -204,7 +205,7 @@ private fun PointDeskScreen(
     onReceive: (Set<String>) -> Unit,
     onDeliver: (String, PointPayment?) -> Unit,
     onLogout: () -> Unit,
-    onFinance:(Boolean,String,Int)->Unit = {_,_,_->},
+    onFinance:(FinanceTab,String,Int)->Unit = {_,_,_->},
     onCommand:(ar.com.lamontana.mobile.data.PointCommand)->Unit = {},
     onRetry:()->Unit = {},
     onRelease:(String,String,String?)->Unit = {_,_,_->},

@@ -4,6 +4,7 @@ import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
@@ -19,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import ar.com.lamontana.mobile.data.*
+import ar.com.lamontana.mobile.model.FinanceTab
 import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
@@ -30,22 +32,23 @@ private fun localMoment(raw:String)=runCatching {
 }.getOrDefault(raw)
 
 @Composable
-internal fun PointFinanceScreen(state:AppUiState,load:(Boolean,String,Int)->Unit,send:(PointCommand)->Unit){
+internal fun PointFinanceScreen(state:AppUiState,load:(FinanceTab,String,Int)->Unit,send:(PointCommand)->Unit){
     val enabled=!state.loading&&!state.pointUncertain
     var form by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<Movement?>(null) }
-    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        listOf("Cobros","Rendiciones").forEachIndexed { i,label->
-            FilterChip(selected=state.remittances==(i==1),enabled=enabled,onClick={form=false;load(i==1,state.financePeriod,0)},label={Text(label)})
+    Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
+        FinanceTab.entries.forEach { tab->
+            FilterChip(selected=state.financeTab==tab,enabled=enabled,
+                onClick={form=false;detail=null;load(tab,state.financePeriod,0)},label={Text(tab.title)})
         }
     }
-    if(!state.remittances)Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+    if(state.financeTab!=FinanceTab.REMITTANCES)Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
         listOf("HOY" to "Hoy","AYER" to "Ayer","SEMANA" to "7 días").forEach{(value,label)->
-            FilterChip(selected=state.financePeriod==value,enabled=enabled,onClick={load(false,value,0)},label={Text(label)})
+            FilterChip(selected=state.financePeriod==value,enabled=enabled,onClick={load(state.financeTab,value,0)},label={Text(label)})
         }
     }
     val view=state.finance?:return
-    if(state.remittances){
+    if(state.financeTab==FinanceTab.REMITTANCES){
         Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),colors=CardDefaults.cardColors(containerColor=Navy)){
             Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
                 Text("Pendiente de rendición",color=Color.White,fontSize=14.sp)
@@ -73,7 +76,7 @@ internal fun PointFinanceScreen(state:AppUiState,load:(Boolean,String,Int)->Unit
             form=false
             send(PointCommand("/api/punto/rendiciones",data.toString(),"Rendición informada. Pendiente de confirmación."))
         }
-    }else{
+    }else if(state.financeTab==FinanceTab.COLLECTIONS){
         val amounts=view.amounts.toMap()
         Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),colors=CardDefaults.cardColors(containerColor=Navy)){
             Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
@@ -99,13 +102,41 @@ internal fun PointFinanceScreen(state:AppUiState,load:(Boolean,String,Int)->Unit
                 Text("Pendiente de clientes para retirar · ${money(amounts["Pendiente de cobro al retirar"]?:"0")}",color=Green)
             }
         }
-        Text("Movimientos del período",fontWeight=FontWeight.Bold,fontSize=18.sp)
-        if(view.movements.isEmpty())Text("No hay movimientos en este período.")
-        view.movements.forEach{m->OutlinedButton(enabled=enabled,onClick={detail=m},modifier=Modifier.fillMaxWidth()){
-            Text("PED-${m.order} · ${money(m.amount)}\n${if(m.documentedDelivery) "Entrega con comprobante registrada" else m.state} · ${m.recipient}")
-        }}
-        Row{if(state.financePage>0)TextButton(enabled=enabled,onClick={load(false,state.financePeriod,state.financePage-1)}){Text("Anteriores")}
-            if((state.financePage+1)*25<view.total)TextButton(enabled=enabled,onClick={load(false,state.financePeriod,state.financePage+1)}){Text("Siguientes")}}
+    }else{
+        Text("Movimientos · ${view.total} en el período",fontWeight=FontWeight.Bold,fontSize=17.sp,color=Ink)
+        Text("Cobros e informes registrados por este punto. Tocá una fila para ver la referencia y el detalle.",fontSize=12.sp,color=Color(0xFF60758C))
+        if(view.movements.isEmpty())Text("No hay movimientos en este período.",fontSize=13.sp)
+        else Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(14.dp),colors=CardDefaults.cardColors(containerColor=Color.White)){
+            Column{
+                Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=10.dp)){
+                    Text("PEDIDO",Modifier.weight(.85f),fontSize=10.sp,fontWeight=FontWeight.Bold,color=Color(0xFF60758C))
+                    Text("IMPORTE",Modifier.weight(1.05f),fontSize=10.sp,fontWeight=FontWeight.Bold,color=Color(0xFF60758C))
+                    Text("MEDIO",Modifier.weight(1.2f),fontSize=10.sp,fontWeight=FontWeight.Bold,color=Color(0xFF60758C))
+                }
+                view.movements.forEach{m->
+                    HorizontalDivider(color=Color(0xFFE4EAF2))
+                    Column(Modifier.fillMaxWidth().clickable(enabled=enabled){detail=m}.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                        Row(Modifier.fillMaxWidth()){
+                            Text("PED-${m.order}",Modifier.weight(.85f),fontWeight=FontWeight.Bold,fontSize=13.sp,color=Ink)
+                            Text(money(m.amount),Modifier.weight(1.05f),fontWeight=FontWeight.Bold,fontSize=13.sp,color=Ink)
+                            Text(m.method.lowercase().replaceFirstChar(Char::uppercase),Modifier.weight(1.2f),fontSize=12.sp,color=Ink)
+                        }
+                        Text("Destinatario: ${m.recipient}",fontSize=12.sp,color=Ink)
+                        Text("${localMoment(m.date)} · ${when{
+                            m.documentedDelivery->"Entrega con comprobante registrada"
+                            m.type=="COBRO"->"Cobro registrado"
+                            m.state=="PENDIENTE"->"Transferencia informada"
+                            else->m.state.replace('_',' ').lowercase().replaceFirstChar(Char::uppercase)
+                        }}",fontSize=11.sp,color=if(m.documentedDelivery)Green else Color(0xFF60758C))
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+            if(state.financePage>0)TextButton(enabled=enabled,onClick={load(FinanceTab.MOVEMENTS,state.financePeriod,state.financePage-1)}){Text("Anteriores")}
+            else Spacer(Modifier.width(1.dp))
+            if((state.financePage+1)*25<view.total)TextButton(enabled=enabled,onClick={load(FinanceTab.MOVEMENTS,state.financePeriod,state.financePage+1)}){Text("Siguientes")}
+        }
     }
     detail?.let{m->AlertDialog(onDismissRequest={detail=null},title={Text("PED-${m.order} · ${money(m.amount)}")},
         text={Column{

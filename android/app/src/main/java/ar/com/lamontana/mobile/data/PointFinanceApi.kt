@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 data class FinanceAccount(val id:String,val use:String,val method:String,val name:String,val instructions:String)
 data class Movement(val id:String,val quote:String,val order:String,val date:String,val amount:String,val method:String,
-    val recipient:String,val state:String,val reference:String,val canVerify:Boolean,val documentedDelivery:Boolean=false)
+    val recipient:String,val state:String,val reference:String,val canVerify:Boolean,val documentedDelivery:Boolean=false,val type:String="")
 data class Remittance(val date:String,val amount:String,val method:String,val recipient:String,val state:String,val note:String)
 data class FinanceView(val amounts:List<Pair<String,String>>,val movements:List<Movement> = emptyList(),
     val settlements:List<Remittance> = emptyList(),val accounts:List<FinanceAccount> = emptyList(),val available:String="0",val total:Int=0)
@@ -24,7 +24,7 @@ class PointFinanceApi(private val read:(String)->String){
             "Total gestionado" to j.getString("gestionado"),"Pendiente de cobro al retirar" to j.getString("pendiente")),List(rows.length()){i->
                 rows.getJSONObject(i).run { Movement(getString("codigo"),getString("cotizacion"),getLong("pedido").toString(),getString("fecha"),
                     getString("importe"),getString("medio"),textOr("destinoCobro","Destinatario sin determinar"),getString("estado"),
-                    textOr("referencia"),optBoolean("puedeVerificar"),optBoolean("entregaDocumentada")) }
+                    textOr("referencia"),optBoolean("puedeVerificar"),optBoolean("entregaDocumentada"),optString("tipo")) }
             },total=j.getInt("total"))
     }
     fun remittances():FinanceView{

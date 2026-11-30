@@ -38,7 +38,7 @@ data class AppUiState(
     val pointQuery: String = "",
     val deliveredPeriod: String = "HOY",
     val finance: FinanceView? = null,
-    val remittances: Boolean = false,
+    val financeTab: FinanceTab = FinanceTab.COLLECTIONS,
     val financePeriod: String = "HOY",
     val financePage: Int = 0,
     val pointUncertain: Boolean = false,
@@ -170,7 +170,7 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
         if(s.pointUncertain)return
         if(section==PointSection.FINANCE){
             mutableState.value=s.copy(pointSection=section,pointDetail=null)
-            loadFinance(s.remittances,s.financePeriod,if(section==s.pointSection)s.financePage else 0)
+            loadFinance(s.financeTab,s.financePeriod,if(section==s.pointSection)s.financePage else 0)
             return
         }
         val changed = section != s.pointSection || text != s.pointQuery
@@ -254,11 +254,11 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
             "Pedido entregado. Comprobante y referencia enviados a la imprenta."))
     }
 
-    fun loadFinance(remittances:Boolean,period:String,page:Int){
+    fun loadFinance(tab:FinanceTab,period:String,page:Int){
         val s=state.value
         if(s.loading||s.pointUncertain||s.pointSection!=PointSection.FINANCE)return
-        mutableState.value=s.copy(finance=null,remittances=remittances,financePeriod=period,financePage=page)
-        request({if(remittances)api.finance.remittances() else api.finance.collections(period,page)}){
+        mutableState.value=s.copy(finance=null,financeTab=tab,financePeriod=period,financePage=page)
+        request({if(tab==FinanceTab.REMITTANCES)api.finance.remittances() else api.finance.collections(period,page)}){
             mutableState.value=state.value.copy(finance=it)
         }
     }

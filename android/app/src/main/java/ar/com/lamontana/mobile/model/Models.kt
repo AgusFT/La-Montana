@@ -76,4 +76,8 @@ enum class PointSection(val title: String) {
     ARRIVING("Por llegar"), READY("Para retirar"), DELIVERED("Entregados"), FINANCE("Finanzas")
 }
 
+enum class FinanceTab(val title: String) {
+    COLLECTIONS("Cobros"), MOVEMENTS("Movimientos"), REMITTANCES("Rendiciones")
+}
+
 enum class MobileDestination { LOGIN, POINT, RIDER, BRANCH, PRINTERS, PAUSES, UNSUPPORTED }
