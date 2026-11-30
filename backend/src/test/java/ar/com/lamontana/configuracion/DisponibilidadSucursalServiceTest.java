@@ -26,7 +26,7 @@ class DisponibilidadSucursalServiceTest {
         jdbc.execute("CREATE TABLE lamontana.sucursal(id_sucursal bigint PRIMARY KEY,codigo_publico uuid,codigo text,nombre text,calle text,numero text,localidad text,provincia text,estado text)");
         jdbc.update("INSERT INTO lamontana.sucursal VALUES(1,?,'A','La Plata','Calle 7','1280','La Plata','Buenos Aires','ACTIVA'),(2,?,'B','Medicina','Paraguay','2155','CABA','CABA','ACTIVA')",a,b);
         jdbc.execute("CREATE TABLE lamontana.pedido(id_pedido bigint,estado text); INSERT INTO lamontana.pedido VALUES(133,'LISTO_PARA_ENTREGA')");
-        jdbc.execute(Files.readString(Path.of("src/main/resources/db/migration/V62__pausa_temporal_sucursal.sql")));
+        jdbc.execute(Files.readString(Path.of("src/main/resources/db/migration/V70__pausa_temporal_sucursal.sql")));
         jdbc.execute("CREATE TABLE lamontana.version_red_punto(id_version_red_punto bigint PRIMARY KEY,definicion jsonb); CREATE TABLE lamontana.red_punto_actual(id_punto_entrega bigint PRIMARY KEY,id_version_red_punto bigint)");
         service=new DisponibilidadSucursalService(jdbc,new ConfiguracionService(jdbc,null,null));
     }
@@ -149,7 +149,9 @@ class DisponibilidadSucursalServiceTest {
     }
     @Test void operationalPointPanelShowsInheritedPauseWithoutChangingManualDecisionOrVersion() {
         red(false);var organizacion=org.mockito.Mockito.mock(ar.com.lamontana.organizacion.OrganizacionService.class);
-        var puntos=new DisponibilidadPuntoService(jdbc,new ConfiguracionService(jdbc,null,null),organizacion);
+        var permisos=org.mockito.Mockito.mock(ConfiguracionService.class);
+        org.mockito.Mockito.when(permisos.propietario("admin@prueba.local")).thenReturn(1L);
+        var puntos=new DisponibilidadPuntoService(jdbc,permisos,organizacion);
         assertThat(puntos.listar("admin@prueba.local").puntos().get(0).disponibleParaPedidos()).isTrue();send(a,change(0,true));
         var punto=puntos.listar("admin@prueba.local").puntos().get(0);
         assertThat(punto.disponibleParaPedidos()).isFalse();assertThat(punto.disponibilidad().estado()).isEqualTo("HABILITADO");assertThat(punto.disponibilidad().version()).isEqualTo(1);

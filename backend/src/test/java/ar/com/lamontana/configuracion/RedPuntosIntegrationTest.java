@@ -109,7 +109,7 @@ class RedPuntosIntegrationTest {
   long ruta=jdbc.queryForObject("INSERT INTO lamontana.configuracion_punto_entrega(id_configuracion_version,id_punto_entrega,id_sucursal,prioridad,costo,habilitado) VALUES (1,?,?,1,100,true) RETURNING id_configuracion_punto_entrega",Long.class,punto,branchA);
   jdbc.update("INSERT INTO lamontana.franja_entrega(id_configuracion_punto_entrega,dia_semana,hora_desde,hora_hasta,capacidad_pedidos,habilitada) VALUES (?,1,'09:00','18:00',10,true)",ruta);
   jdbc.update("INSERT INTO lamontana.configuracion_version(codigo_publico,numero_version,id_usuario_creador,estado,modelo,version) VALUES (?,2,?,'EN_PREPARACION','MANUAL',9)",UUID.randomUUID(),actor);
-  String migration=java.nio.file.Files.readString(Path.of("src/main/resources/db/migration/V63__red_operativa_puntos_entrega.sql"));jdbc.execute(migration.substring(migration.indexOf("INSERT INTO lamontana.version_red_punto"),migration.indexOf("CREATE FUNCTION")));
+  String migration=java.nio.file.Files.readString(Path.of("src/main/resources/db/migration/V71__red_operativa_puntos_entrega.sql"));jdbc.execute(migration.substring(migration.indexOf("INSERT INTO lamontana.version_red_punto"),migration.indexOf("CREATE FUNCTION")));
   assertThat(new RedPuntosRepositorio(jdbc).punto(id).sucursales()).extracting(PuntoEntregaController.SucursalPunto::sucursal).containsExactly(a);
   assertThat(jdbc.queryForObject("SELECT version FROM lamontana.configuracion_version WHERE estado='EN_PREPARACION'",Integer.class)).isEqualTo(9);assertThat(versions()).isEqualTo(1);
  }

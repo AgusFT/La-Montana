@@ -216,7 +216,7 @@ class OrganizacionIntegrationTest {
             assertStatus(enviar(admin,"PUT","/api/admin/empleados/"+JSON.readTree(get(publico,"/api/auth/me").body()).get("codigoPublico").asString(),editarEmpleado(admin,aliceId)),404);
             var noCsrf=HttpRequest.newBuilder(uri("/api/admin/empleados/"+aliceId)).header("Content-Type","application/json").PUT(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(editarEmpleado(admin,aliceId)))).build();
             assertStatus(admin.send(noCsrf,HttpResponse.BodyHandlers.ofString()),403);
-        } finally { Files.deleteIfExists(files); }
+        } finally { org.springframework.util.FileSystemUtils.deleteRecursively(files); }
     }
 
     private HttpClient cliente() { return HttpClient.newBuilder().cookieHandler(new CookieManager(null,CookiePolicy.ACCEPT_ALL)).connectTimeout(Duration.ofSeconds(5)).build(); }

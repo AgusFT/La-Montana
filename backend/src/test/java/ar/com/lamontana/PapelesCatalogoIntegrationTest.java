@@ -119,7 +119,7 @@ class PapelesCatalogoIntegrationTest {
                 events=count(jdbc,"evento_catalogo");status(post(admin,bulk,Map.of()),200);assertThat(catalog.estado()).isEqualTo(complete);assertThat(count(jdbc,"evento_catalogo")).isEqualTo(events);
                 String before=get(admin,"/api/admin/catalogo").body();app.close();app=iniciar(props);assertThat(get(admin,"/api/admin/catalogo").body()).isEqualTo(before);
             }finally{app.close();}
-        }finally{Files.deleteIfExists(files);}
+        }finally{org.springframework.util.FileSystemUtils.deleteRecursively(files);}
     }
     @Test void migracionConservaTodosLosParesAnterioresSinCrearPapelesNuevos() throws Exception {
         try(var pg=EmbeddedPostgres.builder().start()) {

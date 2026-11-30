@@ -20,18 +20,16 @@ Los PDF recibidos y el presupuesto sobreviven a la recarga. Los selectores todav
 
 ## Globalidad y logística
 
-El navegador **no envía un origen productivo en el contrato de preparación**. El servidor obtiene la casa matriz activa, explícitamente confirmada. Si no existe una matriz válida, no elige la primera sucursal ni inventa un origen.
+El navegador envía las preferencias de entrega. El servidor determina la planta productiva con la configuración activa, las rutas y los equipos compatibles. La configuración requiere una casa matriz confirmada.
 
 - `oferta.sucursal` conserva el origen interno para permisos y compatibilidad con contratos existentes.
 - `oferta.origenGlobal=true` identifica su nuevo significado.
 - `oferta.entrega.destinoSucursal.sucursal` identifica el retiro elegido.
-- `reserva_entrega.origen_publico` guarda matriz; `destino_publico`, el destino real.
-- Retiro en matriz: preparación y franja de retiro.
-- Otra sucursal: preparación, traslado y franja de ese destino, aunque no tenga impresoras.
-- Punto de entrega: disponibilidad temporal, relación con matriz, costo y franja del punto.
-- Domicilio: cobertura, costo, tiempo y franja de zona; receptor/teléfono exigidos.
-- Un cambio de matriz entre oferta y confirmación exige revisar una oferta nueva.
-- La reserva y las reprogramaciones verifican el destino real, sin quitar controles horarios ni de cupo.
+- `reserva_entrega.origen_publico` conserva la sucursal de origen y `destino_publico` identifica el destino acordado.
+- El retiro en una sucursal requiere capacidad compatible en esa sede y una franja de retiro.
+- En un punto compartido se selecciona la ruta habilitada de mayor prioridad cuya sede pueda fabricar el pedido completo.
+- El envío a domicilio utiliza casa matriz, cobertura de la dirección y una franja disponible.
+- Si cambia la red de entrega entre cotizar y confirmar, el cliente revisa la oferta actualizada.
 
 Los pedidos anteriores sin `origenGlobal` se interpretan como legados. No se modifican sus JSON, precios, destinos, matrix histórica ni estados. El timeline usa la configuración confirmada y los movimientos registrados, no la versión actual del motor ni el mero paso del tiempo. Producción/calidad continúan agrupadas; no se inventa un evento independiente.
 
@@ -123,7 +121,7 @@ git pull --ff-only
 
 El script ya construye y levanta Docker Compose. No hace falta ejecutar otro `up` después. No usar `down -v`, `volume rm` ni borrar la base para ver esta actualización. Esperar a los servicios y la migración V43.
 
-1. En administración, confirmar/activar una configuración con matriz, oferta comercial, impresoras globales y franjas/cupos de retiro. Habilitar temporalmente los puntos y cobertura que se quieran probar.
+1. En administración, confirmar/activar una configuración con matriz, oferta comercial, impresoras por sucursal y franjas/cupos de retiro. Habilitar temporalmente los puntos y cobertura que se quieran probar.
 2. Entrar como CLIENTE y abrir Crear pedido. Cargar PDF real; ver páginas analizadas, configurar copias y adicionales y revisar presupuesto sin entrega/pago.
 3. Recargar: recuperar archivos y presupuesto. Elegir retiro en matriz/secundaria, punto o domicilio y un medio habilitado. Revisar total/estimación actualizados.
 4. Abrir todas las páginas y aceptar cada PDF; aceptar el resumen final y crear. Ver número real, condiciones y timeline. Recargar o reintentar no debe duplicarlo.

@@ -1,6 +1,6 @@
 # Alcance global de la imprenta y recorrido del cliente
 
-Decisión funcional confirmada por Alejandro el 26/10/2026. Describe el comportamiento objetivo; la implementación todavía requiere adaptación.
+El catálogo comercial y la operación productiva tienen los siguientes alcances.
 
 El motor configura a la **imprenta que contrata el software**. Cada imprenta tiene su propio catálogo, capacidades y reglas. Global significa toda esa imprenta, no un catálogo compartido entre distintos clientes del producto.
 
@@ -8,12 +8,12 @@ El motor configura a la **imprenta que contrata el software**. Cada imprenta tie
 | --- | --- |
 | Servicios y adicionales | Catálogo general de la imprenta. |
 | Papeles, tamaños y tarifas | Oferta comercial global vigente. |
-| Impresoras, formatos, color y doble faz | Capacidades productivas de la imprenta. |
+| Impresoras, formatos, color y doble faz | Capacidades de cada sucursal productiva. |
 | Modelo operativo, aprobación y pagos | Reglas de la imprenta aplicadas al trabajo. |
-| Sucursal o punto de entrega | Destino elegido por el cliente, con horarios, cupos y condiciones logísticas. No necesita recursos productivos. |
+| Sucursal o punto de entrega | Destino elegido por el cliente, con horarios, cupos y condiciones logísticas. |
 | Ubicación y asignación de recursos | Operación interna; no crea un catálogo distinto que el cliente deba seleccionar. |
 
-La ubicación física de una impresora es opcional, interna y versionada. Puede asociarse a una sucursal para que el administrador sepa dónde está el equipo, pero también puede quedar sin ubicación. La sucursal no modifica su compatibilidad ni la oferta global, y el administrador conserva la decisión manual sobre dónde producir cada trabajo.
+Cada impresora tiene una sucursal productiva activa. La sede del retiro, las rutas de un punto y la casa matriz determinan qué planta puede fabricar el pedido. El personal asigna el equipo dentro de esa planta. [Reglas de asignación](red-productiva-por-sucursal.md).
 
 El cliente cotiza primero su archivo, detalles de impresión y servicios adicionales. No elige sucursal de producción ni necesita destino o medio de pago para conocer el presupuesto inicial del trabajo. Doble faz es una opción de impresión.
 

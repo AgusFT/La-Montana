@@ -183,9 +183,9 @@ public class EntregaConfiguracionService {
         return opciones(b.entrega(),operativas(id(b.codigoPublico()))).stream().filter(p->!pausadas.contains(p.sucursal())).toList();
     }
     EvaluadorCalendario.Simulacion calcular(ConfiguracionService.Borrador b,SimularEntrega input,int minimoServiciosMinutos){
-        return calcular(b,input,minimoServiciosMinutos,false);
+        return calcular(b,input,minimoServiciosMinutos,false,null);
     }
-    EvaluadorCalendario.Simulacion calcular(ConfiguracionService.Borrador b,SimularEntrega input,int minimoServiciosMinutos,boolean mostrador){
+    EvaluadorCalendario.Simulacion calcular(ConfiguracionService.Borrador b,SimularEntrega input,int minimoServiciosMinutos,boolean mostrador,UUID planta){
         var e=b.entrega();UUID codigo=b.codigoPublico();
         exigir(input.recibidoEn()!=null&&input.sucursal()!=null&&input.modalidad()!=null,"Completá sucursal, modalidad y fecha de recepción.");
         if(!e.modalidades().contains(input.modalidad()))throw conflicto("La modalidad ya no está habilitada en esta configuración.");
@@ -195,13 +195,21 @@ public class EntregaConfiguracionService {
         if(operativa.isEmpty())throw conflicto("La ubicación usada para calcular preparación y entrega debe ser una sucursal activa con calendario operativo.");
         boolean legado=e.casaMatriz()==null&&b.estado().equals("ACTIVA");
         if(!legado&&(e.casaMatriz()==null||!e.matrizConfirmada()))throw conflicto("Seleccioná y confirmá la casa matriz de este borrador antes de simular o aplicar sus plazos.");
-        UUID origen=input.sucursal();
-        if(b.estado().equals("ACTIVA"))DisponibilidadSucursalService.exigirAtencion(jdbc,input.sucursal());
-        if(sucursales.stream().noneMatch(s->s.codigo().equals(origen)))throw conflicto("La casa matriz debe permanecer activa.");
+        UUID matriz=e.casaMatriz();
+        if(matriz!=null&&sucursales.stream().noneMatch(s->s.codigo().equals(matriz)))throw conflicto("La casa matriz debe permanecer activa.");
+        boolean usaSucursalSeleccionada = legado || input.modalidad()==Modalidad.RETIRO_PUNTO_ENTREGA;
+        UUID origenPredeterminado = usaSucursalSeleccionada ? input.sucursal() : matriz;
+        UUID origen = planta != null ? planta : origenPredeterminado;
+        if(b.estado().equals("ACTIVA")){
+            DisponibilidadSucursalService.exigirAtencion(jdbc,origen);
+            if(!origen.equals(input.sucursal()))DisponibilidadSucursalService.exigirAtencion(jdbc,input.sucursal());
+        }
+        if(sucursales.stream().noneMatch(s->s.codigo().equals(origen)))throw conflicto("La sucursal de producción debe permanecer activa.");
         var horario=e.horariosPorSucursal().stream().filter(h->h.sucursal().equals(origen)).findFirst().orElse(null);
         var horarioRetiro=e.horariosPorSucursal().stream().filter(h->h.sucursal().equals(input.sucursal())).findFirst().orElse(null);
-        var errores=problemasCalendario(horario,origen,"la casa matriz");if(!errores.isEmpty())throw conflicto(errores.get(0).mensaje());
-        boolean traslado=!mostrador&&CasaMatriz.requiereTraslado(e.casaMatriz(),input.sucursal(),input.modalidad());
+        String nombreOrigen = origen.equals(matriz) ? "la casa matriz" : "la sucursal de producción";
+        var errores=problemasCalendario(horario,origen,nombreOrigen);if(!errores.isEmpty())throw conflicto(errores.get(0).mensaje());
+        boolean traslado=!mostrador&&CasaMatriz.requiereTraslado(origen,input.sucursal(),input.modalidad());
         if(e.preparacionHoras()==null||(traslado&&e.trasladoHoras()==null))throw conflicto("Completá y guardá los tiempos estimados de la modalidad antes de simular.");
         PuntoDisponible opcion=null;PuntosRepositorio.Punto punto=null;
         if(input.modalidad()==Modalidad.RETIRO_PUNTO_ENTREGA){

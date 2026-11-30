@@ -82,8 +82,8 @@ public class EmpleadoController {
             @NotBlank @Size(min = 12, max = 128) String contrasena,
             @NotNull @Size(min = 1, max = 100) List<@NotNull UUID> sucursales,
             @NotNull @Size(max = 20) List<@NotBlank String> permisos,
-            boolean repartidor,
-            boolean encargadoSucursal) {
+            Boolean repartidor,
+            Boolean encargadoSucursal) {
         public NuevoEmpleado(String nombre,String apellido,String correo,String contrasena,List<UUID> sucursales,List<String> permisos,boolean repartidor){this(nombre,apellido,correo,contrasena,sucursales,permisos,repartidor,false);}
         @Override public String toString() { return "NuevoEmpleado[datos privados]"; }
     }
@@ -95,8 +95,8 @@ public class EmpleadoController {
             @NotNull @PositiveOrZero Long version,
             @NotNull @Size(max = 100) List<@NotNull UUID> sucursales,
             @NotNull @Size(max = 20) List<@NotBlank String> permisos,
-            boolean repartidor,
-            boolean encargadoSucursal) {
+            Boolean repartidor,
+            Boolean encargadoSucursal) {
         public EdicionEmpleado(String nombre,String apellido,String correo,String estado,Long version,List<UUID> sucursales,List<String> permisos,boolean repartidor){this(nombre,apellido,correo,estado,version,sucursales,permisos,repartidor,false);}
     }
     public record Empleado(UUID codigoPublico, String nombre, String apellido, String correo, String estado,

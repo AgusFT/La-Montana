@@ -120,7 +120,7 @@ class ConfiguracionCancelacionIntegrationTest {
         app.getBean(IdentidadService.class).crearPropietario(new IdentidadController.AltaPropietario(TOKEN,"Admin","Cancelacion",EMAIL,CLAVE));
         admin=cliente();login(admin,EMAIL,CLAVE);
     }
-    @AfterEach void cerrar() throws Exception {if(app!=null)app.close();if(pg!=null)pg.close();if(smtp!=null)smtp.close();if(archivos!=null)Files.deleteIfExists(archivos);}
+    @AfterEach void cerrar() throws Exception {if(app!=null)app.close();if(pg!=null)pg.close();if(smtp!=null)smtp.close();if(archivos!=null)org.springframework.util.FileSystemUtils.deleteRecursively(archivos);}
     private void arrancar() {
         app=new SpringApplicationBuilder(LaMontanaApplication.class).run("--server.port=0","--spring.datasource.url="+pg.getJdbcUrl("postgres","postgres"),
                 "--spring.datasource.username=postgres","--spring.datasource.password=","--lamontana.archivos.directorio="+archivos,"--lamontana.instalacion.token="+TOKEN,
@@ -140,7 +140,7 @@ class ConfiguracionCancelacionIntegrationTest {
         var entrega=enviar(admin,"PUT","/api/admin/configuracion/borradores/"+id+"/entrega",Map.of("operacion",UUID.randomUUID().toString(),"version",3,"matrizConfirmada",false,"preparacionHoras","2","trasladoHoras","1","modalidades",List.of("RETIRO_SUCURSAL"),"horariosPorSucursal",List.of(Map.of("sucursal",JSON.readTree(sucursal.body()).get("codigoPublico").asString(),"dias",List.of(Map.of("dia",1,"habilitado",true,"apertura","09:00","cierre","18:00"))))));
         status(entrega,200);borrador=JSON.readTree(entrega.body());
         var definicionPunto=new HashMap<String,Object>(Map.of("operacion",UUID.randomUUID().toString(),"version",4,"codigo","PUNTO","nombre","Punto conservado","calle","Calle","numero","456","localidad","Ciudad","provincia","Provincia","codigoPostal","1234","zonaHoraria","America/Argentina/Buenos_Aires"));
-        definicionPunto.put("sucursales",List.of(Map.of("sucursal",JSON.readTree(sucursal.body()).get("codigoPublico").asString(),"costo","0","habilitado",true,"franjas",List.of(Map.of("dia",1,"apertura","17:00","cierre","18:00","capacidadPedidos",3,"habilitada",true)))));
+        definicionPunto.put("sucursales",List.of(Map.of("sucursal",JSON.readTree(sucursal.body()).get("codigoPublico").asString(),"prioridad",1,"costo","0","habilitado",true,"franjas",List.of(Map.of("dia",1,"apertura","17:00","cierre","18:00","capacidadPedidos",3,"habilitada",true)))));
         var punto=post(admin,"/api/admin/configuracion/borradores/"+id+"/entrega/puntos",definicionPunto);status(punto,200);borrador=JSON.readTree(punto.body());
         var solicitud=solicitud(5,CLAVE);var emitida=post(admin,ruta(id,"solicitar"),solicitud);status(emitida,200);
         var mensaje=smtp.recibir();String codigo=mensaje.token();

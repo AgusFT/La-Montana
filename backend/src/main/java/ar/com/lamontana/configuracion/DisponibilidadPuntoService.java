@@ -59,7 +59,15 @@ public class DisponibilidadPuntoService {
     private record Destino(UUID punto,DisponibilidadPuntoController.Cambiar comando){}
     public record Evento(String anterior,String nuevo,String actor,Instant fecha){}
     public record Historial(List<Evento> eventos,long total,int pagina){}
-    private long operador(String correo){organizacion.exigirPermiso(correo,"GESTIONAR_PUNTOS_ENTREGA");return jdbc.queryForObject("SELECT id_usuario FROM lamontana.usuario WHERE lower(correo)=lower(?) AND estado='ACTIVO'",Long.class,correo);}
+    private long operador(String correo) {
+        var rol = jdbc.queryForObject("""
+                SELECT r.codigo FROM lamontana.usuario u JOIN lamontana.rol r USING(id_rol)
+                WHERE u.correo=? AND u.estado='ACTIVO' AND r.activo
+                """,String.class,correo);
+        if ("ADMIN_ADMIN".equals(rol)) return configuracion.propietario(correo);
+        organizacion.exigirPermiso(correo,"GESTIONAR_PUNTOS_ENTREGA");
+        return jdbc.queryForObject("SELECT id_usuario FROM lamontana.usuario WHERE correo=?",Long.class,correo);
+    }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public Historial historial(UUID codigo,int pagina,String correo){
         operador(correo);if(pagina<0||pagina>100000)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Página inválida.");

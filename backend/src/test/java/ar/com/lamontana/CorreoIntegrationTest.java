@@ -162,7 +162,7 @@ class CorreoIntegrationTest {
         if (app != null) app.close();
         if (pg != null) pg.close();
         if (smtp != null) smtp.close();
-        if (archivos != null) Files.deleteIfExists(archivos);
+        if (archivos != null) org.springframework.util.FileSystemUtils.deleteRecursively(archivos);
     }
 
     @Test

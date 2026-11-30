@@ -472,7 +472,7 @@ class ActivacionConfiguracionIntegrationTest {
     private Map<String,Object> propuestaReprogramacion(JsonNode p,java.time.LocalDate fecha)throws Exception{var d=franjasReprogramacion(p,fecha);var f=d.get("franjas").get(0);return new HashMap<>(Map.of("operacion",UUID.randomUUID(),"version",p.get("version").asLong(),"configuracion",d.get("configuracion").asString(),"fecha",fecha.toString(),"desde",f.get("desde").asString(),"hasta",f.get("hasta").asString(),"motivo","INTERNO PRIVADO: demora operativa","mensajeCliente","Te proponemos esta nueva fecha manteniendo el precio.","confirmado",true));}
     private Map<String,Object> respuestaReprogramacion(JsonNode p,JsonNode v,boolean aceptar){return new HashMap<>(Map.of("operacion",UUID.randomUUID(),"version",p.get("version").asLong(),"propuesta",v.get("pendiente").get("codigoPublico").asString(),"aceptada",aceptar,"motivo",aceptar?"Acepto recibir el pedido en la nueva franja":"Prefiero mantener la fecha anterior","confirmado",true));}
     private String prepararTresEntregas()throws Exception{
-        preparar();guardar("1","1",List.of("RETIRO_SUCURSAL","ENVIO_DOMICILIO","RETIRO_PUNTO_ENTREGA"),List.of(horario(a,semana("09:00","18:00")),horario(b,semana("09:00","18:00"))));var pointInput=comando();pointInput.putAll(Map.of("codigo","REPROG","nombre","Punto reprogramable","calle","Calle","numero","20","localidad","Ciudad","provincia","Provincia","codigoPostal","1234","zonaHoraria","America/Argentina/Buenos_Aires","sucursales",List.of(a,b).stream().map(sucursal->Map.of("sucursal",sucursal,"costo","5.00","habilitado",true,"franjas",List.of(franjaRetiro(1,"09:00","18:00",4,true)))).toList()));aceptar(post(admin,ruta()+"/puntos",pointInput));String point=borrador.get("entrega").get("puntos").get(0).get("codigoPublico").asString();activar();status(put(admin,"/api/admin/puntos-entrega/disponibilidad/"+point,Map.of("operacion",UUID.randomUUID(),"version",0,"estado","HABILITADO")),200);return point;
+        preparar();guardar("1","1",List.of("RETIRO_SUCURSAL","ENVIO_DOMICILIO","RETIRO_PUNTO_ENTREGA"),List.of(horario(a,semana("09:00","18:00")),horario(b,semana("09:00","18:00"))));var pointInput=comando();pointInput.putAll(Map.of("codigo","REPROG","nombre","Punto reprogramable","calle","Calle","numero","20","localidad","Ciudad","provincia","Provincia","codigoPostal","1234","zonaHoraria","America/Argentina/Buenos_Aires","sucursales",List.of(a,b).stream().map(sucursal->Map.of("sucursal",sucursal,"prioridad",sucursal.equals(a)?1:2,"costo","5.00","habilitado",true,"franjas",List.of(franjaRetiro(1,"09:00","18:00",4,true)))).toList()));aceptar(post(admin,ruta()+"/puntos",pointInput));String point=borrador.get("entrega").get("puntos").get(0).get("codigoPublico").asString();activar();status(put(admin,"/api/admin/puntos-entrega/disponibilidad/"+point,Map.of("operacion",UUID.randomUUID(),"version",0,"estado","HABILITADO")),200);return point;
     }
     private JsonNode pedidoModalidad(HttpClient c,String modalidad,String punto)throws Exception{
         return confirmarPreparacion(c,modalidad,punto,"EFECTIVO");
@@ -488,18 +488,60 @@ class ActivacionConfiguracionIntegrationTest {
         status(respuesta,200);
         return JSON.readTree(respuesta.body());
     }
+    private HttpClient cuentaPunto(String punto) throws Exception {
+        var alta=Map.of("operacion",UUID.randomUUID(),"usuario","punto-local","correo","punto@example.test","responsable","Responsable",
+                "contrasena",CLAVE,"cobros",true);
+        status(post(admin,"/api/admin/puntos-entrega/cuentas/"+punto,alta),200);
+        jdbc.update("UPDATE lamontana.usuario SET debe_cambiar_contrasena=false WHERE correo='punto@example.test'");
+        var cliente=cliente();login(cliente,"punto@example.test");return cliente;
+    }
+    private void despachar(JsonNode pedido,boolean haciaPunto,HttpClient punto) throws Exception {
+        String path=entregaRuta(pedido,true);
+        var preparar=entregaComando(entregaVista(pedido));preparar.put("accion","PREPARAR_ENVIO");
+        registrarProduccion(path+"/movimientos",preparar);status(post(admin,path+"/movimientos",preparar),200);
+        String nombre="rider"+pedido.get("numero").asLong();
+        var rider=empleadoArchivos(nombre,a);String mail=nombre+"@example.test";
+        jdbc.update("INSERT INTO lamontana.cuenta_repartidor(id_usuario,activa) SELECT id_usuario,true FROM lamontana.usuario WHERE correo=?",mail);
+        var codigo=jdbc.queryForObject("SELECT codigo_publico FROM lamontana.usuario WHERE correo=?",UUID.class,mail);
+        var items=List.of(Map.of("pedido",pedido.get("codigoPublico").asString(),"version",pedidoActual(pedido).get("version").asLong()));
+        var lote=Map.of("operacion",UUID.randomUUID(),"accion","SALIR_REPARTO","pedidos",items,"repartidor",codigo);
+        var salida=registrarProduccion("/api/operacion/entregas/lotes",lote);status(post(admin,"/api/operacion/entregas/lotes",lote),200);
+        if(haciaPunto){
+            items=List.of(Map.of("pedido",pedido.get("codigoPublico").asString(),"version",pedidoActual(pedido).get("version").asLong()));
+            status(post(rider,"/api/rider/recorridos/"+salida.get("recorrido").asString()+"/presentar",Map.of("pedidos",items)),200);
+            status(post(punto,"/api/punto/recibir",Map.of("operacion",UUID.randomUUID(),"pedidos",items)),200);
+        }
+    }
+    private JsonNode validarEnDestino(JsonNode pedido,String codigo,HttpClient punto) throws Exception {
+        var ruta=punto==null?entregaRuta(pedido,true)+"/validar":"/api/punto/pedidos/"+pedido.get("codigoPublico").asString()+"/validar-codigo";
+        var respuesta=post(punto==null?admin:punto,ruta,validarEntrega(pedidoActual(pedido),codigo));
+        status(respuesta,200);return JSON.readTree(respuesta.body());
+    }
+    private JsonNode entregarYCerrar(JsonNode pedido,String codigo,HttpClient punto,JsonNode validacion) throws Exception {
+        if(punto!=null){
+            var ruta="/api/punto/pedidos/"+pedido.get("codigoPublico").asString()+"/entregar";
+            var mando=Map.of("operacion",UUID.randomUUID(),"version",pedidoActual(pedido).get("version").asLong(),"codigo",codigo,"confirmado",true);
+            var r=post(punto,ruta,mando);status(r,200);status(post(punto,ruta,mando),200);return JSON.readTree(r.body()).get("vista");
+        }
+        var ruta=entregaRuta(pedido,true);var entrega=confirmarEntrega(validacion.get("vista"));
+        var v=registrarProduccion(ruta+"/confirmar",entrega);status(post(admin,ruta+"/confirmar",entrega),200);
+        assertThat(v.get("estadoPedido").asString()).isEqualTo("ENTREGADO");
+        var cierre=entregaComando(v);v=registrarProduccion(ruta+"/cerrar",cierre);status(post(admin,ruta+"/cerrar",cierre),200);return v;
+    }
     @Test void reprogramacionTresModalidadesConservaLogisticaDineroYRevocaCodigo()throws Exception{
-        String point=prepararTresEntregas();var c=particularCotizacion("reprogramar-tres");
+        String point=prepararTresEntregas();var receptor=cuentaPunto(point);var c=particularCotizacion("reprogramar-tres");
         for(String modo:List.of("RETIRO_SUCURSAL","RETIRO_PUNTO_ENTREGA","ENVIO_DOMICILIO")){
             var p=dejarListo(pedidoModalidad(c,modo,point),true);String path=reprogramacion(p,true),client=reprogramacion(p,false);String entrega=entregaRuta(p,true);
-            if(!modo.equals("RETIRO_SUCURSAL"))for(String accion:modo.equals("RETIRO_PUNTO_ENTREGA")?List.of("PREPARAR_ENVIO","SALIR_REPARTO","LLEGAR_PUNTO"):List.of("PREPARAR_ENVIO","SALIR_REPARTO")){var move=entregaComando(entregaVista(p));move.put("accion",accion);registrarProduccion(entrega+"/movimientos",move);}p=pedidoActual(p);
-            String original=JSON.writeValueAsString(p.get("reserva")),logistica=p.get("estadoLogistico").asString(),quote=p.get("cotizacion").asString();long pagos=contar("pago"),movimientos=contar("movimiento_entrega");String codigo=emitirEntrega(c,p);var validation=registrarProduccion(entrega+"/validar",validarEntrega(p,codigo));var oldDelivery=confirmarEntrega(validation.get("vista"));
+            var punto=modo.equals("RETIRO_PUNTO_ENTREGA")?receptor:null;
+            if(!modo.equals("RETIRO_SUCURSAL"))despachar(p,punto!=null,receptor);
+            p=pedidoActual(p);
+            String original=JSON.writeValueAsString(p.get("reserva")),logistica=p.get("estadoLogistico").asString(),quote=p.get("cotizacion").asString();long pagos=contar("pago"),movimientos=contar("movimiento_entrega");String codigo=emitirEntrega(c,p);var validation=validarEnDestino(p,codigo,punto);var oldDelivery=confirmarEntrega(validation.get("vista"));
             var fecha=java.time.LocalDate.parse(p.get("reserva").get("fecha").asString()).plusDays(7);var input=propuestaReprogramacion(p,fecha);var v=registrarProduccion(path,input);status(post(admin,path,input),200);assertThat(JSON.writeValueAsString(pedidoActual(p).get("reserva"))).isEqualTo(original);assertThat(get(c,client).body()).doesNotContain("INTERNO PRIVADO");
             var decline=respuestaReprogramacion(p,v,false);status(post(c,client+"/responder",decline),200);status(post(c,client+"/responder",decline),200);assertThat(pedidoActual(p).get("version")).isEqualTo(p.get("version"));
             input=propuestaReprogramacion(p,fecha);v=registrarProduccion(path,input);var response=respuestaReprogramacion(p,v,true);var r=post(c,client+"/responder",response);status(r,200);status(post(c,client+"/responder",response),200);var newer=pedidoActual(p);assertThat(newer.get("estado")).isEqualTo(p.get("estado"));assertThat(newer.get("estadoLogistico").asString()).isEqualTo(logistica);assertThat(newer.get("reserva").get("fecha").asString()).isEqualTo(fecha.toString());assertThat(newer.get("version").asLong()).isEqualTo(p.get("version").asLong()+1);assertThat(newer.get("oferta")).isEqualTo(p.get("oferta"));assertThat(newer.get("archivos")).isEqualTo(p.get("archivos"));assertThat(contar("pago")).isEqualTo(pagos);assertThat(contar("movimiento_entrega")).isEqualTo(movimientos);assertThat(pagosVista(c,quote,false).get("aplicado").asString()).isEqualTo(p.get("oferta").get("total").asString());
-            assertThat(entregaVista(p).get("codigo").get("estado").asString()).isEqualTo("ACTIVO");status(post(admin,entrega+"/confirmar",oldDelivery),409);assertThat(registrarProduccion(entrega+"/validar",validarEntrega(newer,codigo)).get("aceptado").asBoolean()).isFalse();assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.reserva_entrega WHERE id_pedido=? AND estado='ACTIVA'",Integer.class,p.get("numero").asLong())).isEqualTo(1);
+            assertThat(entregaVista(p).get("codigo").get("estado").asString()).isEqualTo("ACTIVO");status(post(admin,entrega+"/confirmar",oldDelivery),punto==null?409:403);assertThat(validarEnDestino(newer,codigo,punto).get("aceptado").asBoolean()).isFalse();assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.reserva_entrega WHERE id_pedido=? AND estado='ACTIVA'",Integer.class,p.get("numero").asLong())).isEqualTo(1);
             app.close();arrancar();status(post(c,client+"/responder",response),200);assertThat(reprogramacionVista(p).get("historial").size()).isEqualTo(2);assertThatThrownBy(()->jdbc.update("DELETE FROM lamontana.resolucion_reprogramacion")).isInstanceOf(DataAccessException.class);
-            relojEntrega(Instant.now().plusSeconds(31));String nuevoCodigo=emitirEntrega(c,newer);var validaNueva=registrarProduccion(entrega+"/validar",validarEntrega(newer,nuevoCodigo));var entregado=registrarProduccion(entrega+"/confirmar",confirmarEntrega(validaNueva.get("vista")));assertThat(entregado.get("estadoPedido").asString()).isEqualTo("ENTREGADO");var cerrado=registrarProduccion(entrega+"/cerrar",entregaComando(entregado));assertThat(cerrado.get("estadoPedido").asString()).isEqualTo("CERRADO");var invalidaCerrado=new HashMap<>(input);invalidaCerrado.put("operacion",UUID.randomUUID());invalidaCerrado.put("version",cerrado.get("version").asLong());status(post(admin,path,invalidaCerrado),409);org.springframework.test.util.ReflectionTestUtils.setField((Object)org.springframework.test.util.AopTestUtils.getTargetObject(app.getBean(ar.com.lamontana.entregas.EntregaService.class)),"clock",java.time.Clock.systemUTC());
+            relojEntrega(Instant.now().plusSeconds(31));String nuevoCodigo=emitirEntrega(c,newer);var validaNueva=validarEnDestino(newer,nuevoCodigo,punto);var cerrado=entregarYCerrar(newer,nuevoCodigo,punto,validaNueva);assertThat(cerrado.get("estadoPedido").asString()).isEqualTo("CERRADO");var invalidaCerrado=new HashMap<>(input);invalidaCerrado.put("operacion",UUID.randomUUID());invalidaCerrado.put("version",cerrado.get("version").asLong());status(post(admin,path,invalidaCerrado),409);org.springframework.test.util.ReflectionTestUtils.setField((Object)org.springframework.test.util.AopTestUtils.getTargetObject(app.getBean(ar.com.lamontana.entregas.EntregaService.class)),"clock",java.time.Clock.systemUTC());
         }
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM lamontana.historial_estado_pedido h
@@ -543,26 +585,28 @@ class ActivacionConfiguracionIntegrationTest {
 
     @Test void entregasTresModalidadesCodigoCierreYReinicio()throws Exception{
         preparar();guardar("1","1",List.of("RETIRO_SUCURSAL","ENVIO_DOMICILIO","RETIRO_PUNTO_ENTREGA"),List.of(horario(a,semana("09:00","18:00")),horario(b,semana("09:00","18:00"))));
-        var pointInput=comando();pointInput.putAll(Map.of("codigo","PUNTO","nombre","Punto de prueba","calle","Calle","numero","20","localidad","Ciudad","provincia","Provincia","codigoPostal","1234","zonaHoraria","America/Argentina/Buenos_Aires","sucursales",List.of(a,b).stream().map(sucursal->Map.of("sucursal",sucursal,"costo","5.00","habilitado",true,"franjas",List.of(franjaRetiro(1,"09:00","18:00",2,true)))).toList()));aceptar(post(admin,ruta()+"/puntos",pointInput));String point=borrador.get("entrega").get("puntos").get(0).get("codigoPublico").asString();activar();status(put(admin,"/api/admin/puntos-entrega/disponibilidad/"+point,Map.of("operacion",UUID.randomUUID(),"version",0,"estado","HABILITADO")),200);
-        var c=particularCotizacion("entregas-tres");JsonNode ultimo=null;Object cierreFinal=null;
+        var pointInput=comando();pointInput.putAll(Map.of("codigo","PUNTO","nombre","Punto de prueba","calle","Calle","numero","20","localidad","Ciudad","provincia","Provincia","codigoPostal","1234","zonaHoraria","America/Argentina/Buenos_Aires","sucursales",List.of(a,b).stream().map(sucursal->Map.of("sucursal",sucursal,"prioridad",sucursal.equals(a)?1:2,"costo","5.00","habilitado",true,"franjas",List.of(franjaRetiro(1,"09:00","18:00",2,true)))).toList()));aceptar(post(admin,ruta()+"/puntos",pointInput));String point=borrador.get("entrega").get("puntos").get(0).get("codigoPublico").asString();activar();status(put(admin,"/api/admin/puntos-entrega/disponibilidad/"+point,Map.of("operacion",UUID.randomUUID(),"version",0,"estado","HABILITADO")),200);
+        var c=particularCotizacion("entregas-tres");var receptor=cuentaPunto(point);JsonNode ultimo=null;
         for(String mode:List.of("RETIRO_SUCURSAL","RETIRO_PUNTO_ENTREGA","ENVIO_DOMICILIO")){
             var p=pedidoModalidad(c,mode,point);
             String path=entregaRuta(p,true);
             status(post(c,entregaRuta(p,false)+"/codigo",Map.of("operacion",UUID.randomUUID(),"version",p.get("version").asLong())),409);p=dejarListo(p,true);String code=mode.equals("RETIRO_SUCURSAL")?emitirEntrega(c,p):"ABCDEFGH";if(mode.equals("RETIRO_SUCURSAL"))assertThat(code).matches("[A-HJ-NP-Z2-9]{8}");else assertThat(entregaVista(p).get("codigo").isNull()).isTrue();
             var v=entregaVista(p);assertThat(v.toString()).doesNotContain(code);var move=entregaComando(v);move.put("accion","SALIR_REPARTO");status(post(admin,path+"/movimientos",move),409);status(post(admin,path+"/cerrar",entregaComando(v)),409);
             if(mode.equals("RETIRO_SUCURSAL")){assertThat(v.get("estadoLogistico").asString()).isEqualTo("LISTO_RETIRO");move.put("accion","PREPARAR_ENVIO");status(post(admin,path+"/movimientos",move),409);}
-            else{
-                status(post(admin,path+"/validar",validarEntrega(v,code)),409);
-                for(String action:mode.equals("RETIRO_PUNTO_ENTREGA")?List.of("PREPARAR_ENVIO","SALIR_REPARTO","LLEGAR_PUNTO"):List.of("PREPARAR_ENVIO","SALIR_REPARTO")){
-                    move=entregaComando(v);move.put("accion",action);v=registrarProduccion(path+"/movimientos",move);status(post(admin,path+"/movimientos",move),200);
-                    if(action.equals("SALIR_REPARTO")){code=emitirEntrega(c,p);assertThat(JSON.readTree(get(c,entregaRuta(p,false)).body()).get("codigo").get("texto").asString()).isEqualTo(code);assertThat(v.get("estadoLogistico").asString()).isEqualTo("EN_VIAJE");assertThat(pedidoActual(p).get("estado").asString()).isEqualTo("LISTO_PARA_ENTREGA");if(mode.equals("RETIRO_PUNTO_ENTREGA"))status(post(admin,path+"/validar",validarEntrega(v,code)),409);}
-                }
+            else {
+                boolean haciaPunto=mode.equals("RETIRO_PUNTO_ENTREGA");
+                status(post(admin,path+"/validar",validarEntrega(v,code)),haciaPunto?403:409);
+                despachar(p,haciaPunto,receptor);p=pedidoActual(p);code=emitirEntrega(c,p);
+                assertThat(JSON.readTree(get(c,entregaRuta(p,false)).body()).get("codigo").get("texto").asString()).isEqualTo(code);
             }
-            var valid=registrarProduccion(path+"/validar",validarEntrega(v,code));assertThat(valid.get("aceptado").asBoolean()).isTrue();v=valid.get("vista");assertThat(v.get("bloqueosEntrega").size()).isZero();var handover=confirmarEntrega(v);v=registrarProduccion(path+"/confirmar",handover);status(post(admin,path+"/confirmar",handover),200);assertThat(v.get("estadoPedido").asString()).isEqualTo("ENTREGADO");assertThat(v.get("cierre").isNull()).isTrue();assertThat(pedidoActual(p).get("estadoReserva").asString()).isEqualTo("CUMPLIDA");
-            var close=entregaComando(v);v=registrarProduccion(path+"/cerrar",close);status(post(admin,path+"/cerrar",close),200);assertThat(v.get("estadoPedido").asString()).isEqualTo("CERRADO");assertThat(get(c,entregaRuta(p,false)).body()).doesNotContain("PRIVADA",code);status(post(c,cancelarPedido(p),cancelacionPedido(pedidoActual(p))),409);ultimo=p;cierreFinal=close;
+            var punto=mode.equals("RETIRO_PUNTO_ENTREGA")?receptor:null;
+            var valid=validarEnDestino(p,code,punto);assertThat(valid.get("aceptado").asBoolean()).isTrue();
+            var cerrado=entregarYCerrar(p,code,punto,valid);assertThat(cerrado.get("estadoPedido").asString()).isEqualTo("CERRADO");
+            assertThat(pedidoActual(p).get("estadoReserva").asString()).isEqualTo("CUMPLIDA");
+            assertThat(get(c,entregaRuta(p,false)).body()).doesNotContain("PRIVADA",code);status(post(c,cancelarPedido(p),cancelacionPedido(pedidoActual(p))),409);ultimo=p;
         }
         assertThat(contar("entrega")).isEqualTo(3);assertThat(contar("cierre_pedido")).isEqualTo(3);assertThat(contar("movimiento_entrega")).isEqualTo(5);assertThatThrownBy(()->jdbc.update("DELETE FROM lamontana.entrega")).isInstanceOf(DataAccessException.class);assertThatThrownBy(()->jdbc.update("UPDATE lamontana.cierre_pedido SET aplicado=0")).isInstanceOf(DataAccessException.class);
-        app.close();arrancar();status(post(admin,entregaRuta(ultimo,true)+"/cerrar",cierreFinal),200);assertThat(entregaVista(ultimo).get("estadoPedido").asString()).isEqualTo("CERRADO");assertThat(JSON.readTree(get(c,"/api/cliente/pedidos?estado=CERRADO").body()).get("total").asInt()).isEqualTo(3);
+        app.close();arrancar();assertThat(entregaVista(ultimo).get("estadoPedido").asString()).isEqualTo("CERRADO");assertThat(JSON.readTree(get(c,"/api/cliente/pedidos?estado=CERRADO").body()).get("total").asInt()).isEqualTo(3);
     }
 
     @Test void entregasPermisosCodigoBloqueoVencimientoYVersion()throws Exception{
@@ -590,8 +634,8 @@ class ActivacionConfiguracionIntegrationTest {
         status(post(admin,pagos(q,true)+"/recibir",recibirPago("TRANSFERENCIA",new java.math.BigDecimal(total).toPlainString(),"ENT-SALDO")),200);payment=pagosVista(admin,q,true).get("pagos").get(1);status(post(admin,pagos(q,true)+"/aplicar",aplicarPago(payment,half)),200);
         jdbc.execute("CREATE FUNCTION lamontana.fallar_entrega_test() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fallo parcial de prueba'; END $$");jdbc.execute("CREATE TRIGGER fallo_entrega_test BEFORE INSERT ON lamontana.entrega FOR EACH ROW EXECUTE FUNCTION lamontana.fallar_entrega_test()");status(post(admin,path+"/confirmar",handover),500);assertThat(contar("entrega")).isZero();assertThat(pedidoActual(p).get("estadoReserva").asString()).isEqualTo("ACTIVA");assertThat(entregaVista(p).get("codigo").get("estado").asString()).isEqualTo("ACTIVO");jdbc.execute("DROP TRIGGER fallo_entrega_test ON lamontana.entrega");
         var second=new HashMap<>(handover);second.put("operacion",UUID.randomUUID());var x=admin.sendAsync(request(admin,"POST",path+"/confirmar",handover),HttpResponse.BodyHandlers.ofString());var y=admin.sendAsync(request(admin,"POST",path+"/confirmar",second),HttpResponse.BodyHandlers.ofString());assertThat(List.of(x.get().statusCode(),y.get().statusCode())).containsExactlyInAnyOrder(200,409);assertThat(contar("entrega")).isEqualTo(1);v=entregaVista(p);status(post(admin,path+"/cerrar",entregaComando(v)),409);
-        payment=pagosVista(admin,q,true).get("pagos").get(1);status(post(admin,pagos(q,true)+"/devolver",devolverPago(payment,half,"DEV-EXCEDENTE")),200);var info=Map.of("operacion",UUID.randomUUID(),"importe","1.00","referencia","Informe duplicado por revisar","motivo","Verificar transferencia");status(post(c,pagos(q,false)+"/informar",info),200);status(post(admin,path+"/cerrar",entregaComando(v)),409);var attempt=pagosVista(c,q,false).get("intentos").get(0);status(post(c,pagos(q,false)+"/descartar",Map.of("operacion",UUID.randomUUID(),"intento",attempt.get("codigoPublico").asString(),"motivo","Informe duplicado, no fue otra transferencia")),200);
-        var close=entregaComando(v);registrarProduccion(path+"/cerrar",close);status(post(c,pagos(q,false)+"/informar",info),200);var newInfo=new HashMap<>(info);newInfo.put("operacion",UUID.randomUUID());status(post(c,pagos(q,false)+"/informar",newInfo),409);payment=pagosVista(admin,q,true).get("pagos").get(0);assertThat(payment.get("puedeDevolver").asBoolean()).isFalse();status(post(admin,pagos(q,true)+"/devolver",devolverPago(payment,"1.00","DEV-CERRADO")),409);
+        payment=pagosVista(admin,q,true).get("pagos").get(1);status(post(admin,pagos(q,true)+"/devolver",devolverPago(payment,half,"DEV-EXCEDENTE")),200);var info=Map.of("operacion",UUID.randomUUID(),"importe","1.00","referencia","Informe duplicado por revisar","motivo","Verificar transferencia");status(post(c,pagos(q,false)+"/informar",info),409);assertThat(pagosVista(c,q,false).get("intentos").size()).isZero();
+        var close=entregaComando(v);registrarProduccion(path+"/cerrar",close);status(post(c,pagos(q,false)+"/informar",info),409);var newInfo=new HashMap<>(info);newInfo.put("operacion",UUID.randomUUID());status(post(c,pagos(q,false)+"/informar",newInfo),409);payment=pagosVista(admin,q,true).get("pagos").get(0);assertThat(payment.get("puedeDevolver").asBoolean()).isFalse();status(post(admin,pagos(q,true)+"/devolver",devolverPago(payment,"1.00","DEV-CERRADO")),409);
         status(post(admin,pagos(q,true)+"/recibir",recibirPago("TRANSFERENCIA","1.00","COBRO-TARDIO-CERRADO")),200);payment=pagosVista(admin,q,true).get("pagos").get(2);status(post(admin,pagos(q,true)+"/aplicar",aplicarPago(payment,"1.00")),409);status(post(admin,pagos(q,true)+"/devolver",devolverPago(payment,"1.00","DEV-TARDIO-CERRADO")),200);assertThat(entregaVista(p).get("estadoPedido").asString()).isEqualTo("CERRADO");assertThat(pagosVista(c,q,false).get("aplicado").asString()).isEqualTo(total);
     }
 
@@ -671,7 +715,7 @@ class ActivacionConfiguracionIntegrationTest {
         assertThat(get(c,correcciones(p,false)).body()).doesNotContain("MOTIVO PRIVADO");assertThat(get(admin,correcciones(p,true)).body()).contains("MOTIVO PRIVADO");status(post(admin,gestionPedido(p),decisionPedido(p,"APROBAR")),409);assertThat(prepararRespuesta(c,p).get("habilitada").asBoolean()).isFalse();
         var f=pdfCorregido(c,p,pdf(5,false,false,1));assertThat(f.get("estado").asString()).isEqualTo("VALIDO");assertThat(JSON.readTree(get(c,"/api/cliente/pedidos/"+p.get("codigoPublico").asString()).body()).get("archivos")).isEqualTo(original.get("archivos"));
         var pre=prepararRespuesta(c,p);assertThat(pre.get("habilitada").asBoolean()).isTrue();var in=responderCorreccion(pre);r=post(c,correcciones(p,false)+"/respuesta",in);status(r,200);p=JSON.readTree(r.body());assertThat(p.get("estado").asString()).isEqualTo("PENDIENTE_REVISION");assertThat(p.get("archivos").get(0).get("archivo").asString()).isEqualTo(f.get("codigoPublico").asString());assertThat(p.get("oferta")).isEqualTo(original.get("oferta"));assertThat(contar("reserva_entrega")).isEqualTo(1);assertThat(contar("pedido")).isEqualTo(1);assertThat(contar("respuesta_correccion")).isEqualTo(1);
-        status(post(c,correcciones(p,false)+"/respuesta",in),200);status(post(admin,gestionPedido(p),decisionPedido(p,"APROBAR")),409);r=post(admin,gestionPedido(p),decisionPedido(p,"REVISAR"));status(r,200);p=JSON.readTree(r.body());r=post(admin,gestionPedido(p),decisionPedido(p,"APROBAR"));status(r,200);p=JSON.readTree(r.body());assertThat(solicitudCorreccion(c,p).get("estado").asString()).isEqualTo("CERRADA");assertThat(contar("pago")).isZero();
+        status(post(c,correcciones(p,false)+"/respuesta",in),200);var sinRevisar=decisionPedido(p,"APROBAR");sinRevisar.put("archivosYDatosRevisados",false);status(post(admin,gestionPedido(p),sinRevisar),400);r=post(admin,gestionPedido(p),decisionPedido(p,"REVISAR"));status(r,200);p=JSON.readTree(r.body());r=post(admin,gestionPedido(p),decisionPedido(p,"APROBAR"));status(r,200);p=JSON.readTree(r.body());assertThat(solicitudCorreccion(c,p).get("estado").asString()).isEqualTo("CERRADA");assertThat(contar("pago")).isZero();
         assertThatThrownBy(()->jdbc.update("UPDATE lamontana.respuesta_correccion SET mensaje='reescritura'")).isInstanceOf(DataAccessException.class);assertThatThrownBy(()->jdbc.update("DELETE FROM lamontana.solicitud_correccion_item")).isInstanceOf(DataAccessException.class);
         String detalle="/api/cliente/pedidos/"+p.get("codigoPublico").asString();
         var vistaCliente=get(c,detalle);status(vistaCliente,200);
@@ -720,8 +764,8 @@ class ActivacionConfiguracionIntegrationTest {
             var bad=new HashMap<String,Object>(policy);bad.put("politicaArchivos",invalida);var comandoInvalido=comando();comandoInvalido.put("pagos",bad);status(put(admin,base()+"/pagos",comandoInvalido),400);
         }
         aceptar(put(admin,base()+"/pagos",cfg));
-        var equipo=comando();equipo.putAll(Map.of("nombre","Global sin ubicación","formatos",List.of(formato),"admiteColor",false,"admiteDobleFaz",true,"capacidadHojas",500,"estado","OPERATIVA"));
-        aceptar(post(admin,base()+"/impresoras",equipo));String global=borrador.get("recursos").get("impresoras").get(2).get("codigoPublico").asString();activar();
+        var equipo=comando();equipo.putAll(Map.of("sucursal",a,"nombre","Equipo de mostrador","formatos",List.of(formato),"admiteColor",false,"admiteDobleFaz",true,"capacidadHojas",500,"estado","OPERATIVA"));
+        aceptar(post(admin,base()+"/impresoras",equipo));String equipoMostrador=jdbc.queryForObject("SELECT codigo_publico::text FROM lamontana.impresora JOIN lamontana.configuracion_impresora USING(id_impresora) WHERE nombre='Equipo de mostrador'",String.class);activar();
         var c=particularCotizacion("pagos-v42");
         var primero=pedidoPagoV42(c);String q1=primero.get("cotizacion").asString();
         assertThat(primero.get("estado").asString()).isEqualTo("PENDIENTE_REVISION");
@@ -733,8 +777,8 @@ class ActivacionConfiguracionIntegrationTest {
         status(post(admin,produccion(primero)+"/iniciar",iniciarProduccion(primero)),409);
         cubrirProduccion(primero);var actualizado=JSON.readTree(get(c,"/api/cliente/pedidos/"+primero.get("codigoPublico").asString()).body());
         assertThat(actualizado.get("estado").asString()).isEqualTo("APROBADO");
-        var imprimir=iniciarProduccion(actualizado);imprimir.put("impresora",global);
-        status(post(admin,produccion(actualizado)+"/iniciar",imprimir),200); // Equipo global sin sucursal, autorización económica y SQL reales.
+        var imprimir=iniciarProduccion(actualizado);imprimir.put("impresora",equipoMostrador);
+        status(post(admin,produccion(actualizado)+"/iniciar",imprimir),200);
 
         var tardio=pedidoPagoV42(c);String q2=tardio.get("cotizacion").asString(),oid=tardio.get("codigoPublico").asString();
         jdbc.update("UPDATE lamontana.cobro_pedido SET fecha_limite=statement_timestamp()-interval '20 minutes',retener_hasta=statement_timestamp()-interval '20 minutes'+retencion_horas*interval '1 hour' WHERE id_pedido=?",tardio.get("numero").asLong());
@@ -832,14 +876,14 @@ class ActivacionConfiguracionIntegrationTest {
     }
     @Test void revisionPedidoD1PrivacidadAprobacionYReinicio()throws Exception{
         prepararManualSinAnticipo();activar();var c=particularCotizacion("revision-d1");var p=pedidoRevision(c);var ea=empleadoArchivos("revision-a",a);permisoPedidos("revision-a@example.test");String path=gestionPedido(p),quote=p.get("cotizacion").asString();
-        status(post(ea,path,decisionPedido(p,"APROBAR")),409);
+        var sinRevisar=decisionPedido(p,"APROBAR");sinRevisar.put("archivosYDatosRevisados",false);status(post(ea,path,sinRevisar),400);
         String notes=path.replace("/gestion","/observaciones");var note=Map.of("operacion",UUID.randomUUID(),"version",p.get("version").asLong(),"importancia","CRITICA","texto","NOTA CONFIDENCIAL de operación");status(post(ea,notes,note),200);status(post(ea,notes,note),200);assertThat(contar("observacion_interna")).isEqualTo(1);
         var in=decisionPedido(p,"REVISAR");var r=post(ea,path,in);status(r,200);p=JSON.readTree(r.body());assertThat(p.get("estado").asString()).isEqualTo("PENDIENTE_REVISION");assertThat(p.get("version").asLong()).isEqualTo(2);status(post(ea,path,in),200);
         in=decisionPedido(p,"APROBAR");r=post(ea,path,in);status(r,200);p=JSON.readTree(r.body());assertThat(p.get("estado").asString()).isEqualTo("APROBADO");assertThat(p.get("version").asLong()).isEqualTo(3);assertThat(p.get("aprobadaEn").isNull()).isFalse();assertThat(p.get("estadoReserva").asString()).isEqualTo("ACTIVA");
         var visible=get(c,"/api/cliente/pedidos/"+p.get("codigoPublico").asString());status(visible,200);assertThat(visible.body()).doesNotContain("DETALLE INTERNO","CONFIDENCIAL","observaciones","revisor");assertThat(get(ea,path).body()).contains("DETALLE INTERNO","CONFIDENCIAL","Empleado PDF");
         assertThat(contar("pago")).isZero();assertThat(contar("historial_estado_pedido")).isEqualTo(3);assertThat(pagosVista(c,quote,false).get("anticipoActual").asString()).isEqualTo("0.00");assertThat(pagosVista(c,quote,false).get("aplicado").asString()).isEqualTo("0.00");
         status(post(ea,path,decisionPedido(p,"RECHAZAR")),409);assertThat(JSON.readTree(get(ea,"/api/operacion/sucursales/"+a+"/pedidos?estado=APROBADO").body()).get("total").asLong()).isEqualTo(1);assertThat(JSON.readTree(get(c,"/api/cliente/pedidos?estado=PENDIENTE_REVISION").body()).get("total").asLong()).isZero();
-        app.close();arrancar();status(post(ea,path,in),200);assertThat(contar("historial_estado_pedido")).isEqualTo(3);assertThat(JSON.readTree(get(c,"/api/cliente/pedidos/"+p.get("codigoPublico").asString()).body())).isEqualTo(p);
+        app.close();arrancar();status(post(ea,path,in),200);assertThat(contar("historial_estado_pedido")).isEqualTo(3);assertThat(JSON.readTree(get(c,"/api/cliente/pedidos/"+p.get("codigoPublico").asString()).body())).isEqualTo(JSON.readTree(visible.body()));
     }
     @Test void revisionPedidoPermisosRevocadosCsrfYVersion()throws Exception{
         prepararManualSinAnticipo();activar();var c=particularCotizacion("revision-scope");var otro=particularCotizacion("revision-ajeno");var p=pedidoRevision(c);var ea=empleadoArchivos("revision-lector",a);var eb=empleadoArchivos("revision-otra",b);permisoPedidos("revision-otra@example.test");String path=gestionPedido(p);var in=decisionPedido(p,"REVISAR");
@@ -902,7 +946,7 @@ class ActivacionConfiguracionIntegrationTest {
         org.springframework.test.util.ReflectionTestUtils.setField(app.getBean(ar.com.lamontana.pedidos.PedidoService.class),"clock",java.time.Clock.fixed(Instant.parse(q.get("vigenteHasta").asString()).plusSeconds(1),java.time.ZoneOffset.UTC));status(post(c,path,in),409);assertThat(contar("pedido")).isZero();assertThat(contar("reserva_entrega")).isZero();
     }
     @Test void pedidosPuntoReservaPorOrigenYRevalidaDisponibilidad()throws Exception{
-        preparar();guardar("1","1",List.of("RETIRO_SUCURSAL","ENVIO_DOMICILIO","RETIRO_PUNTO_ENTREGA"),List.of(horario(a,semana("09:00","18:00")),horario(b,semana("09:00","18:00"))));var pointInput=comando();pointInput.putAll(Map.of("codigo","PUNTO","nombre","Punto de prueba","calle","Calle","numero","20","localidad","Ciudad","provincia","Provincia","codigoPostal","1234","zonaHoraria","America/Argentina/Buenos_Aires","sucursales",List.of(a,b).stream().map(sucursal->Map.of("sucursal",sucursal,"costo","5.00","habilitado",true,"franjas",List.of(franjaRetiro(1,"09:00","18:00",1,true)))).toList()));aceptar(post(admin,ruta()+"/puntos",pointInput));String point=borrador.get("entrega").get("puntos").get(0).get("codigoPublico").asString();activar();status(put(admin,"/api/admin/puntos-entrega/disponibilidad/"+point,Map.of("operacion",UUID.randomUUID(),"version",0,"estado","HABILITADO")),200);
+        preparar();guardar("1","1",List.of("RETIRO_SUCURSAL","ENVIO_DOMICILIO","RETIRO_PUNTO_ENTREGA"),List.of(horario(a,semana("09:00","18:00")),horario(b,semana("09:00","18:00"))));var pointInput=comando();pointInput.putAll(Map.of("codigo","PUNTO","nombre","Punto de prueba","calle","Calle","numero","20","localidad","Ciudad","provincia","Provincia","codigoPostal","1234","zonaHoraria","America/Argentina/Buenos_Aires","sucursales",List.of(a,b).stream().map(sucursal->Map.of("sucursal",sucursal,"prioridad",sucursal.equals(a)?1:2,"costo","5.00","habilitado",true,"franjas",List.of(franjaRetiro(1,"09:00","18:00",1,true)))).toList()));aceptar(post(admin,ruta()+"/puntos",pointInput));String point=borrador.get("entrega").get("puntos").get(0).get("codigoPublico").asString();activar();status(put(admin,"/api/admin/puntos-entrega/disponibilidad/"+point,Map.of("operacion",UUID.randomUUID(),"version",0,"estado","HABILITADO")),200);
         var clienteA=particularCotizacion("punto-matriz-a");
         var primero=confirmarPreparacion(clienteA,"RETIRO_PUNTO_ENTREGA",point,"EFECTIVO");
         assertThat(primero.get("reserva").get("origen").asString()).isEqualTo(a);
@@ -929,8 +973,8 @@ class ActivacionConfiguracionIntegrationTest {
 
         var clienteB=particularCotizacion("punto-matriz-b");
         var segundo=confirmarPreparacion(clienteB,"RETIRO_PUNTO_ENTREGA",point,"EFECTIVO");
-        assertThat(segundo.get("reserva").get("origen").asString()).isEqualTo(b);
-        assertThat(segundo.get("reserva").get("fecha")).isEqualTo(fecha);
+        assertThat(segundo.get("reserva").get("origen").asString()).isEqualTo(a);
+        assertThat(segundo.get("reserva").get("fecha")).isNotEqualTo(fecha);
         assertThat(segundo.get("reserva").get("destino").asString()).isEqualTo(point);
         assertThat(contar("reserva_entrega")).isEqualTo(2);
     }
@@ -1160,17 +1204,17 @@ class ActivacionConfiguracionIntegrationTest {
         preparar();clientePolitica();String punto=null;
         if(variante.equals("PUNTO")){
             guardar("1","1",List.of("RETIRO_SUCURSAL","RETIRO_PUNTO_ENTREGA","ENVIO_DOMICILIO"),List.of(horario(a,semana("09:00","18:00")),horario(b,semana("09:00","18:00"))));
-            var in=comando();in.putAll(Map.of("codigo","CLIENTE","nombre","Punto cliente","calle","Prueba","numero","10","localidad","Localidad","provincia","Provincia","codigoPostal","1234","zonaHoraria","America/Argentina/Buenos_Aires","sucursales",List.of(Map.of("sucursal",a,"costo","2.50","habilitado",true,"franjas",List.of(Map.of("dia",2,"apertura","09:00","cierre","18:00","capacidadPedidos",5,"habilitada",true))))));aceptar(post(admin,ruta()+"/puntos",in));punto=jdbc.queryForObject("SELECT codigo_publico::text FROM lamontana.punto_entrega",String.class);
+            var in=comando();in.putAll(Map.of("codigo","CLIENTE","nombre","Punto cliente","calle","Prueba","numero","10","localidad","Localidad","provincia","Provincia","codigoPostal","1234","zonaHoraria","America/Argentina/Buenos_Aires","sucursales",List.of(Map.of("sucursal",a,"prioridad",1,"costo","2.50","habilitado",true,"franjas",List.of(Map.of("dia",2,"apertura","09:00","cierre","18:00","capacidadPedidos",5,"habilitada",true))))));aceptar(post(admin,ruta()+"/puntos",in));punto=jdbc.queryForObject("SELECT codigo_publico::text FROM lamontana.punto_entrega",String.class);
         }
-        if(variante.equals("OTRA")){for(var printer:borrador.get("recursos").get("impresoras"))if(!printer.get("sucursal").isNull()&&printer.get("sucursal").asString().equals(b)){var estado=comando();estado.putAll(Map.of("estado","DESHABILITADA","motivo","Reubicar el equipo fuera del destino de retiro"));aceptar(post(admin,base()+"/impresoras/"+printer.get("codigoPublico").asString()+"/estado",estado));var cambio=comando();cambio.putAll(Map.of("nombre",printer.get("nombre").asString(),"formatos",List.of(formato),"admiteColor",false,"admiteDobleFaz",true,"capacidadHojas",2,"estado","OPERATIVA"));aceptar(put(admin,base()+"/impresoras/"+printer.get("codigoPublico").asString(),cambio));estado=comando();estado.putAll(Map.of("estado","OPERATIVA","motivo","Equipo global disponible sin ubicación productiva asignada"));aceptar(post(admin,base()+"/impresoras/"+printer.get("codigoPublico").asString()+"/estado",estado));}}
+
         activar();if(punto!=null)status(put(admin,"/api/admin/puntos-entrega/disponibilidad/"+punto,Map.of("operacion",UUID.randomUUID(),"version",0,"estado","HABILITADO")),200);var c=particularCotizacion("cliente-"+variante);var p=prepararCliente(c,true);
         String modalidad=variante.equals("PUNTO")?"RETIRO_PUNTO_ENTREGA":variante.equals("DOMICILIO")?"ENVIO_DOMICILIO":"RETIRO_SUCURSAL";
-        var view=cotizarCliente(c,p,modalidad,variante.equals("OTRA")?b:variante.equals("PUNTO")?punto:a);var quote=view.get("cotizacion");assertThat(quote.get("oferta").get("origenGlobal").asBoolean()).isTrue();assertThat(quote.get("oferta").get("sucursal").get("codigoPublico").asString()).isEqualTo(a);
+        var view=cotizarCliente(c,p,modalidad,variante.equals("OTRA")?b:variante.equals("PUNTO")?punto:a);var quote=view.get("cotizacion");assertThat(quote.get("oferta").get("origenGlobal").asBoolean()).isTrue();assertThat(quote.get("oferta").get("sucursal").get("codigoPublico").asString()).isEqualTo(variante.equals("OTRA")?b:a);
         assertThat(quote.get("oferta").get("subtotal").asString()).isEqualTo("20.00");
         var confirm=confirmarCliente(view);if(variante.equals("DOMICILIO"))confirm.put("contacto",Map.of("receptor","Cliente","telefono","123456789"));
         status(post(c,"/api/cliente/cotizaciones/"+quote.get("codigoPublico").asString()+"/confirmacion",Map.of("operacion",UUID.randomUUID(),"version",1,"huella","0".repeat(64),"condicionesAceptadas",true)),409);
-        var response=post(c,preparaciones(p)+"/confirmar",confirm);status(response,200);var order=JSON.readTree(response.body());assertThat(order.get("estado").asString()).isEqualTo("PENDIENTE_REVISION");assertThat(order.get("reserva").get("origen").asString()).isEqualTo(a);assertThat(order.get("reserva").get("destino").asString()).isEqualTo(variante.equals("OTRA")?b:variante.equals("PUNTO")?punto:variante.equals("MATRIZ")?a:order.get("reserva").get("destino").asString());
-        assertThat(order.get("retiroConTraslado").asBoolean()).isEqualTo(variante.equals("OTRA"));assertThat(order.get("cobro").get("estado").asString()).isEqualTo("PENDIENTE_PAGO");
+        var response=post(c,preparaciones(p)+"/confirmar",confirm);status(response,200);var order=JSON.readTree(response.body());assertThat(order.get("estado").asString()).isEqualTo("PENDIENTE_REVISION");assertThat(order.get("reserva").get("origen").asString()).isEqualTo(variante.equals("OTRA")?b:a);assertThat(order.get("reserva").get("destino").asString()).isEqualTo(variante.equals("OTRA")?b:variante.equals("PUNTO")?punto:variante.equals("MATRIZ")?a:order.get("reserva").get("destino").asString());
+        assertThat(order.get("retiroConTraslado").asBoolean()).isFalse();assertThat(order.get("cobro").get("estado").asString()).isEqualTo("PENDIENTE_PAGO");
         assertThat(post(c,preparaciones(p)+"/confirmar",confirm).body()).isEqualTo(response.body());assertThat(contar("pedido")).isEqualTo(1);assertThat(contar("reserva_entrega")).isEqualTo(1);assertThat(contar("pago")).isZero();
         var after=preparacionLeida(c,p);assertThat(after.get("estado").asString()).isEqualTo("CONFIRMADA");assertThat(after.get("pedido").asString()).isEqualTo(order.get("codigoPublico").asString());
         assertThat(binario(c,preparaciones(p)+"/archivos/"+p.get("archivos").get(0).get("codigoPublico").asString()+"/original").statusCode()).isEqualTo(410);
@@ -1183,8 +1227,8 @@ class ActivacionConfiguracionIntegrationTest {
         var replay=cotizarCliente(c,next.get("preparacion"),"RETIRO_SUCURSAL",b);assertThat(replay.get("cotizacion").get("codigoPublico")).isEqualTo(next.get("cotizacion").get("codigoPublico"));assertThat(contar("cotizacion")).isEqualTo(2);
         var response=post(c,preparaciones(p)+"/confirmar",confirmarCliente(replay));status(response,200);
     }
-    @Test void clienteNoCreaPedidoSinAceptarPaginasNiConVersionAjena()throws Exception{
-        preparar();clientePolitica();activar();var c=particularCotizacion("cliente-preview");var p=prepararCliente(c,false);var view=cotizarCliente(c,p,"RETIRO_SUCURSAL",a);status(post(c,preparaciones(p)+"/confirmar",confirmarCliente(view)),409);assertThat(contar("pedido")).isZero();
+    @Test void clienteExigeAceptarCondicionesYPermiteGestionarSuPdfSinVistaPrevia()throws Exception{
+        preparar();clientePolitica();activar();var c=particularCotizacion("cliente-preview");var p=prepararCliente(c,false);var view=cotizarCliente(c,p,"RETIRO_SUCURSAL",a);var sinAceptar=confirmarCliente(view);sinAceptar.put("condicionesAceptadas",false);status(post(c,preparaciones(p)+"/confirmar",sinAceptar),400);assertThat(contar("pedido")).isZero();
         String file=p.get("archivos").get(0).get("codigoPublico").asString();var other=particularCotizacion("cliente-preview-ajeno");assertThat(binario(other,preparaciones(p)+"/archivos/"+file+"/original").statusCode()).isEqualTo(404);
         var request=HttpRequest.newBuilder(uri(preparaciones(p)+"/archivos/"+file+"/quitar")).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(Map.of("operacion",UUID.randomUUID())))).build();status(c.send(request,HttpResponse.BodyHandlers.ofString()),403);
         status(post(c,preparaciones(p)+"/archivos/"+file+"/quitar",Map.of("operacion",UUID.randomUUID())),200);assertThat(binario(c,preparaciones(p)+"/archivos/"+file+"/original").statusCode()).isEqualTo(410);assertThat(preparacionLeida(c,p).get("presupuesto").isNull()).isTrue();
@@ -1213,9 +1257,9 @@ class ActivacionConfiguracionIntegrationTest {
         var prep=prepararCliente(c,true);var view=cotizarCliente(c,prep,"RETIRO_SUCURSAL",b);var created=post(c,preparaciones(prep)+"/confirmar",confirmarCliente(view));status(created,200);var traslado=JSON.readTree(created.body());var local=pedidoEnSucursal(c,a);var heredado=pedidoEnSucursal(other,b);
         var all=get(admin,"/api/admin/pedidos");status(all,200);var lista=JSON.readTree(all.body());assertThat(lista.get("total").asInt()).isEqualTo(3);assertThat(lista.get("elementos").size()).isEqualTo(3);
         var porId=new HashMap<String,JsonNode>();for(var row:lista.get("elementos"))porId.put(row.get("codigoPublico").asString(),row);
-        var fila=porId.get(traslado.get("codigoPublico").asString());assertThat(fila.get("destino").asString()).isEqualTo(traslado.get("reserva").get("nombre").asString());assertThat(fila.get("retiroConTraslado").asBoolean()).isTrue();
+        var fila=porId.get(traslado.get("codigoPublico").asString());assertThat(fila.get("destino").asString()).isEqualTo(traslado.get("reserva").get("nombre").asString());assertThat(fila.get("retiroConTraslado").asBoolean()).isFalse();
         assertThat(porId.containsKey(heredado.get("codigoPublico").asString())).isTrue();
-        var empleado=empleadoArchivos("admin-global-empleado-b",b);var scoped=get(empleado,"/api/operacion/sucursales/"+b+"/pedidos");status(scoped,200);assertThat(JSON.readTree(scoped.body()).get("total").asInt()).isEqualTo(1);status(get(empleado,"/api/operacion/pedidos/"+traslado.get("codigoPublico").asString()),403);
+        var empleado=empleadoArchivos("admin-global-empleado-b",b);var scoped=get(empleado,"/api/operacion/sucursales/"+b+"/pedidos");status(scoped,200);assertThat(JSON.readTree(scoped.body()).get("total").asInt()).isEqualTo(2);status(get(empleado,"/api/operacion/pedidos/"+traslado.get("codigoPublico").asString()),200);status(get(empleado,"/api/operacion/pedidos/"+local.get("codigoPublico").asString()),403);
         assertThat(JSON.readTree(get(c,"/api/cliente/pedidos").body()).get("total").asInt()).isEqualTo(2);assertThat(JSON.readTree(get(other,"/api/cliente/pedidos").body()).get("total").asInt()).isEqualTo(1);
         status(post(c,cancelarPedido(local),cancelacionPedido(local)),200);
         var pendientes=get(admin,"/api/admin/pedidos?estado=PENDIENTE_REVISION");status(pendientes,200);assertThat(JSON.readTree(pendientes.body()).get("total").asInt()).isEqualTo(2);
@@ -1232,6 +1276,10 @@ class ActivacionConfiguracionIntegrationTest {
     private JsonNode revision()throws Exception{var r=get(admin,base()+"/revision");status(r,200);return JSON.readTree(r.body());}
     private Set<String> codigos(JsonNode r){var c=new HashSet<String>();for(var h:r.get("hallazgos"))c.add(h.get("codigo").asString());return c;}
     private void preparar()throws Exception{
+        for(String sede : List.of(a,b)) {
+            status(post(admin,"/api/admin/empleados",Map.of("nombre","Encargado","apellido","Sucursal","correo",sede+"@example.test",
+                    "contrasena",CLAVE,"sucursales",List.of(sede),"permisos",List.of(),"repartidor",false,"encargadoSucursal",true)),201);
+        }
         status(post(admin,"/api/admin/catalogo/formatos",Map.of("codigo","F","nombre","Formato","anchoMm","210","altoMm","297")),201);
         status(post(admin,"/api/admin/catalogo/papeles",Map.of("codigo","P","nombre","Papel","gramaje","80","terminacion","Mate")),201);
         status(post(admin,"/api/admin/catalogo/servicios",Map.of("codigo","TERM","nombre","Acabado","tipo","TERMINACION")),201);
@@ -1303,7 +1351,7 @@ class ActivacionConfiguracionIntegrationTest {
         adoptarCopia(restored);status(post(admin,base()+"/impresoras/recuperar-vigentes",comando()),409);
     }
     @Test void baseCopiaIntegraIdentidadesOrigenYBarridoSinDuplicarNiReactivar()throws Exception{
-        preparar();var p=comando();p.putAll(Map.of("codigo","PUNTO","nombre","Punto central","calle","Prueba","numero","10","localidad","Localidad","provincia","Provincia","codigoPostal","1234","zonaHoraria","America/Argentina/Buenos_Aires","sucursales",List.of(Map.of("sucursal",a,"costo","2.50","habilitado",true,"franjas",List.of(Map.of("dia",2,"apertura","09:00","cierre","12:00","capacidadPedidos",3,"habilitada",true))),Map.of("sucursal",b,"costo","0.00","habilitado",true,"franjas",List.of(Map.of("dia",3,"apertura","15:00","cierre","18:00","capacidadPedidos",0,"habilitada",false))))));aceptar(post(admin,ruta()+"/puntos",p));
+        preparar();var p=comando();p.putAll(Map.of("codigo","PUNTO","nombre","Punto central","calle","Prueba","numero","10","localidad","Localidad","provincia","Provincia","codigoPostal","1234","zonaHoraria","America/Argentina/Buenos_Aires","sucursales",List.of(Map.of("sucursal",a,"prioridad",1,"costo","2.50","habilitado",true,"franjas",List.of(Map.of("dia",2,"apertura","09:00","cierre","12:00","capacidadPedidos",3,"habilitada",true))),Map.of("sucursal",b,"prioridad",2,"costo","0.00","habilitado",true,"franjas",List.of(Map.of("dia",3,"apertura","15:00","cierre","18:00","capacidadPedidos",0,"habilitada",false))))));aceptar(post(admin,ruta()+"/puntos",p));
         var i=comando();i.putAll(Map.of("sucursal",a,"nombre","Retirada histórica","formatos",List.of(formato),"admiteColor",true,"admiteDobleFaz",false,"capacidadHojas",30,"estado","DESHABILITADA"));aceptar(post(admin,base()+"/impresoras",i));String retirada=null;for(var printer:borrador.get("recursos").get("impresoras"))if(printer.get("nombre").asString().equals("Retirada histórica"))retirada=printer.get("codigoPublico").asString();var retirar=comando();retirar.put("motivo","Retirada declarada");aceptar(post(admin,base()+"/impresoras/"+retirada+"/retirar",retirar));
         var activa=activar();String origen=id;int impresoras=contar("impresora"),puntos=contar("punto_entrega"),zonas=contar("zona_entrega"),catalogo=contar("catalogo_revision"),desafios=contar("autorizacion_configuracion");UUID op=UUID.randomUUID();var copia=copiarBase(origen,op);assertThat(copia.get("copia").get("origen").asString()).isEqualTo(origen);assertThat(copia.get("copia").get("fasesConfirmadas").size()).isZero();assertThat(copia.get("copia").get("barridoInicial").size()).isPositive();
         assertEntregaHeredada(copia.get("entrega"),activa.get("configuracion").get("entrega"));
@@ -1434,6 +1482,40 @@ class ActivacionConfiguracionIntegrationTest {
     void archivosPagoPrevioYSenaPermitenCargaSinDineroReal(String criterion)throws Exception{
         preparar();var m=comando();m.putAll(Map.of("modelo","CONDICIONAL","criterio",criterion));aceptar(put(admin,base()+"/modelo",m));var p=comando();var policy=new HashMap<String,Object>();policy.putAll(conPoliticaArchivos(Map.of("medios",criterion.equals("PAGO_PREVIO")?List.of("TRANSFERENCIA"):List.of("TRANSFERENCIA","EFECTIVO"),"instruccionesTransferencia","Cuenta de prueba","vigenciaCotizacionMinutos",90,"exigirSena",criterion.equals("SENA"))));if(criterion.equals("SENA"))policy.putAll(Map.of("condicionSena","SIEMPRE","tipoSena","PORCENTAJE","valorSena","25"));p.put("pagos",policy);aceptar(put(admin,base()+"/pagos",p));activar();var c=particularCotizacion("puro");var quoteInput=ofertaPdf(pdf(3,false,false,0),3);if(criterion.equals("PAGO_PREVIO"))quoteInput.put("medioPago","TRANSFERENCIA");var q=cotizar(c,quoteInput);String quote=q.get("codigoPublico").asString();status(post(c,"/api/cliente/cotizaciones/"+quote+"/aceptar",decisionCotizacion(q)),200);q=cotizacion(c,quote);var view=JSON.readTree(get(c,archivos(quote)).body());assertThat(view.get("carga").get("habilitada").asBoolean()).isTrue();status(post(c,archivos(quote),inicioArchivo(q)),200);assertThat(contar("archivo_almacenado")).isEqualTo(1);assertThat(antivirus.ultimo).isNull();
     }
+    @Test void cajaPorSucursalConservaSaldoPermisosYReintentos() throws Exception {
+        var encargado = empleadoArchivos("encargado-caja",a);
+        var cajero = empleadoArchivos("cobros-caja",a);
+        permisoEmpleado("cobros-caja@example.test","REGISTRAR_COBRO");
+        var empleados = JSON.readTree(get(admin,"/api/admin/empleados").body());
+        JsonNode ficha = java.util.stream.StreamSupport.stream(empleados.spliterator(),false)
+                .filter(e->e.get("correo").asString().equals("encargado-caja@example.test")).findFirst().orElseThrow();
+        var edicion = new HashMap<String,Object>(Map.of("nombre","Encargado","apellido","Caja","correo",ficha.get("correo").asString(),
+                "estado","ACTIVO","version",ficha.get("version").asLong(),"sucursales",List.of(a),"permisos",List.of(),"encargadoSucursal",true));
+        String rutaEmpleado = "/api/admin/empleados/"+ficha.get("codigoPublico").asString();
+        var designacion = put(admin,rutaEmpleado,edicion);status(designacion,200);
+        String cajaA = "/api/operacion/sucursales/"+a+"/caja", cajaB = "/api/operacion/sucursales/"+b+"/caja";
+        status(get(cajero,cajaA),403);
+        assertThat(JSON.readTree(get(cajero,"/api/operacion/contexto").body()).get("permisos").toString()).contains("REGISTRAR_COBRO");
+        status(get(encargado,cajaB),403);status(get(encargado,cajaA),200);
+        var movimiento = UUID.randomUUID();
+        var datos = Map.of("operacion",movimiento,"tipo","PAGO_PROVEEDOR","importe","12.00","medio","EFECTIVO",
+                "destinatario","Proveedor","concepto","Insumos","comprobante","JVBERi0xLjQK");
+        status(post(encargado,cajaA+"/egresos",datos),204);status(post(encargado,cajaA+"/egresos",datos),204);
+        var arqueo = Map.of("operacion",UUID.randomUUID(),"esperado","-12.00","contado","0.00","observacion","Conteo de cierre");
+        status(post(encargado,cajaB+"/arqueos",arqueo),403);
+        status(post(encargado,cajaA+"/arqueos",arqueo),204);status(post(encargado,cajaA+"/arqueos",arqueo),204);
+        var libro = JSON.readTree(get(admin,cajaA).body());
+        assertThat(libro.get("total").asLong()).isOne();assertThat(libro.get("totalArqueos").asLong()).isOne();
+        assertThat(libro.get("arqueos").get(0).get("diferencia").asString()).isEqualTo("12.00");
+        assertThat(JSON.readTree(get(admin,cajaB).body()).get("total").asLong()).isZero();
+        String adjunto = "/egresos/"+movimiento+"/comprobante";
+        status(get(encargado,cajaA+adjunto),200);status(get(cajero,cajaA+adjunto),403);status(get(admin,cajaB+adjunto),404);
+        var fecha = java.time.LocalDate.parse(libro.get("hoy").asString()).minusDays(8);
+        status(get(encargado,cajaA+"?desde="+fecha),403);status(get(admin,cajaA+"?desde="+fecha),200);
+        edicion.put("version",JSON.readTree(designacion.body()).get("version").asLong());edicion.put("encargadoSucursal",false);
+        status(put(admin,rutaEmpleado,edicion),200);status(get(encargado,cajaA),403);status(get(admin,cajaA+adjunto),200);
+    }
+
     private HttpClient empleadoArchivos(String name,String branch)throws Exception{jdbc.update("INSERT INTO lamontana.usuario(codigo_publico,id_rol,correo,hash_contrasena,nombre,apellido,estado) SELECT ?,r.id_rol,?,u.hash_contrasena,'Empleado','PDF','ACTIVO' FROM lamontana.usuario u CROSS JOIN lamontana.rol r WHERE u.correo=? AND r.codigo='EMPLEADO'",UUID.randomUUID(),name+"@example.test",EMAIL);jdbc.update("INSERT INTO lamontana.usuario_sucursal(id_usuario,id_sucursal) VALUES ((SELECT id_usuario FROM lamontana.usuario WHERE correo=?),(SELECT id_sucursal FROM lamontana.sucursal WHERE codigo_publico=?))",name+"@example.test",UUID.fromString(branch));var c=cliente();login(c,name+"@example.test");return c;}
     private String archivos(String quote){return "/api/cliente/cotizaciones/"+quote+"/archivos";}
     private Map<String,Object> inicioArchivo(JsonNode q){return Map.of("operacion",UUID.randomUUID(),"item",q.get("oferta").get("items").get(0).get("codigoPublico").asString(),"version",q.get("version").asLong());}
@@ -1458,7 +1540,7 @@ class ActivacionConfiguracionIntegrationTest {
     private Map<String,Object> decisionCotizacion(JsonNode q){return new HashMap<>(Map.of("operacion",UUID.randomUUID(),"version",q.get("version").asLong()));}
     @Test void cotizacionesDisponibilidadPermisosYValidacionesNoExponenAdministracion()throws Exception{
         var c=particularCotizacion("permisos");var opciones=get(c,"/api/cliente/cotizaciones/opciones");status(opciones,200);assertThat(JSON.readTree(opciones.body()).get("disponible").asBoolean()).isFalse();status(get(admin,"/api/cliente/cotizaciones/opciones"),403);status(get(cliente(),"/api/cliente/cotizaciones"),401);
-        preparar();var input=ofertaCliente();status(post(c,"/api/cliente/cotizaciones",input),409);activar();opciones=get(c,"/api/cliente/cotizaciones/opciones");status(opciones,200);assertThat(JSON.readTree(opciones.body()).get("sucursales").size()).isEqualTo(2);assertThat(opciones.body()).doesNotContain("hash_contrasena","motivo","actor","historial","predecesora");
+        preparar();var input=ofertaCliente();status(post(c,"/api/cliente/cotizaciones",input),409);activar();opciones=get(c,"/api/cliente/cotizaciones/opciones");status(opciones,200);assertThat(JSON.readTree(opciones.body()).get("sucursales").size()).isEqualTo(2);assertThat(opciones.body()).doesNotContain("hash_contrasena","actor","historial","predecesora");assertThat(JSON.readTree(opciones.body()).get("destinosEntrega")).allSatisfy(destino->assertThat(destino.get("motivo").isNull()).isTrue());
         var sin=HttpRequest.newBuilder(uri("/api/cliente/cotizaciones")).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(input))).build();status(c.send(sin,HttpResponse.BodyHandlers.ofString()),403);
         input.put("items",List.of());status(post(c,"/api/cliente/cotizaciones",input),400);input=ofertaCliente();input.put("medioPago","MERCADOPAGO");status(post(c,"/api/cliente/cotizaciones",input),400);
         input=ofertaCliente();input.put("sucursal",UUID.randomUUID());status(post(c,"/api/cliente/cotizaciones",input),409);

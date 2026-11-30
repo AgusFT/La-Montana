@@ -13,7 +13,7 @@ export function cardPath(path: "/acceso" | "/registro" | "/cliente/cotizaciones/
 
 export function accessDestination(profile: {rol: Role; debeCambiarContrasena: boolean}, card?: string, tutorial = false): string {
   const home = sessionHome(profile);
-  if (tutorial && !card && !profile.debeCambiarContrasena) return "/tutorial";
+  if (tutorial && !card && home !== "/punto-retiro" && !profile.debeCambiarContrasena) return "/tutorial";
   return home === "/cliente" && cardId(card) ? cardPath("/cliente/cotizaciones/nueva", card) : home;
 }
 

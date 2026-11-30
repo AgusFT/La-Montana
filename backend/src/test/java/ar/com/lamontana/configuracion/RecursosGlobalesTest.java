@@ -34,20 +34,20 @@ class RecursosGlobalesTest {
         when(jdbc.queryForObject(startsWith("UPDATE lamontana.configuracion_version"),eq(Long.class),eq(borrador))).thenReturn(2L);
     }
 
-    @Test void creaImpresoraGlobalSinExigirSucursal(){
+    @Test void rechazaElAltaSinSucursalProductiva(){
         var input=new RecursosConfiguracionController.CrearImpresora(UUID.randomUUID(),3L,null,"Brother global",List.of(formato),true,true,500,RecursosConfiguracionController.EstadoSeleccionado.OPERATIVA);
-        assertThat(service.crear(borrador,input,correo)).isSameAs(draft);
+        org.assertj.core.api.Assertions.assertThatThrownBy(()->service.crear(borrador,input,correo)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class).hasMessageContaining("sucursal productiva");
         verify(jdbc,never()).query(startsWith("SELECT id_sucursal"),any(org.springframework.jdbc.core.RowMapper.class),any());
-        verify(jdbc).update(contains("id_sucursal_ubicacion"),eq(2L),eq(21L),eq("Brother global"),eq(true),eq(true),eq(500),eq("OPERATIVA"),isNull());
+        verify(jdbc,never()).update(contains("INSERT INTO lamontana.configuracion_impresora"),any(Object[].class));
     }
 
-    @Test void conservaUbicacionComoDatoVersionadoSinUsarlaParaHabilitar(){
+    @Test void guardaLaSucursalProductivaActivaEnLaVersion(){
         UUID ubicacion=UUID.randomUUID();
         when(jdbc.query(startsWith("SELECT id_sucursal"),any(org.springframework.jdbc.core.RowMapper.class),eq(ubicacion))).thenReturn(List.of(9L));
         var input=new RecursosConfiguracionController.CrearImpresora(UUID.randomUUID(),3L,ubicacion,"Epson interna",List.of(formato),false,false,250,RecursosConfiguracionController.EstadoSeleccionado.DESHABILITADA);
         service.crear(borrador,input,correo);
         verify(jdbc).update(contains("id_sucursal_ubicacion"),eq(2L),eq(21L),eq("Epson interna"),eq(false),eq(false),eq(250),eq("DESHABILITADA"),eq(9L));
-        verify(jdbc,never()).query(contains("estado='ACTIVA'"),any(org.springframework.jdbc.core.RowMapper.class),any());
+        verify(jdbc).query(contains("estado='ACTIVA'"),any(org.springframework.jdbc.core.RowMapper.class),any());
     }
 
     @Test void guardarAsignacionRetiraLaHabilitacionComercialPorSucursal(){

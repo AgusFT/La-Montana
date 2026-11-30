@@ -17,7 +17,7 @@ class CasaMatrizTest {
     private final ConfiguracionService configuracion=mock(ConfiguracionService.class);
     private final ConfiguracionService.Borrador b=mock(ConfiguracionService.Borrador.class);
     private final JdbcTemplate jdbc=mock(JdbcTemplate.class,call->{
-        if(call.getMethod().getName().equals("queryForObject"))return call.getArgument(1)==Boolean.class?Boolean.TRUE:1L;
+        if(call.getMethod().getName().equals("queryForObject"))return call.getArgument(1)==Boolean.class?!call.getArgument(0).toString().contains("PAUSADA"):1L;
         if(call.getMethod().getName().equals("query")&&call.getArgument(0).toString().contains("FROM lamontana.sucursal")){
             @SuppressWarnings("unchecked") RowMapper<Object> mapper=call.getArgument(1);
             var result=new ArrayList<Object>();

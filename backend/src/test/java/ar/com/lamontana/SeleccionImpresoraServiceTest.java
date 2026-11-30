@@ -19,6 +19,7 @@ import org.springframework.jdbc.core.*;
 import org.springframework.web.server.ResponseStatusException;
 
 class SeleccionImpresoraServiceTest {
+ private final UUID branch=UUID.randomUUID();
  private UUID orderId=UUID.randomUUID(),itemId=UUID.randomUUID(),format=UUID.randomUUID(),first=UUID.randomUUID(),second=UUID.randomUUID();
  private JdbcTemplate jdbc;private PedidoService orders;private OrganizacionService org;private RecursosRepositorio resources;private OperacionImpresoraService runtime;private ProduccionService service;private PedidoService.Detalle order;private CotizacionService.ItemCotizado item;
  @BeforeEach @SuppressWarnings("unchecked") void setup()throws Exception{
@@ -30,11 +31,11 @@ class SeleccionImpresoraServiceTest {
   when(coverage.acreditado(anyLong(),anyList())).thenReturn(BigDecimal.ZERO);when(org.contexto(anyString())).thenReturn(new OrganizacionService.Contexto(List.of(),List.of("GESTIONAR_PRODUCCION")));
   when(jdbc.queryForObject(anyString(),eq(Long.class),any(Object[].class))).thenReturn(1L);when(jdbc.queryForObject(anyString(),eq(Boolean.class),any(Object[].class))).thenAnswer(i->((String)i.getArgument(0)).startsWith("SELECT EXISTS"));
   when(jdbc.query(anyString(),any(RowMapper.class),any(Object[].class))).thenReturn(List.of());
-  when(jdbc.queryForObject(anyString(),any(RowMapper.class),any(Object[].class))).thenAnswer(i->{ResultSet rs=mock(ResultSet.class);when(rs.getLong(1)).thenReturn(9L);when(rs.getString(2)).thenReturn("Operadora");when(rs.getString(3)).thenReturn("EMPLEADO");return ((RowMapper<?>)i.getArgument(1)).mapRow(rs,0);});
+  when(jdbc.queryForObject(anyString(),any(RowMapper.class),any(Object[].class))).thenAnswer(i->{ResultSet rs=mock(ResultSet.class);when(rs.getObject(1,UUID.class)).thenReturn(branch);when(rs.getLong(1)).thenReturn(9L);when(rs.getString(2)).thenReturn("Operadora");when(rs.getString(3)).thenReturn("EMPLEADO");return ((RowMapper<?>)i.getArgument(1)).mapRow(rs,0);});
   when(runtime.estado(any())).thenAnswer(i->new OperacionImpresoraService.Estado(i.getArgument(0),true,null,0,null,null));when(runtime.formatosPorCodigo(anyList())).thenReturn(List.of(new OperacionImpresoraService.Formato(format,"A4")));
   service=new ProduccionService(jdbc,orders,org,files,coverage,resources,runtime,mock(ar.com.lamontana.entregas.CodigoRetiroService.class));
  }
- private RecursosRepositorio.Impresora printer(UUID id,int capacity,boolean color){return new RecursosRepositorio.Impresora(id,null,id.equals(first)?"Equipo A":"Equipo B",List.of(format),color,true,capacity,"OPERATIVA",null,null);}
+ private RecursosRepositorio.Impresora printer(UUID id,int capacity,boolean color){return new RecursosRepositorio.Impresora(id,branch,id.equals(first)?"Equipo A":"Equipo B",List.of(format),color,true,capacity,"OPERATIVA",null,null);}
  private void machines(RecursosRepositorio.Impresora... printers){when(resources.leer(1)).thenReturn(new RecursosRepositorio.Recursos(null,List.of(printers)));}
  @Test void muestraTodosLosEquiposConRazonesYUnaRecomendacion(){machines(printer(first,250,true),printer(second,100,false));var options=service.consultar(orderId,"operadora").items().get(0).impresoras();assertEquals(2,options.size());assertTrue(options.get(0).recomendada());assertTrue(options.get(0).compatible());assertFalse(options.get(1).compatible());assertTrue(options.get(1).motivos().stream().anyMatch(m->m.contains("color")));assertTrue(options.get(1).motivos().stream().anyMatch(m->m.contains("capacidad")));}
  @Test void papelSuficienteRegistradoTienePrioridadYLaRecomendacionEsDeterminista(){machines(printer(first,250,true),printer(second,500,true));when(runtime.estado(second)).thenReturn(new OperacionImpresoraService.Estado(second,true,200,3,null,"Operadora"));var options=service.consultar(orderId,"operadora").items().get(0).impresoras();assertFalse(options.get(0).recomendada());assertTrue(options.get(1).recomendada());}

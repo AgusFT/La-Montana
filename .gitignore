@@ -1,6 +1,7 @@
 .env
 .env.*
 !.env.example
+datos-pruebas/
 **/node_modules/
 **/.next/
 **/target/
@@ -8,6 +9,8 @@
 **/*.tsbuildinfo
 *.log
 .DS_Store
+.idea/
+*.iml
 
 # PDF.js worker generated from the pinned dependency.
 frontend/public/pdfjs/

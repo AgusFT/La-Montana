@@ -131,7 +131,7 @@ El configurador presenta ocho fases: configuración actual, modelo, pagos, recur
 
 Medios generales, instrucciones de transferencia, vigencia de cotización, umbrales, porcentajes y montos se ingresan expresamente. No existe la antigua regla fija de 200 carillas/30%. La seña fija se limita al total; porcentajes se redondean a centavos con HALF_UP, sin inventar un cargo mínimo si el resultado es cero.
 
-Las impresoras y capacidades pertenecen globalmente a la imprenta. Cada equipo puede indicar una sucursal como **ubicación interna opcional**, incluso si esa sucursal está desactivada, pero esa referencia no habilita ni limita servicios, papeles, tarifas, cotizaciones o asignaciones. Una impresora puede quedar sin ubicación. El cliente no elige el lugar de producción; el equipo interno decide dónde realizar cada trabajo. Declarar un recurso no afirma conexión física ni existencia de papel. CUPS y telemetría quedan fuera del piloto. El campo **Código** de las sucursales incluye un ícono de información que explica su uso interno, la unicidad y el formato recomendado (por ejemplo, `CABA-01`). La ayuda se abre al pasar el mouse, con foco de teclado o al tocar el ícono; se puede cerrar con Escape o al salir. El código admite hasta 40 letras sin tildes, números, guiones y guiones bajos, se guarda en mayúsculas y queda fijo al crear la sucursal.
+Cada impresora se registra en una sucursal productiva activa. El catálogo de servicios, papeles y tarifas es común a toda la imprenta. El personal elige un equipo compatible en la planta asignada al pedido y registra su operación, recargas y control de calidad. [Impresoras y producción por sucursal](docs/red-productiva-por-sucursal.md).
 
 Al crear o editar una sucursal se elige provincia/localidad de Argentina y se marcan los días de atención con Desde/Hasta. La zona horaria se detecta automáticamente y se muestra como GMT; el identificador IANA se conserva internamente. Cada día admite un intervalo continuo, sin cruzar medianoche. **Aplicar al resto de días habilitados** copia Desde/Hasta de ese día a los demás días abiertos y reemplaza sus horarios; los cerrados permanecen sin horas. Requiere un horario de origen válido y al menos otro día abierto. Después se puede editar cada día por separado y guardar la sucursal. Los días no marcados quedan cerrados y debe haber al menos un día abierto.
 
@@ -184,9 +184,9 @@ Para abrir la vidriera en el equipo local, usá [la dirección principal](http:/
 
 ## Recorrido del cliente y PDF
 
-**Actualización implementada · 27/10/2026:** el recorrido nuevo separa presupuesto global, origen productivo interno y destino de entrega. No se pide una sucursal productiva ni se elige una arbitraria. El backend deriva la casa matriz confirmada de la configuración activa. Ver [contrato, componentes, migración y pruebas](docs/cliente-tres-etapas.md).
+El cliente obtiene un presupuesto y elige el destino de entrega. El sistema determina la planta según la modalidad y los equipos compatibles. [Recorrido del cliente](docs/cliente-tres-etapas.md).
 
-La fase 4 conserva el parque global de impresoras y la ubicación interna opcional. El catálogo comercial no depende del destino de retiro. Una sucursal puede recibir un pedido sin tener impresoras. La asignación sigue siendo interna y manual.
+En la fase 4 se asignan los equipos a cada sucursal. Para retiro en sucursal se comprueba la capacidad de esa sede. Para un punto compartido se elige la ruta compatible de mayor prioridad. Los envíos a domicilio parten de la casa matriz.
 
 ### Cliente · tres etapas
 

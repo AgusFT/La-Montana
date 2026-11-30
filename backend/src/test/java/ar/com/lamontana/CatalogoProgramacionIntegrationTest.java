@@ -107,7 +107,7 @@ class CatalogoProgramacionIntegrationTest {
         admin=cliente(); login(admin,EMAIL);
     }
     @AfterEach void cerrar() throws Exception {
-        if(app!=null) app.close(); if(pg!=null) pg.close(); if(archivos!=null) Files.deleteIfExists(archivos);
+        if(app!=null) app.close(); if(pg!=null) pg.close(); if(archivos!=null) org.springframework.util.FileSystemUtils.deleteRecursively(archivos);
     }
     private void arrancar(boolean scheduler) {
         app=new SpringApplicationBuilder(LaMontanaApplication.class).run("--server.port=0",

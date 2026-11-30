@@ -61,11 +61,11 @@ public class OfertaOperativaService {
     public List<DisponibilidadDestinos.Destino> destinos(Contexto contexto,UUID mostrador){
         return new DisponibilidadDestinos(jdbc).catalogo(contexto.configuracion(),contexto.sucursales().stream().map(Sucursal::codigoPublico).collect(java.util.stream.Collectors.toSet()),mostrador);
     }
-    public EvaluadorCalendario.Simulacion calcularEntrega(Contexto c,EntregaConfiguracionController.SimularEntrega in,int minutos){return calcularEntrega(c,in,minutos,false);}
+    public EvaluadorCalendario.Simulacion calcularEntrega(Contexto c,EntregaConfiguracionController.SimularEntrega in,int minutos){return calcularEntrega(c,in,minutos,false,null);}
     List<Sucursal> sucursalesDisponibles(){
         return jdbc.query("SELECT s.codigo_publico,s.nombre,s.calle||' '||s.numero||', '||s.localidad||', '||s.provincia AS direccion FROM lamontana.sucursal s WHERE s.estado='ACTIVA' AND NOT EXISTS(SELECT 1 FROM lamontana.disponibilidad_sucursal d WHERE d.id_sucursal=s.id_sucursal AND d.estado='PAUSADA') ORDER BY s.codigo",(r,n)->new Sucursal(r.getObject(1,UUID.class),r.getString(2),r.getString(3)));
     }
-    public EvaluadorCalendario.Simulacion calcularEntrega(Contexto c,EntregaConfiguracionController.SimularEntrega in,int minutos,boolean mostrador){
-        return entrega.calcular(c.configuracion(),in,minutos,mostrador);
+    public EvaluadorCalendario.Simulacion calcularEntrega(Contexto c,EntregaConfiguracionController.SimularEntrega in,int minutos,boolean mostrador,UUID planta){
+        return entrega.calcular(c.configuracion(),in,minutos,mostrador,planta);
     }
 }

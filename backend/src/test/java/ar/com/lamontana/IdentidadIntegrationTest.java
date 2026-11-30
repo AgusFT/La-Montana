@@ -150,7 +150,7 @@ class IdentidadIntegrationTest {
                 assertThat(throttled.statusCode()).isEqualTo(429);
                 assertThat(throttled.headers().firstValue("Retry-After")).contains("60");
             }
-        } finally { Files.deleteIfExists(files); }
+        } finally { org.springframework.util.FileSystemUtils.deleteRecursively(files); }
     }
 
     private ConfigurableApplicationContext iniciar(EmbeddedPostgres pg, Path files) {

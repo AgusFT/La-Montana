@@ -155,7 +155,7 @@ public class PedidoService {
    SELECT EXISTS(SELECT 1 FROM lamontana.cotizacion ct JOIN lamontana.preparacion_cliente pc ON pc.id_preparacion=ct.id_preparacion_interna
    WHERE ct.id_cotizacion=? AND pc.nombre_invitado IS NOT NULL)
    """,Boolean.class,q.numero()));
-  var estimacion=operativa.calcularEntrega(c,new SimularEntrega(b.version(),o.origenGlobal()&&o.modalidad()==Modalidad.RETIRO_SUCURSAL?o.entrega().destinoSucursal().sucursal():branch,o.modalidad(),ahora,o.punto(),o.direccion()==null?null:o.direccion().territorio()),minPreparacion,mostrador);
+  var estimacion=operativa.calcularEntrega(c,new SimularEntrega(b.version(),o.origenGlobal()&&o.modalidad()==Modalidad.RETIRO_SUCURSAL?o.entrega().destinoSucursal().sucursal():branch,o.modalidad(),ahora,o.punto(),o.direccion()==null?null:o.direccion().territorio()),minPreparacion,mostrador,branch);
   var franja=disponible(o,b.entrega(),estimacion,ahora,c.sucursales().stream().filter(s->s.codigoPublico().equals(o.origenGlobal()&&o.modalidad()==Modalidad.RETIRO_SUCURSAL?o.entrega().destinoSucursal().sucursal():branch)).findFirst().orElseThrow(),excluirPedido);
   var fin=financiero.evaluar(b.modelo(),b.criterio(),b.pagos(),b.version(),new BigDecimal(o.total()),o.items().stream().mapToInt(x->x.precio().carillas()).sum());
   var condiciones=new Condiciones(o.condiciones(),fin,o.condiciones().revisionHumana()||fin.revisionHumana());

@@ -104,6 +104,6 @@ class BaseTecnicaIntegrationTest {
     @AfterAll
     static void limpiar() throws IOException {
         POSTGRES.close();
-        Files.deleteIfExists(FILES);
+        org.springframework.util.FileSystemUtils.deleteRecursively(FILES);
     }
 }

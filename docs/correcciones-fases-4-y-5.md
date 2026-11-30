@@ -20,19 +20,9 @@ El título de la fase vuelve a «Impresoras y capacidades». La tabla muestra lo
 
 ## Alcance global y ubicación interna
 
-Las impresoras pertenecen a la imprenta completa, no a una sucursal productiva. Fase 4 permite agregarlas sin crear ni seleccionar una sucursal. Para cada equipo puede guardarse una ubicación interna opcional:
+Cada impresora requiere una sucursal productiva activa. Administración registra su nombre, formatos, modo de color, doble faz y capacidad. Para trasladar un equipo a otra sede, primero se deshabilita y se edita su sucursal.
 
-- se versiona junto con el resto de la configuración;
-- puede quedar vacía;
-- puede señalar una sucursal activa o desactivada;
-- ayuda al administrador a localizar físicamente el equipo;
-- no habilita ni deshabilita servicios, papeles, tarifas o cotizaciones;
-- no limita la compatibilidad de la impresora;
-- no decide automáticamente dónde se producirá un pedido.
-
-Los servicios y precios provienen de la revisión comercial global. Fase 4 ya no guarda «servicios por sucursal». La asignación concreta de una impresora a un trabajo continúa siendo una decisión manual del personal interno.
-
-El listado permite revisar equipos, habilitarlos o deshabilitarlos, agregar nuevos y editar o retirar únicamente los deshabilitados. Retirar conserva identidad e historia. Para ofrecer impresión debe existir al menos una impresora global Operativa compatible. Para ofrecer retiro en sucursal sí se necesita, en la fase de entrega, una sucursal activa con franjas válidas.
+El personal elige un equipo compatible en la planta asignada al pedido. Puede consultar disponibilidad, papel e historial por equipo. Los servicios y precios provienen de la revisión comercial global. [Red productiva por sucursal](red-productiva-por-sucursal.md).
 
 ## Horarios con pocos clics
 

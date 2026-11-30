@@ -105,10 +105,10 @@ class ConfiguracionRecursosIntegrationTest {
         status(post(admin,"/api/admin/catalogo/servicios",Map.of("codigo","TER","nombre","Terminación","tipo","TERMINACION")),201);
         f=publico("formato","A4");s=publico("servicio","IMP");t=publico("servicio","TER");
     }
-    @AfterEach void cerrar()throws Exception{if(app!=null)app.close();if(pg!=null)pg.close();if(archivos!=null)Files.deleteIfExists(archivos);}
+    @AfterEach void cerrar()throws Exception{if(app!=null)app.close();if(pg!=null)pg.close();if(archivos!=null)org.springframework.util.FileSystemUtils.deleteRecursively(archivos);}
     private void arrancar(){app=new SpringApplicationBuilder(LaMontanaApplication.class).run("--server.port=0","--spring.datasource.url="+pg.getJdbcUrl("postgres","postgres"),"--spring.datasource.username=postgres","--spring.datasource.password=","--lamontana.archivos.directorio="+archivos,"--lamontana.instalacion.token="+TOKEN);port=Integer.parseInt(app.getEnvironment().getProperty("local.server.port"));jdbc=app.getBean(JdbcTemplate.class);}
 
-    @Test void recursosVaciosCicloGlobalUbicacionOpcionalYDesactivacion()throws Exception {
+    @Test void recursosVaciosSucursalObligatoriaYTrasladoDeEquipoDeshabilitado()throws Exception {
         assertThat(recursos().get("metodoAsignacion").isNull()).isTrue();assertThat(recursos().get("impresoras").size()).isZero();assertThat(recursos().has("serviciosPorSucursal")).isFalse();
         status(put(admin,ruta("recursos"),recursosComando(List.of())),409);modelo("MANUAL",null);
         aceptar(put(admin,ruta("recursos"),recursosComando(List.of())));assertThat(recursos().get("metodoAsignacion").asString()).isEqualTo("MANUAL");assertThat(contar("impresora")).isZero();
@@ -125,24 +125,25 @@ class ConfiguracionRecursosIntegrationTest {
         aceptar(put(admin,ruta("impresoras/"+equipo),conUbicacion));
         var recurso=porCodigo(equipo);assertThat(recurso.get("sucursal").asString()).isEqualTo(a);assertThat(recurso.get("capacidadHojas").asInt()).isEqualTo(Integer.MAX_VALUE);
         assertThat(recurso.get("admiteColor").asBoolean()).isTrue();assertThat(recurso.get("formatos").get(0).asString()).isEqualTo(f);
-        // La ubicación es informativa: desactivar la sucursal no limita altas ni estados productivos.
+        // Una planta desactivada deja de admitir altas. El equipo se puede reasignar a una sede activa.
         var suc=JSON.readValue(JSON.writeValueAsString(sucursalActual(a)),Map.class);suc.remove("codigoPublico");suc.put("estado","DESACTIVADA");status(put(admin,"/api/admin/sucursales/"+a,suc),200);
-        aceptar(post(admin,ruta("impresoras"),alta(a,"Otra","DESHABILITADA")));
+        status(post(admin,ruta("impresoras"),alta(a,"Otra","DESHABILITADA")),400);
+        var traslado=edicion("Equipo actualizado",350);traslado.put("sucursal",b);aceptar(put(admin,ruta("impresoras/"+equipo),traslado));
         aceptar(post(admin,ruta("impresoras/"+equipo+"/estado"),estadoComando("OPERATIVA")));
         aceptar(put(admin,ruta("recursos"),recursosComando(List.of(grupo(a,s,t),grupo(b,t)))));
         aceptar(put(admin,ruta("recursos"),recursosComando(List.of(grupo(a,s),grupo(b,t)))));
         aceptar(post(admin,ruta("impresoras/"+equipo+"/estado"),estadoComando("DESHABILITADA")));
-        aceptar(put(admin,ruta("impresoras/"+equipo),edicion("Equipo actualizado",350)));
-        assertThat(porCodigo(equipo).get("sucursal").isNull()).isTrue();
+        var sinSucursal=edicion("Equipo actualizado",350);sinSucursal.remove("sucursal");status(put(admin,ruta("impresoras/"+equipo),sinSucursal),400);
+        assertThat(porCodigo(equipo).get("sucursal").asString()).isEqualTo(b);
         aceptar(post(admin,ruta("impresoras/"+equipo+"/retirar"),motivo()));var retirada=porCodigo(equipo);
         assertThat(retirada.get("estado").asString()).isEqualTo("RETIRADA");assertThat(retirada.get("retiradaEn").isNull()).isFalse();assertThat(retirada.get("motivoRetiro").asString()).isEqualTo("Motivo documentado");
-        assertThat(retirada.get("formatos").size()).isEqualTo(1);assertThat(contar("impresora")).isEqualTo(3);
+        assertThat(retirada.get("formatos").size()).isEqualTo(1);assertThat(contar("impresora")).isEqualTo(2);
         assertThat(jdbc.query("SELECT coalesce(estado_anterior,'ALTA')||'→'||estado_nuevo FROM lamontana.evento_configuracion WHERE codigo_recurso=? AND estado_nuevo IS NOT NULL ORDER BY id_evento_configuracion",(rs,n)->rs.getString(1),UUID.fromString(equipo)))
                 .containsExactly("ALTA→OPERATIVA","OPERATIVA→DESHABILITADA","DESHABILITADA→OPERATIVA","OPERATIVA→DESHABILITADA","DESHABILITADA→RETIRADA");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.evento_configuracion e JOIN lamontana.usuario u ON e.id_actor=u.id_usuario WHERE e.codigo_recurso=? AND e.estado_anterior IS NOT NULL AND e.motivo='Motivo documentado' AND u.correo=?",Integer.class,UUID.fromString(equipo),EMAIL)).isEqualTo(4);
         status(put(admin,ruta("impresoras/"+equipo),edicion("No",50)),409);status(post(admin,ruta("impresoras/"+equipo+"/estado"),estadoComando("OPERATIVA")),409);
         var anterior=recursos();modelo("CONDICIONAL","SENA");assertThat(recursos()).isEqualTo(anterior);
-        aceptar(put(admin,ruta("recursos"),recursosComando(List.of())));assertThat(recursos().has("serviciosPorSucursal")).isFalse();assertThat(recursos().get("impresoras").size()).isEqualTo(3);
+        aceptar(put(admin,ruta("recursos"),recursosComando(List.of())));assertThat(recursos().has("serviciosPorSucursal")).isFalse();assertThat(recursos().get("impresoras").size()).isEqualTo(2);
         assertThat(contar("catalogo_revision")).isZero();assertThat(borrador.get("estado").asString()).isEqualTo("EN_PREPARACION");
     }
 
@@ -209,7 +210,7 @@ class ConfiguracionRecursosIntegrationTest {
     private Map<String,Object> grupo(String sucursal,String... servicios){return Map.of("sucursal",sucursal,"servicios",List.of(servicios));}
     private Map<String,Object> recursosComando(List<? extends Map<String,Object>> grupos){var c=comando();c.put("metodoAsignacion","MANUAL");c.put("serviciosPorSucursal",grupos);return c;}
     private Map<String,Object> alta(String sucursal,String nombre,String estado){var c=edicion(nombre,100);c.put("sucursal",sucursal);c.put("estado",estado);return c;}
-    private Map<String,Object> edicion(String nombre,int capacidad){var c=comando();c.putAll(Map.of("nombre",nombre,"formatos",List.of(f),"admiteColor",true,"admiteDobleFaz",false,"capacidadHojas",capacidad));return c;}
+    private Map<String,Object> edicion(String nombre,int capacidad){var c=comando();c.putAll(Map.of("sucursal",a,"nombre",nombre,"formatos",List.of(f),"admiteColor",true,"admiteDobleFaz",false,"capacidadHojas",capacidad));return c;}
     private Map<String,Object> motivo(){var c=comando();c.put("motivo","Motivo documentado");return c;}
     private Map<String,Object> estadoComando(String estado){var c=motivo();c.put("estado",estado);return c;}
     private JsonNode recursos(){return borrador.get("recursos");}

@@ -114,11 +114,11 @@ class SimulacionPuntosIntegrationTest {
         a=sucursal("A");b=sucursal("B");status(post(admin,"/api/admin/catalogo/servicios",Map.of("codigo","IMP","nombre","Impresión","tipo","IMPRESION")),201);servicio=jdbc.queryForObject("SELECT codigo_publico::text FROM lamontana.servicio WHERE codigo='IMP'",String.class);
         var modelo=comando();modelo.put("modelo","MANUAL");aceptar(put(admin,base()+"/modelo",modelo));servicios(List.of(a));
     }
-    @AfterEach void cerrar()throws Exception{if(app!=null)app.close();if(pg!=null)pg.close();if(archivos!=null)Files.deleteIfExists(archivos);}
+    @AfterEach void cerrar()throws Exception{if(app!=null)app.close();if(pg!=null)pg.close();if(archivos!=null)org.springframework.util.FileSystemUtils.deleteRecursively(archivos);}
     private void arrancar(){app=new SpringApplicationBuilder(LaMontanaApplication.class).run("--server.port=0","--spring.datasource.url="+pg.getJdbcUrl("postgres","postgres"),"--spring.datasource.username=postgres","--spring.datasource.password=","--lamontana.archivos.directorio="+archivos,"--lamontana.instalacion.token="+TOKEN);port=Integer.parseInt(app.getEnvironment().getProperty("local.server.port"));jdbc=app.getBean(JdbcTemplate.class);}
 
     private Map<String,Object> franja(int dia,String inicio,String fin,int cupo,boolean habilitada){return Map.of("dia",dia,"apertura",inicio,"cierre",fin,"capacidadPedidos",cupo,"habilitada",habilitada);}
-    private Map<String,Object> relacion(String origen,String costo,boolean habilitado,List<Map<String,Object>> franjas){return Map.of("sucursal",origen,"costo",costo,"habilitado",habilitado,"franjas",franjas);}
+    private Map<String,Object> relacion(String origen,String costo,boolean habilitado,List<Map<String,Object>> franjas){return Map.of("sucursal",origen,"prioridad",origen.equals(a)?1:2,"costo",costo,"habilitado",habilitado,"franjas",franjas);}
     private String punto(String codigo,String zona,List<Map<String,Object>> relaciones)throws Exception{var c=comando();c.putAll(Map.of("codigo",codigo,"nombre","Punto "+codigo,"calle","Calle","numero","123","localidad","Ciudad","provincia","Provincia","codigoPostal","1234","zonaHoraria",zona,"sucursales",relaciones));aceptar(post(admin,ruta()+"/puntos",c));return borrador.get("entrega").get("puntos").get(0).get("codigoPublico").asString();}
     private void disponibilidad(String punto,int version,String estado)throws Exception{status(put(admin,"/api/admin/puntos-entrega/disponibilidad/"+punto,Map.of("operacion",UUID.randomUUID().toString(),"version",version,"estado",estado)),200);}
     private Map<String,Object> ejemplo(String punto,String origen,String recibido){var c=simulacion(origen,"RETIRO_PUNTO_ENTREGA",recibido);c.put("punto",punto);return c;}
@@ -126,7 +126,7 @@ class SimulacionPuntosIntegrationTest {
 
     @Test void elegibilidadActualCompartidaConValidacionYRetiroAlternativo()throws Exception{
         guardar("2","1",List.of("RETIRO_PUNTO_ENTREGA"),List.of(horario(a,semana("09:00","18:00"))));
-        String punto=punto("P","America/New_York",List.of(relacion(a,"12.50",true,List.of(franja(1,"17:00","19:00",2,true))),relacion(b,"0",true,List.of(franja(1,"17:00","19:00",4,true)))));
+        String punto=punto("P","America/New_York",List.of(relacion(a,"12.50",true,List.of(franja(1,"17:00","19:00",2,true))),relacion(b,"0",false,List.of(franja(1,"17:00","19:00",4,true)))));
         assertProblemas("DISPONIBILIDAD_PUNTO_PENDIENTE");assertThat(validacion().get("puntosDisponibles").size()).isZero();status(post(admin,ruta()+"/simular",ejemplo(punto,a,"2026-09-28T12:00:00Z")),409);
         disponibilidad(punto,0,"HABILITADO");var v=validacion();assertThat(v.get("valida").asBoolean()).isTrue();assertThat(v.get("puntosDisponibles").size()).isEqualTo(1);assertThat(v.get("puntosDisponibles").get(0).get("sucursal").asString()).isEqualTo(a);
         var r=calcular(punto,a,"2026-09-28T12:00:00Z");assertInstante(r,"finPreparacion","2026-09-28T14:00:00Z");assertInstante(r,"llegadaEstimada","2026-09-28T15:00:00Z");assertInstante(r,"disponibleDesde","2026-09-28T21:00:00Z");var destino=r.get("destinoPunto");assertThat(destino.get("zonaHoraria").asString()).isEqualTo("America/New_York");assertThat(destino.get("costo").asString()).isEqualTo("12.50");assertThat(destino.get("cupoConfigurado").asInt()).isEqualTo(2);assertInstante(destino,"franjaHasta","2026-09-28T23:00:00Z");assertThat(destino.get("versionDisponibilidad").asLong()).isEqualTo(1);

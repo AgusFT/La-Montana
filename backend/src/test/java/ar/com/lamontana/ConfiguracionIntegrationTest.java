@@ -83,7 +83,7 @@ class ConfiguracionIntegrationTest {
         app.getBean(IdentidadService.class).crearPropietario(new IdentidadController.AltaPropietario(TOKEN,"Admin","Configuracion",EMAIL,CLAVE));
         admin=cliente();login(admin,EMAIL);
     }
-    @AfterEach void cerrar() throws Exception { if(app!=null)app.close();if(pg!=null)pg.close();if(archivos!=null)Files.deleteIfExists(archivos); }
+    @AfterEach void cerrar() throws Exception { if(app!=null)app.close();if(pg!=null)pg.close();if(archivos!=null)org.springframework.util.FileSystemUtils.deleteRecursively(archivos); }
     private void arrancar() {
         app=new SpringApplicationBuilder(LaMontanaApplication.class).run("--server.port=0","--spring.datasource.url="+pg.getJdbcUrl("postgres","postgres"),
                 "--spring.datasource.username=postgres","--spring.datasource.password=","--lamontana.archivos.directorio="+archivos,"--lamontana.instalacion.token="+TOKEN);

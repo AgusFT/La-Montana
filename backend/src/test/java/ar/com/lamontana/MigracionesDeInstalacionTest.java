@@ -15,6 +15,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 class MigracionesDeInstalacionTest {
+    @org.junit.jupiter.api.io.TempDir java.nio.file.Path archivos;
     private static final String HISTORIAL = "SELECT * FROM lamontana.flyway_schema_history ORDER BY installed_rank";
 
     private void preparar(DataSource ds, int version) {
@@ -29,8 +30,25 @@ class MigracionesDeInstalacionTest {
     private void arrancar(EmbeddedPostgres pg, String modo) {
         try (var app = new SpringApplicationBuilder(LaMontanaApplication.class).run("--server.port=0",
                 "--spring.datasource.url=" + pg.getJdbcUrl("postgres", "postgres"),
-                "--spring.datasource.username=postgres", "--spring.datasource.password=", "--lamontana.instalacion.modo=" + modo)) {
+                "--lamontana.archivos.directorio=" + archivos, "--spring.datasource.username=postgres", "--spring.datasource.password=", "--lamontana.instalacion.modo=" + modo)) {
             app.getBean(Flyway.class).validate();
+        }
+    }
+
+    @Test void instalacionNuevaYReinicioConservanElEsquemaYLosSaldosVacios() throws Exception {
+        try (var pg = EmbeddedPostgres.builder().start()) {
+            var jdbc = new JdbcTemplate(pg.getPostgresDatabase());
+            for (int inicio = 0; inicio < 2; inicio++) {
+                arrancar(pg, "STANDARD");
+                assertThat(jdbc.queryForList("""
+                    SELECT version::integer FROM lamontana.flyway_schema_history
+                    WHERE version IS NOT NULL AND success ORDER BY installed_rank
+                    """, Integer.class)).containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1, 73).boxed().toList());
+                for (String tabla : java.util.List.of("sucursal","usuario","impresora","punto_entrega","cuenta_punto",
+                        "configuracion_version","cotizacion","pedido","pago","caja_movimiento","caja_arqueo","rendicion_punto")) {
+                    assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana." + tabla, Integer.class)).as(tabla).isZero();
+                }
+            }
         }
     }
 
@@ -111,8 +129,8 @@ class MigracionesDeInstalacionTest {
             var negocio = new JdbcTemplate(remoto.getPostgresDatabase());
             negocio.execute(new ClassPathResource("migraciones/pedido-con-pago.sql").getContentAsString(StandardCharsets.UTF_8));
             String consulta = """
-                    SELECT to_jsonb(i) AS impresora, to_jsonb(p) AS pedido, to_jsonb(g) AS pago,
-                           to_jsonb(c) AS cotizacion, to_jsonb(r) AS reserva,
+                    SELECT to_jsonb(i) AS impresora, to_jsonb(p) AS pedido, (to_jsonb(g)-'destino_cobro_punto'-'nombre_destino_cobro'-'id_sucursal_receptora') AS pago,
+                           (to_jsonb(c)-'id_preparacion_interna') AS cotizacion, (to_jsonb(r)-'id_version_red_punto') AS reserva,
                            to_jsonb(h) AS historial, to_jsonb(f) AS evento_financiero
                     FROM lamontana.pedido p JOIN lamontana.cotizacion c USING(id_cotizacion)
                     JOIN lamontana.pago g USING(id_cotizacion) JOIN lamontana.reserva_entrega r USING(id_pedido)
@@ -145,7 +163,7 @@ class MigracionesDeInstalacionTest {
                       SELECT id_usuario,'ACCESO','administracion',200 FROM lamontana.usuario WHERE es_soporte;
                     """);
             String consultaSoporte = """
-                    SELECT to_jsonb(e) AS entorno, (to_jsonb(s)-'soporte_sin_configurar'-'correo') AS cuenta, (to_jsonb(p)-'soporte_sin_configurar') AS propietario,
+                    SELECT to_jsonb(e) AS entorno, (to_jsonb(s)-'soporte_sin_configurar'-'correo'-'alias_acceso') AS cuenta, (to_jsonb(p)-'soporte_sin_configurar'-'alias_acceso') AS propietario,
                            (to_jsonb(a)-'ticket_yg') AS autorizacion, to_jsonb(h) AS evento, lamontana.soporte_habilitado(s.id_usuario) AS habilitado
                     FROM lamontana.entorno_instalacion e CROSS JOIN lamontana.autorizacion_soporte a
                     JOIN lamontana.usuario s ON s.id_usuario=a.id_usuario_soporte

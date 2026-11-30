@@ -100,7 +100,7 @@ class DisponibilidadPuntoIntegrationTest {
         guardarEntrega();
         aceptar(post(admin,ruta(),alta("P",List.of())));aceptar(post(admin,ruta(),alta("Q",List.of())));
     }
-    @AfterEach void cerrar()throws Exception{if(app!=null)app.close();if(pg!=null)pg.close();if(archivos!=null)Files.deleteIfExists(archivos);}
+    @AfterEach void cerrar()throws Exception{if(app!=null)app.close();if(pg!=null)pg.close();if(archivos!=null)org.springframework.util.FileSystemUtils.deleteRecursively(archivos);}
     private void arrancar(){app=new SpringApplicationBuilder(LaMontanaApplication.class).run("--server.port=0","--spring.datasource.url="+pg.getJdbcUrl("postgres","postgres"),"--spring.datasource.username=postgres","--spring.datasource.password=","--lamontana.archivos.directorio="+archivos,"--lamontana.instalacion.token="+TOKEN);port=Integer.parseInt(app.getEnvironment().getProperty("local.server.port"));jdbc=app.getBean(JdbcTemplate.class);}
 
     private String op(){return "/api/admin/puntos-entrega/disponibilidad";}
@@ -148,7 +148,7 @@ class DisponibilidadPuntoIntegrationTest {
     }
 
     private Map<String,Object> franja(int dia,String apertura,String cierre,int capacidad,boolean habilitada){return new HashMap<>(Map.of("dia",dia,"apertura",apertura,"cierre",cierre,"capacidadPedidos",capacidad,"habilitada",habilitada));}
-    private Map<String,Object> relacion(String sucursal,String costo,boolean habilitado,List<? extends Map<String,Object>> franjas){return new HashMap<>(Map.of("sucursal",sucursal,"costo",costo,"habilitado",habilitado,"franjas",franjas));}
+    private Map<String,Object> relacion(String sucursal,String costo,boolean habilitado,List<? extends Map<String,Object>> franjas){return new HashMap<>(Map.of("sucursal",sucursal,"prioridad",sucursal.equals(a)?1:2,"costo",costo,"habilitado",habilitado,"franjas",franjas));}
     private Map<String,Object> edicion(List<? extends Map<String,Object>> relaciones){var p=comando();p.putAll(Map.of("nombre","Punto de prueba","calle","Calle","numero","456","localidad","Ciudad","provincia","Provincia","codigoPostal","1234","zonaHoraria","America/Argentina/Buenos_Aires","sucursales",relaciones));p.put("referencias",null);return p;}
     private Map<String,Object> alta(String codigo,List<? extends Map<String,Object>> relaciones){var p=edicion(relaciones);p.put("codigo",codigo);return p;}
     private void guardarEntrega()throws Exception{var e=comando();e.putAll(Map.of("matrizConfirmada",false,"preparacionHoras","2","trasladoHoras","1","modalidades",List.of("RETIRO_PUNTO_ENTREGA"),"horariosPorSucursal",List.of()));aceptar(put(admin,base()+"/entrega",e));}

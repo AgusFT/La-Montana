@@ -1,6 +1,6 @@
 import {redirect} from "next/navigation";
 import {getSession} from "@/lib/identity-server";
-import {roleHome} from "@/lib/roles";
+import {sessionHome} from "@/lib/roles";
 import {getPractice} from "@/lib/tutorial-server";
 import {IdentityShell} from "@/components/identity-shell";
 import {PracticeWorkspace} from "@/components/tutorial-workspace";
@@ -14,7 +14,8 @@ export default async function TutorialPage() {
   if (session.state==="anonymous") redirect("/acceso?tutorial=1");
   if (session.state==="authenticated" && session.profile.debeCambiarContrasena) redirect("/cuenta/seguridad");
   if (session.state==="authenticated") {
-    const home=roleHome(session.profile.rol);
+    const home=sessionHome(session.profile);
+    if(home==="/punto-retiro") redirect(home);
     const result=await getPractice();
     if (result.status==="anonymous") redirect("/acceso?tutorial=1");
     if (result.status==="denied") return <IdentityShell title="Tutorial de práctica" description="Esta cuenta no tiene un recorrido habilitado."><a href={home}>Volver a mi panel</a></IdentityShell>;

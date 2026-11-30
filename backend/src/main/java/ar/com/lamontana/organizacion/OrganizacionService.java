@@ -186,7 +186,7 @@ public class OrganizacionService {
 
     @Transactional
     public UUID crearEmpleado(NuevoEmpleado in, String actor) {
-        bloquearOrganizacion(); validarAsignaciones(in.sucursales(), in.permisos(), "ACTIVO", List.of());validarEncargado(in.encargadoSucursal(),"ACTIVO",in.sucursales());
+        bloquearOrganizacion(); validarAsignaciones(in.sucursales(), in.permisos(), "ACTIVO", List.of());validarEncargado(Boolean.TRUE.equals(in.encargadoSucursal()),"ACTIVO",in.sucursales());
         UUID codigo = UUID.randomUUID();
         var ids = jdbc.query("""
                 INSERT INTO lamontana.usuario(codigo_publico,id_rol,correo,hash_contrasena,nombre,apellido,estado,debe_cambiar_contrasena)
@@ -195,8 +195,8 @@ public class OrganizacionService {
                 """, (rs,row)->rs.getLong(1), codigo, correo(in.correo()), encoder.encode(in.contrasena()), in.nombre().strip(), in.apellido().strip());
         if (ids.isEmpty()) throw error(HttpStatus.CONFLICT, "Ya existe una cuenta con ese correo.");
         asignar(ids.get(0), in.sucursales(), in.permisos(), actor);
-        actualizarRepartidor(ids.get(0), in.repartidor(), true);
-        actualizarEncargado(ids.get(0),in.encargadoSucursal(),in.sucursales(),actor);
+        actualizarRepartidor(ids.get(0), Boolean.TRUE.equals(in.repartidor()), true);
+        actualizarEncargado(ids.get(0),Boolean.TRUE.equals(in.encargadoSucursal()),in.sucursales(),actor);
         auditar(actor, "ALTA_EMPLEADO", codigo, 0);
         return codigo;
     }
@@ -207,7 +207,9 @@ public class OrganizacionService {
         Empleado actual = buscarEmpleado(codigo);
         if (actual.version() != in.version()) throw desactualizado();
         validarAsignaciones(in.sucursales(), in.permisos(), in.estado(), actual.sucursales());
-        validarEncargado(in.encargadoSucursal(),in.estado(),in.sucursales());
+        boolean encargado = in.encargadoSucursal() == null ? actual.encargadoSucursal() : in.encargadoSucursal();
+        boolean repartidor = in.repartidor() == null ? actual.repartidor() : in.repartidor();
+        validarEncargado(encargado,in.estado(),in.sucursales());
         Long id = idUsuario(actual.correo());
         jdbc.update("""
                 UPDATE lamontana.usuario SET nombre=?,apellido=?,correo=?,estado=?,version=version+1,
@@ -216,8 +218,8 @@ public class OrganizacionService {
                 WHERE id_usuario=?
                 """, in.nombre().strip(), in.apellido().strip(), correo(in.correo()), in.estado(), correo(in.correo()), in.estado(), id);
         asignar(id, in.sucursales(), in.permisos(), actor);
-        actualizarRepartidor(id, in.repartidor(), "ACTIVO".equals(in.estado()));
-        actualizarEncargado(id,in.encargadoSucursal()&&"ACTIVO".equals(in.estado()),in.sucursales(),actor);
+        actualizarRepartidor(id, repartidor, "ACTIVO".equals(in.estado()));
+        actualizarEncargado(id,encargado&&"ACTIVO".equals(in.estado()),in.sucursales(),actor);
         if ("DESACTIVADO".equals(in.estado()) || !actual.correo().equals(correo(in.correo()))) {
             credenciales.revocar(id);
             jdbc.update("DELETE FROM lamontana.sesion_http WHERE principal_name=?", actual.correo());

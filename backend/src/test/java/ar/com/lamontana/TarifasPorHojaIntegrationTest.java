@@ -110,7 +110,7 @@ class TarifasPorHojaIntegrationTest {
                 String before=get(admin,"/api/admin/catalogo").body();app.close();app=iniciar(props);
                 assertThat(get(admin,"/api/admin/catalogo").body()).isEqualTo(before);
             } finally {app.close();}
-        } finally {Files.deleteIfExists(files);}
+        } finally {org.springframework.util.FileSystemUtils.deleteRecursively(files);}
     }
     private ConfigurableApplicationContext iniciar(String[] props) {var app=new SpringApplicationBuilder(LaMontanaApplication.class).run(props);port=Integer.parseInt(app.getEnvironment().getProperty("local.server.port"));return app;}
     private int count(JdbcTemplate jdbc,String tabla){return jdbc.queryForObject("SELECT count(*) FROM lamontana."+tabla,Integer.class);}

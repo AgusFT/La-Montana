@@ -20,7 +20,7 @@ class OperacionImpresoraServiceTest {
  @BeforeEach @SuppressWarnings("unchecked") void setup() throws Exception {
   state=null;configured="OPERATIVA";events.clear();jdbc=mock(JdbcTemplate.class);org=mock(OrganizacionService.class);service=new OperacionImpresoraService(jdbc,org);
   when(jdbc.query(anyString(),any(RowMapper.class),any(Object[].class))).thenAnswer(i->{String sql=i.getArgument(0);RowMapper<?> mapper=i.getArgument(1);Object[] args=(Object[])i.getRawArguments()[2];
-   if(sql.startsWith("SELECT i.id_impresora"))return row(mapper,Map.of(1,1L,2,configured));
+   if(sql.startsWith("SELECT i.id_impresora"))return row(mapper,Map.of(1,1L,2,id,3,configured));
    if(sql.startsWith("SELECT o.*")){if(state==null)return List.of();var values=new HashMap<Object,Object>();values.put("habilitada",state.habilitada());values.put("hojas_registradas",state.hojas());values.put("version",state.version());values.put("actualizada_en",Timestamp.from(state.actualizadaEn()));values.put("actor",state.actor());return row(mapper,values);}
    if(sql.startsWith("SELECT id_impresora,id_actor,huella")){Object[] event=events.get(args[0]);return event==null?List.of():row(mapper,Map.of(1,event[1],2,event[2],3,event[6]));}
    return List.of();
@@ -29,7 +29,7 @@ class OperacionImpresoraServiceTest {
   when(jdbc.update(anyString(),any(Object[].class))).thenAnswer(i->{String sql=i.getArgument(0);Object[] args=(Object[])i.getRawArguments()[1];if(sql.startsWith("INSERT INTO lamontana.operacion_impresora"))state=new OperacionImpresoraService.Estado(id,(boolean)args[1],(Integer)args[2],(long)args[3],Instant.now(),"Operadora");if(sql.startsWith("INSERT INTO lamontana.evento_operacion_impresora"))events.put((UUID)args[0],args.clone());return 1;});
  }
  private List<Object> row(RowMapper<?> mapper,Map<?,?> values) throws Exception {
-  ResultSet rs=mock(ResultSet.class);when(rs.getLong(anyInt())).thenAnswer(i->((Number)values.get(i.getArgument(0))).longValue());when(rs.getLong(anyString())).thenAnswer(i->((Number)values.get(i.getArgument(0))).longValue());
+  ResultSet rs=mock(ResultSet.class);when(rs.getObject(anyInt(),eq(UUID.class))).thenAnswer(i->values.get(i.getArgument(0)));when(rs.getLong(anyInt())).thenAnswer(i->((Number)values.get(i.getArgument(0))).longValue());when(rs.getLong(anyString())).thenAnswer(i->((Number)values.get(i.getArgument(0))).longValue());
   when(rs.getString(anyInt())).thenAnswer(i->values.get(i.getArgument(0)));when(rs.getString(anyString())).thenAnswer(i->values.get(i.getArgument(0)));
   when(rs.getBoolean(anyString())).thenAnswer(i->values.get(i.getArgument(0)));when(rs.getObject(anyString(),eq(Integer.class))).thenAnswer(i->values.get(i.getArgument(0)));
   when(rs.getTimestamp(anyString())).thenAnswer(i->values.get(i.getArgument(0)));return List.of(mapper.mapRow(rs,0));

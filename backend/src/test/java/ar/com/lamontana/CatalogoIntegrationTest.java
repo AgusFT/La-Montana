@@ -149,7 +149,7 @@ class CatalogoIntegrationTest {
                 String antes=get(admin,"/api/admin/catalogo").body();app.close();app=iniciar(props);
                 var despues=get(admin,"/api/admin/catalogo");status(despues,200);assertThat(despues.body()).isEqualTo(antes);
             } finally {app.close();}
-        } finally {Files.deleteIfExists(files);}
+        } finally {org.springframework.util.FileSystemUtils.deleteRecursively(files);}
     }
     private ConfigurableApplicationContext iniciar(String[] props) {var app=new SpringApplicationBuilder(LaMontanaApplication.class).run(props);port=Integer.parseInt(app.getEnvironment().getProperty("local.server.port"));return app;}
     private int count(JdbcTemplate jdbc,String tabla){return jdbc.queryForObject("SELECT count(*) FROM lamontana."+tabla,Integer.class);}
