@@ -82,6 +82,7 @@ Function .onInit
   File "${RECURSOS}/operaciones.ps1"
   File "${RECURSOS}/gestionar.ps1"
   File "${RECURSOS}/mantenimiento.ps1"
+  File "${RECURSOS}/borrar-perfil.ps1"
   File "${RECURSOS}/primer-acceso.ps1"
 FunctionEnd
 
@@ -135,10 +136,13 @@ FunctionEnd
 !define OP_CONFIGURAR "Configurar la red y el correo"
 !define OP_COMPROBAR "Comprobar la publicación y el correo"
 !define OP_DESINSTALAR "Desinstalar el programa y conservar los datos"
+!define OP_BORRAR "Desinstalar el programa y borrar todos los datos"
 
 Function ElegirOperacion
   ${If} $Estado != 11
   ${AndIf} $Estado != 12
+  ${AndIf} $Estado != 13
+  ${AndIf} $Estado != 14
     Abort
   ${EndIf}
   !insertmacro MUI_HEADER_TEXT "Mantenimiento de La Montaña" "Ya hay una instalación del perfil $Perfil en esta PC."
@@ -149,11 +153,15 @@ Function ElegirOperacion
   ${NSD_CreateListBox} 0 20u 100% 72u ""
   Pop $Lista
   ${NSD_LB_AddString} $Lista "${OP_REPARAR}"
+  ${If} $Estado == 11
+  ${OrIf} $Estado == 12
   ${NSD_LB_AddString} $Lista "${OP_RESPALDAR}"
   ${NSD_LB_AddString} $Lista "${OP_RESTAURAR}"
   ${NSD_LB_AddString} $Lista "${OP_CONFIGURAR}"
   ${NSD_LB_AddString} $Lista "${OP_COMPROBAR}"
   ${NSD_LB_AddString} $Lista "${OP_DESINSTALAR}"
+  ${EndIf}
+  ${NSD_LB_AddString} $Lista "${OP_BORRAR}"
   ${NSD_LB_SelectString} $Lista "${OP_REPARAR}"
   ${NSD_CreateLabel} 0 98u 100% 32u "Si quedó pendiente la cuenta del propietario, elegí «Retomar, reparar o actualizar». Los respaldos guardan los datos y archivos de la imprenta."
   Pop $0
@@ -176,6 +184,8 @@ Function LeerOperacion
       StrCpy $Operacion "Comprobar"
     ${Case} "${OP_DESINSTALAR}"
       StrCpy $Operacion "Desinstalar"
+    ${Case} "${OP_BORRAR}"
+      StrCpy $Operacion "BorrarTodo"
     ${CaseElse}
       Abort
   ${EndSelect}
@@ -337,6 +347,10 @@ Function ComprobarMotor
     StrCpy $TextoFinal "La operación del perfil $Perfil terminó. Podés volver al menú Mantenimiento desde Inicio o ejecutar este instalador para elegir otra operación."
     ${If} $Operacion == "Desinstalar"
       StrCpy $TextoFinal "Se retiró el programa del perfil $Perfil. La base de la imprenta, sus archivos, los respaldos y los acuerdos permanecen en esta PC."
+    ${EndIf}
+    ${If} $Operacion == "BorrarTodo"
+      StrCpy $TituloFinal "Desinstalación completa"
+      StrCpy $TextoFinal "Se eliminaron el programa y todos los datos locales del perfil $Perfil. Podés volver a ejecutar este instalador para comenzar una instalación nueva."
     ${EndIf}
     StrCpy $BotonFinal "Finalizar"
   ${EndIf}

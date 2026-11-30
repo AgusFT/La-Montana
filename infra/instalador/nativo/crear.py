@@ -12,7 +12,7 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
-VERSION = '0.3.3'
+VERSION = '0.3.4'
 
 
 def digest(path):
@@ -119,7 +119,7 @@ def build(deps, dest, tmp):
     shutil.copyfile(HERE/'dependencias.sha256',app/'componentes.sha256')
     (app/'version.txt').write_text(VERSION+'\n',encoding='ascii')
     for resource in ('montana.ico', 'EULA.txt', 'AVISOS-TERCEROS.txt', 'interfaz.ps1',
-                     'operaciones.ps1', 'mantenimiento.ps1', 'primer-acceso.ps1', 'gestionar.ps1'):
+                     'operaciones.ps1', 'mantenimiento.ps1', 'borrar-perfil.ps1', 'primer-acceso.ps1', 'gestionar.ps1'):
         shutil.copyfile(HERE/resource, app/resource)
     with zipfile.ZipFile(app/'backend.jar') as jar:
         libs = sorted(n for n in jar.namelist() if n.startswith('BOOT-INF/lib/') and n.endswith('.jar'))

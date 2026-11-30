@@ -2,7 +2,7 @@
       [ValidateSet('Menu','Desinstalar')][string]$Accion='Menu',
       [string]$Version,[string]$Huella,
       [switch]$Consultar,[switch]$EntregarComprobante,[long]$Asistente,[int]$Estado,[string]$Aceptado,
-      [ValidateSet('Instalar','Reparar','Respaldar','Restaurar','Configurar','Comprobar','Desinstalar')][string]$Operacion)
+      [ValidateSet('Instalar','Reparar','Respaldar','Restaurar','Configurar','Comprobar','Desinstalar','BorrarTodo')][string]$Operacion)
 $ErrorActionPreference = 'Stop'
 
 function Get-AgreementVersion($Path) {
@@ -157,14 +157,19 @@ function Invoke-Assistant {
         elseif ($Accion -eq 'Desinstalar') { $op = 'Desinstalar' }
         else {
             $actions = [ordered]@{'Respaldar'='Respaldar';'Restaurar'='Restaurar';'Configurar red y correo'='Configurar';
-                'Comprobar publicación y correo'='Comprobar';'Desinstalar'='Desinstalar'}
+                'Comprobar publicación y correo'='Comprobar';'Desinstalar y conservar datos'='Desinstalar';'Desinstalar y borrar todos los datos'='BorrarTodo'}
             $label = (Show-Page "Mantenimiento · $Perfil" 'Usá el instalador comercial para reparar o actualizar La Montaña.' @(
                 @{Key='op';Label='Operación';Type='choice';Values=@($actions.Keys)})).op
             $op = $actions[$label]
         }
         if (($op -eq 'Instalar' -and $prior) -or ($op -eq 'Reparar' -and !$prior) -or
-            ($op -notin @('Instalar','Reparar') -and !$state.Complete)) { throw 'La operación elegida no está disponible para este perfil.' }
+            ($op -eq 'BorrarTodo' -and !$prior) -or
+            ($op -notin @('Instalar','Reparar','BorrarTodo') -and !$state.Complete)) { throw 'La operación elegida no está disponible para este perfil.' }
 
+        if ($op -eq 'BorrarTodo') {
+            Remove-EntireProfile $state $Perfil
+            return 0
+        }
         if ($prior -and $op -ne 'Desinstalar') {
             $cfg = Read-Properties (Resolve-LmPath "$data\instalacion.properties")
             if ($cfg.id -ne $prior.id) { throw 'La configuración corresponde a otra instalación.' }
@@ -332,6 +337,7 @@ try {
     }
     . "$PSScriptRoot\mantenimiento.ps1"
     . "$PSScriptRoot\operaciones.ps1"
+    . "$PSScriptRoot\borrar-perfil.ps1"
     . "$PSScriptRoot\primer-acceso.ps1"
     if ($EntregarComprobante) {
         $result = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'resultado.ini'),[Text.Encoding]::Unicode)
