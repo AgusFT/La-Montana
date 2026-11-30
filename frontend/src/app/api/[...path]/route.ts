@@ -39,11 +39,18 @@ const allowed: Record<string, readonly string[]> = {
   "setup/propietario": ["POST"], "auth/login": ["POST"], "auth/logout": ["POST"], "auth/registro": ["POST"],
   "admin/pagina-web": ["GET"], "admin/pagina-web/borrador": ["PUT"], "admin/pagina-web/revision": ["GET"], "admin/pagina-web/publicar": ["POST"], "publico/pagina-web": ["GET"],
   "admin/pedidos": ["GET"], "admin/preparacion": ["GET"], "sistema/estado": ["GET"], "sistema/entorno": ["GET"],
+  "cliente/pedidos/resumen": ["GET"],
   "admin/sucursales/ubicaciones": ["GET"], "admin/sucursales": ["GET", "POST"], "admin/empleados": ["GET", "POST"],
   "admin/catalogo": ["GET"], "admin/catalogo/papeles-predefinidos": ["POST"], "admin/catalogo/papeles-predefinidos/habilitar-todos": ["POST"], "admin/catalogo/papeles-personalizados": ["POST"], "admin/catalogo/papeles-habilitados": ["PUT"], "admin/catalogo/formatos": ["POST"], "admin/catalogo/papeles": ["POST"], "admin/catalogo/servicios": ["POST"], "admin/catalogo/revisiones": ["POST"],
   "admin/puntos-entrega/disponibilidad": ["GET"],
+  "admin/red-puntos": ["GET","POST"],
   "admin/configuracion": ["GET"], "admin/configuracion/borradores": ["POST"],
+  "punto/contexto":["GET"],"punto/finanzas":["GET"],"punto/pedidos/buscar":["POST"],"punto/recibir":["POST"],"admin/puntos-entrega/cuentas":["GET"],
   "operacion/contexto": ["GET"], "auth/contrasena": ["POST"],
+  "operacion/impresoras": ["GET"], "operacion/puntos-entrega/disponibilidad": ["GET"],
+  "operacion/entregas/lotes": ["POST"],
+  "operacion/repartidores": ["GET"],
+  "rider/recorridos": ["GET"], "rider/recorridos/activo": ["GET"], "admin/reparto/propio": ["POST"],
   "auth/correo/solicitar": ["POST"], "auth/correo/confirmar": ["POST"],
   "auth/recuperacion/solicitar": ["POST"], "auth/recuperacion/confirmar": ["POST"],
 };
@@ -113,21 +120,23 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   const rescheduleRoute=["cliente","operacion"].includes(path[0])&&path[1]==="pedidos"&&uuidPattern.test(path[2]??"")&&path[3]==="reprogramacion";
   const rescheduleMethods=rescheduleRoute?(path.length===4?(path[0]==="operacion"?["GET","POST"]:["GET"]):path.length===5?(path[0]==="operacion"&&path[4]==="franjas"?["GET"]:path[0]==="operacion"&&path[4]==="retirar"||path[0]==="cliente"&&path[4]==="responder"?["POST"]:null):null):null;
   const fulfillmentRoute=["cliente","operacion"].includes(path[0])&&path[1]==="pedidos"&&uuidPattern.test(path[2]??"")&&path[3]==="entrega";
-  const fulfillmentMethods=fulfillmentRoute?(path.length===4?["GET"]:path.length===5&&(path[0]==="cliente"&&path[4]==="codigo"||path[0]==="operacion"&&["movimientos","validar","confirmar","cerrar"].includes(path[4]))?["POST"]:null):null;
+  const fulfillmentMethods=fulfillmentRoute?(path.length===4?["GET"]:path.length===5&&(path[0]==="cliente"&&path[4]==="codigo"||path[0]==="operacion"&&["movimientos","validar","confirmar","recibir","cobrar-efectivo","cerrar"].includes(path[4]))?["POST"]:null):null;
   const productionRoute=path[0]==="operacion"&&path[1]==="pedidos"&&uuidPattern.test(path[2]??"")&&path[3]==="produccion";
-  const productionMethods=productionRoute?(path.length===4?["GET"]:path.length===5&&path[4]==="iniciar"?["POST"]:path.length===7&&path[4]==="trabajos"&&uuidPattern.test(path[5])&&["estado","calidad"].includes(path[6])?["POST"]:null):null;
+  const productionMethods=productionRoute?(path.length===4?["GET"]:path.length===5&&["iniciar","reasignar"].includes(path[4])?["POST"]:path.length===7&&path[4]==="trabajos"&&uuidPattern.test(path[5])&&["estado","calidad","finalizar-calidad","verificar"].includes(path[6])?["POST"]:null):null;
   const correctionRoute=["cliente","operacion"].includes(path[0])&&path[1]==="pedidos"&&uuidPattern.test(path[2]??"")&&path[3]==="correcciones";
   const correctionQuote=correctionRoute&&path[0]==="cliente"&&path.length===6&&uuidPattern.test(path[4])&&path[5]==="cotizaciones";
   const correctionMethods=correctionRoute?(path.length===4?(path[0]==="operacion"?["GET","POST"]:["GET"]):path[0]==="cliente"&&path.length===5&&path[4]==="respuesta"?["GET","POST"]:correctionQuote?["POST"]:null):null;
+  const branchPickup=path[0]==="operacion"&&path[1]==="sucursales"&&uuidPattern.test(path[2]??"")&&path[3]==="retiros";
+  const branchPickupMethods=branchPickup?(path.length===4?["GET"]:uuidPattern.test(path[4]??"")?(path.length===5?["GET"]:path.length===6&&path[5]==="pagos"?["GET"]:path.length===7&&path[5]==="pagos"&&path[6]==="recibir"?["POST"]:path.length===6&&["llegada","entregar","cobrar-efectivo"].includes(path[5])?["POST"]:null):null):null;
   const orderQueue=path.length===4&&path[0]==="operacion"&&path[1]==="sucursales"&&uuidPattern.test(path[2])&&path[3]==="pedidos"?["GET"]:null;
   const collectionResolution=path.length===5&&path[0]==="operacion"&&path[1]==="pedidos"&&uuidPattern.test(path[2])&&path[3]==="cobro"&&path[4]==="resolver"?["POST"]:null;
   const paymentRoute=["cliente","operacion"].includes(path[0])&&path[1]==="cotizaciones"&&uuidPattern.test(path[2]??"")&&path[3]==="pagos";
   const paymentMethods=paymentRoute?(path.length===4?["GET"]:path.length===5&&(["descartar"].includes(path[4])||path[0]==="cliente"&&path[4]==="informar"||path[0]==="operacion"&&["recibir","aplicar","devolver"].includes(path[4]))?["POST"]:null):null;
   const paymentQueue=path.length===4&&path[0]==="operacion"&&path[1]==="sucursales"&&uuidPattern.test(path[2])&&path[3]==="pagos"?["GET"]:null;
-  const preparedRoute=path[0]==="cliente"&&path[1]==="preparaciones";
-  const preparedMethods=preparedRoute?(path.length===2?["POST"]:uuidPattern.test(path[2]??"")?(path.length===3?["GET"]:path.length===4&&path[3]==="resumen"?["GET"]:path.length===4&&["presupuesto","cotizar","confirmar"].includes(path[3])?["POST"]:null):null):null;
+  const preparedRoute=["cliente","operacion"].includes(path[0])&&path[1]==="preparaciones";
+  const preparedMethods=preparedRoute?(path.length===2?["POST"]:uuidPattern.test(path[2]??"")?(path.length===3?["GET"]:path.length===4&&(path[3]==="resumen"||path[0]==="operacion"&&path[3]==="opciones")?["GET"]:path.length===4&&["presupuesto","cotizar","confirmar"].includes(path[3])?["POST"]:null):null):null;
   const fileRoute = (["cliente","operacion"].includes(path[0]) && path[1]==="cotizaciones" || preparedRoute) && uuidPattern.test(path[2]??"") && path[3]==="archivos";
-  const fileMethods = fileRoute ? path.length===4 ? (path[0]==="cliente"?["GET","POST"]:["GET"]) : uuidPattern.test(path[4]??"") ? path.length===5 ? ["GET"] : path.length===6 && path[5]==="original" ? ["GET"] : path.length===7 && path[5]==="paginas" && /^[1-9][0-9]{0,4}$/.test(path[6]) ? ["GET"] : path.length===6 && path[0]==="cliente" ? path[5]==="contenido" ? ["PUT"] : path[5]==="aceptar" || preparedRoute&&path[5]==="quitar" ? ["POST"] : path[5]==="carga" ? ["GET"] : null : null : null : null;
+  const fileMethods = fileRoute ? path.length===4 ? (path[0]==="cliente"||preparedRoute?["GET","POST"]:["GET"]) : uuidPattern.test(path[4]??"") ? path.length===5 ? ["GET"] : path.length===6 && path[5]==="original" ? ["GET"] : path.length===7 && path[5]==="paginas" && /^[1-9][0-9]{0,4}$/.test(path[6]) ? ["GET"] : path.length===6 && (path[0]==="cliente"||preparedRoute) ? path[5]==="contenido" ? ["PUT"] : path[5]==="aceptar" || preparedRoute&&path[5]==="quitar" ? ["POST"] : path[5]==="carga" ? ["GET"] : null : null : null : null;
   const proofRoute=["cliente","operacion"].includes(path[0])&&path[1]==="cotizaciones"&&uuidPattern.test(path[2]??"")&&path[3]==="comprobantes";
   const proofMethods=proofRoute?(path.length===4?["GET","POST"]:uuidPattern.test(path[4]??"")?(path.length===5?["GET"]:path.length===6&&["original","carga"].includes(path[5])?["GET"]:path.length===6&&path[5]==="contenido"?["PUT"]:path.length===7&&path[5]==="paginas"&&/^[1-9][0-9]{0,4}$/.test(path[6])?["GET"]:null):null):null;
   const websiteAdmin = path[0]==="admin"&&path[1]==="pagina-web";
@@ -152,7 +161,19 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
     : supportRoute && path.length===3 && ["activar","credencial","validar","consultas"].includes(path[2]) ? ["POST"]
     : supportDownload || supportRoute && path.length===4 && path[2]==="tickets" && supportId(path[3]) ? ["GET"]
     : supportRoute && path[2]==="tickets" && supportId(path[3]) && (path.length===5 && ["messages","decision","receipts","attachments"].includes(path[4]) || path.length===7 && path[4]==="messages" && supportId(path[5]) && path[6]==="ack") ? ["POST"] : null;
-  const methods = supportMethods ?? preparedMethods ?? collectionResolution ?? catalogServiceMethods ?? branchDeletion ?? websiteMethods ?? rescheduleMethods ?? fulfillmentMethods ?? productionMethods ?? correctionMethods ?? orderAction ?? orderReview ?? orderMethods ?? orderQueue ?? proofMethods ?? paymentMethods ?? paymentQueue ?? receivedMethods ?? fileMethods ?? quoteMethods ?? rollbackMethods ?? copyMethods ?? historyMethods ?? scheduledReview ?? scheduledActivation ?? scheduleCancellation ?? activationMethods ?? reviewMethods ?? availabilityMethods ?? pointMethods ?? deliveryMethods ?? resourceMethods ?? (Object.hasOwn(allowed, route) ? allowed[route]
+  const dailyPrinter=path[0]==="operacion"&&path[1]==="impresoras"&&uuidPattern.test(path[2]??"")?(path.length===3?["POST"]:path.length===4&&path[3]==="historial"?["GET"]:null):null;
+  const dailyPoint=["admin","operacion"].includes(path[0])&&path[1]==="puntos-entrega"&&path[2]==="disponibilidad"&&uuidPattern.test(path[3]??"")?(path.length===4?["PUT"]:path.length===5&&path[4]==="historial"?["GET"]:null):null;
+  const accountPoint=path.length===4&&path[0]==="admin"&&path[1]==="puntos-entrega"&&path[2]==="cuentas"&&uuidPattern.test(path[3])?["POST","PUT"]:null;
+  const counterOrder=path[0]==="punto"&&path[1]==="pedidos"&&uuidPattern.test(path[2]??"")?(path.length===3?["GET"]:path.length===4&&["entregar","efectivo-entrega","cobrar","cobro-entrega"].includes(path[3])?["POST"]:null):null;
+  const riderAction=path.length===4&&path[0]==="rider"&&uuidPattern.test(path[2])&&(
+    path[1]==="pedidos"&&["parada","entregar"].includes(path[3])||path[1]==="recorridos"&&path[3]==="presentar")?["POST"]:null;
+  const cashRoute=path[0]==="operacion"&&path[1]==="sucursales"&&uuidPattern.test(path[2]??"")&&path[3]==="caja";
+  const cashExpense=cashRoute&&path.length===5&&path[4]==="egresos";
+  const cashReceipt=cashRoute&&path.length===7&&path[4]==="egresos"&&uuidPattern.test(path[5])&&path[6]==="comprobante";
+  const cashMethods=cashRoute&&(path.length===4||cashReceipt)?["GET"]:
+    cashExpense||cashRoute&&path.length===5&&path[4]==="arqueos"?["POST"]:null;
+  const pointNetwork=path.length===3&&path[0]==="admin"&&path[1]==="red-puntos"&&uuidPattern.test(path[2])?["PUT"]:null;
+  const methods = supportMethods ?? pointNetwork ?? cashMethods ?? branchPickupMethods ?? riderAction ?? accountPoint ?? counterOrder ?? dailyPrinter ?? dailyPoint ?? preparedMethods ?? collectionResolution ?? catalogServiceMethods ?? branchDeletion ?? websiteMethods ?? rescheduleMethods ?? fulfillmentMethods ?? productionMethods ?? correctionMethods ?? orderAction ?? orderReview ?? orderMethods ?? orderQueue ?? proofMethods ?? paymentMethods ?? paymentQueue ?? receivedMethods ?? fileMethods ?? quoteMethods ?? rollbackMethods ?? copyMethods ?? historyMethods ?? scheduledReview ?? scheduledActivation ?? scheduleCancellation ?? activationMethods ?? reviewMethods ?? availabilityMethods ?? pointMethods ?? deliveryMethods ?? resourceMethods ?? (Object.hasOwn(allowed, route) ? allowed[route]
     : path.length === 3 && uuidPattern.test(path[2]) && path[0] === "admin" && ["empleados", "sucursales"].includes(path[1]) ? ["PUT"]
       : path.length === 3 && uuidPattern.test(path[2]) && path[0] === "operacion" && path[1] === "sucursales" ? ["GET"]
         : path.length === 4 && path[0] === "admin" && path[1] === "catalogo" && path[2] === "revisiones" && uuidPattern.test(path[3]) ? ["GET"] : path.length === 5 && path[0] === "admin" && path[1] === "catalogo" && path[2] === "programaciones" && uuidPattern.test(path[3]) && path[4] === "cancelar" ? ["POST"] : path.length === 5 && path[0] === "admin" && path[1] === "configuracion" && path[2] === "borradores" && uuidPattern.test(path[3]) && ["modelo", "pagos"].includes(path[4]) ? ["PUT"] : path.length === 6 && path[0] === "admin" && path[1] === "configuracion" && path[2] === "borradores" && uuidPattern.test(path[3]) && ((path[4] === "cancelacion" && ["solicitar", "confirmar", "revocar"].includes(path[5])) || (path[4] === "pagos" && path[5] === "simular")) ? ["POST"] : null);
@@ -188,10 +209,28 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
       const upload = await readUpload(request, supportReceipt ? "el comprobante" : websiteUpload ? "la imagen" : "el PDF");
       if (upload instanceof Response) return upload;
       body = upload;
-    } else body=["POST", "PUT"].includes(request.method)?await request.text():undefined;
-    const maxBytes = route==="admin/pagina-web/borrador"?1048576:(route === "admin/catalogo/revisiones" || pointMethods || quoteMethods || correctionQuote || preparedMethods) ? 131072 : 16384;
+    } else if (cashExpense) {
+      const max=2_810_000,reader=request.body?.getReader();
+      if(headers.get("Content-Type")?.split(";")[0]!=="application/json"||!reader)return error(400,"Se requieren los datos del egreso.");
+      const decoder=new TextDecoder();
+      let total=0, payload="";
+      try {
+        for (;;) {
+          const part=await reader.read();
+          if(part.done)break;
+          total+=part.value.length;
+          if(total>max){await reader.cancel();return error(413,"El comprobante no puede superar 2 MiB.");}
+          payload+=decoder.decode(part.value,{stream:true});
+        }
+      } finally {reader.releaseLock();}
+      body=payload+decoder.decode();
+    } else if (["POST", "PUT"].includes(request.method)) {
+      // fetch agrega Content-Type: text/plain si recibe una cadena, incluso vacía.
+      body = (await request.text()) || undefined;
+    }
+    const maxBytes = cashExpense?2_810_000:route==="admin/pagina-web/borrador"?1048576:(route === "admin/catalogo/revisiones" || pointNetwork || route==="admin/red-puntos" || pointMethods || quoteMethods || correctionQuote || preparedMethods) ? 131072 : 16384;
     if (typeof body==="string" && new TextEncoder().encode(body).length > maxBytes) return error(413, "Los datos enviados son demasiado extensos.");
-    const query = supportRoute || route==="admin/pedidos" || websiteMethods || rescheduleMethods || orderMethods || orderQueue || historyMethods || quoteMethods || receivedMethods || paymentQueue || proofRoute ? new URL(request.url).search : "";
+    const query = supportRoute || cashRoute&&path.length===4 || branchPickupMethods || route==="punto/finanzas" || route==="admin/pedidos" || websiteMethods || rescheduleMethods || orderMethods || orderQueue || historyMethods || quoteMethods || receivedMethods || paymentQueue || proofRoute ? new URL(request.url).search : "";
     const response = await fetch(`${base.replace(/\/+$/, "")}/api/${route}${query}`, {
       method: request.method, headers, body, redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(binaryUpload||supportReceipt?90000:binaryDownload||websiteMethods||supportRoute?30000:8000),
     });
@@ -211,6 +250,12 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
     }
     if(websiteBinary&&response.ok&&contentType==="image/png"){
       resultHeaders.set("X-Content-Type-Options","nosniff");resultHeaders.set("Content-Security-Policy","default-src 'none'; sandbox");
+      return new Response(response.body,{status:response.status,headers:resultHeaders});
+    }
+    if(cashReceipt&&response.ok&&contentType==="application/octet-stream"){
+      resultHeaders.set("X-Content-Type-Options","nosniff");
+      resultHeaders.set("Content-Security-Policy","default-src 'none'; sandbox");
+      resultHeaders.set("Content-Disposition",response.headers.get("Content-Disposition")??"attachment");
       return new Response(response.body,{status:response.status,headers:resultHeaders});
     }
     if((binaryDownload || supportDownload)&&response.ok&&(supportDownload || ["application/pdf","image/png"].includes(contentType??""))){

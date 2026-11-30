@@ -24,7 +24,7 @@ public final class GuiaInstalacion {
                                Long version,List<String> pendientes) {
         String[] codigos={"sucursal","papeles","servicios","precios","modelo","pagos","recursos","entrega","activacion"};
         String[] titulos={"Preparar sucursal para atención o retiro","Elegir papeles","Crear al menos un servicio base","Guardar tarifas y servicios",
-                "Guardar modelo operativo","Guardar pagos y reglas","Configurar impresoras globales y asignación","Completar horarios y entrega","Revisar y activar"};
+                "Guardar modelo operativo","Guardar pagos y reglas","Configurar las impresoras de cada sucursal","Completar horarios y entrega","Revisar y activar"};
         String[] enlaces={"/administracion/sucursales","/administracion/catalogo#catalogo-base","/administracion/catalogo#catalogo-base",
                 "/administracion/catalogo#revision-comercial","/administracion/configuracion","/administracion/configuracion",
                 "/administracion/configuracion","/administracion/configuracion","/administracion/configuracion"};

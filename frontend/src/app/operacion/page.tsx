@@ -38,15 +38,18 @@ export default async function OperationPage() {
   if (session.state === "anonymous") redirect("/acceso");
   if (session.state === "unavailable") return <IdentityShell title="Operación" description="Verificación de tu sesión."><p className="form-message error-message" role="alert">No pudimos verificar la sesión. <a href="/operacion">Volver a comprobar</a></p></IdentityShell>;
   if (session.state !== "authenticated") return null;
+  if(session.profile.puntoRetiro)redirect("/punto-retiro");
   if (session.profile.debeCambiarContrasena) redirect("/cuenta/seguridad");
   if (session.profile.rol === "CLIENTE") redirect("/cliente");
   if (session.profile.rol === "ADMIN_ADMIN") redirect("/administracion/pedidos");
   const context = await getOperationContext();
+  if(session.profile.repartidor&&context?.permisos.length===0)redirect("/reparto");
   const nombre = session.profile.nombre.trim();
   const saludo = nombre && !/^emplead[oa]$/i.test(nombre) ? `Hola, ${nombre}` : "Hola";
   return <AdminShell name={`${session.profile.nombre} ${session.profile.apellido}`} active="operacion" administration={false} userRole={session.profile.rol === "EMPLEADO" ? "Empleado" : "Propietario"} title={saludo} description="Consultá los pedidos, archivos y pagos de tus sucursales habilitadas.">
     <div className="owner-profile"><h2>{session.profile.nombre} {session.profile.apellido}</h2><p>{session.profile.correo}</p><span className="environment">{session.profile.rol === "EMPLEADO" ? "Empleado" : "Propietario"}</span></div>
     {context === null ? <p className="form-message error-message" role="alert">No pudimos consultar tu acceso operativo. <a href="/operacion">Volver a intentar</a></p> : <>
+      {context.permisos.includes("CREAR_PEDIDOS")&&<div className="page-actions"><a className="admin-button" href="/operacion/pedidos/nuevo">Crear pedido</a></div>}
       <section className="branch-list" aria-labelledby="operation-branches"><h2 id="operation-branches">Tus sucursales activas</h2>
         {context.sucursales.length === 0 ? <p className="empty-note">No hay sucursales activas habilitadas para tu cuenta.</p> : context.sucursales.map(branch => <article className="branch-card" key={branch.codigoPublico}><h3>{branch.nombre}</h3><p>{branch.calle} {branch.numero}, {branch.localidad}</p><a className="secondary-link" href={`/operacion/sucursales/${branch.codigoPublico}`}>Ver sucursal</a></article>)}
       </section>

@@ -96,7 +96,7 @@ public class RevisionPedidoService {
   var actions=Arrays.stream(Accion.values()).map(a->{String motivo=bloqueo(d,estado,a,permiso);return new Opcion(a,motivo==null,motivo);}).toList();
   var notas=jdbc.query("SELECT codigo_publico,autor_nombre,importancia,texto,fecha FROM lamontana.observacion_interna WHERE id_pedido=? ORDER BY id_observacion_interna DESC",(r,n)->new Nota(r.getObject(1,UUID.class),r.getString(2),Importancia.valueOf(r.getString(3)),r.getString(4),r.getTimestamp(5).toInstant()),d.numero());
   var historial=jdbc.query("SELECT accion,estado_origen,estado_destino,actor_nombre,motivo,mensaje_cliente,fecha FROM lamontana.historial_estado_pedido WHERE id_pedido=? AND version_pedido IS NOT NULL ORDER BY id_evento",(r,n)->new Evento(r.getString(1),r.getString(2),r.getString(3),r.getString(4),r.getString(5),r.getString(6),r.getTimestamp(7).toInstant()),d.numero());
-  var cliente=jdbc.queryForObject("SELECT u.nombre||' '||u.apellido,u.correo FROM lamontana.pedido p JOIN lamontana.usuario u ON u.id_usuario=p.id_usuario_creador WHERE p.id_pedido=?",(r,n)->new String[]{r.getString(1),r.getString(2)},d.numero());
+  var cliente=jdbc.queryForObject("SELECT d.nombre,d.correo FROM lamontana.pedido_actual p JOIN lamontana.destinatario_cotizacion d USING(id_cotizacion) WHERE p.id_pedido=?",(r,n)->new String[]{r.getString(1),r.getString(2)},d.numero());
   return new Gestion(d.version(),cliente[0],cliente[1],estado.revisada(),estado.revisor(),estado.aprobador(),permiso,actions,notas,historial);
  }
  @Transactional public PedidoService.Detalle decidir(UUID id,Decision in,String correo){
@@ -104,7 +104,9 @@ public class RevisionPedidoService {
   String hash=huella(List.of(id,"DECISION",in));
   if(recuperar(in.operacion(),hash,d,a))return d;
   version(d,in.version());String bloqueo=bloqueo(d,estado(d.numero()),in.accion(),true);if(bloqueo!=null)throw conflicto(bloqueo);
-  texto(in.motivo(),500);
+  String motivo=in.motivo();
+  if((in.accion()==Accion.REVISAR||in.accion()==Accion.APROBAR)&&(motivo==null||motivo.isBlank()))motivo=in.accion()==Accion.REVISAR?"Revisión de archivos y datos confirmada por el responsable.":"Pedido aprobado por el responsable tras revisar archivos y datos.";
+  texto(motivo,500);
   if(in.accion()==Accion.APROBAR)cobro.exigirAprobable(d.numero());
   if(in.accion()==Accion.REVISAR||in.accion()==Accion.APROBAR){
    if(!in.archivosYDatosRevisados())throw error(HttpStatus.BAD_REQUEST,"Confirmá que revisaste los PDF y los datos del pedido.");
@@ -115,7 +117,14 @@ public class RevisionPedidoService {
    case APROBAR -> "La imprenta aprobó el pedido. La producción requiere cumplir las condiciones de pago aceptadas y que un usuario interno la inicie.";
    case RECHAZAR,CANCELAR -> {texto(in.mensajeCliente(),500);yield in.mensajeCliente().strip();}
   };
-  transicion(d,a,in.operacion(),hash,in.accion(),in.motivo().strip(),publico);
+  // One confirmation, two audited facts in the same transaction. A failed approval
+  // rolls back the review too; retries recover the original approval operation.
+  if(in.accion()==Accion.APROBAR&&estado(d.numero()).revisada()==null){
+   UUID revision=UUID.nameUUIDFromBytes((in.operacion()+":revision").getBytes(StandardCharsets.UTF_8));
+   transicion(d,a,revision,hash,Accion.REVISAR,motivo.strip(),"La imprenta confirmó la revisión de los archivos y datos al aprobar el pedido.");
+   d=pedidos.detalle(id,correo,true);
+  }
+  transicion(d,a,in.operacion(),hash,in.accion(),motivo.strip(),publico);
   return pedidos.detalle(id,correo,true);
  }
  @Transactional public PedidoService.Detalle cancelar(UUID id,Cancelacion in,String correo){
@@ -157,7 +166,7 @@ public class RevisionPedidoService {
   if(accion==Accion.APROBAR)try{cobro.exigirAprobable(d.numero());}catch(ResponseStatusException ex){return ex.getReason();}
   return switch(accion){
    case REVISAR -> !d.estado().equals("PENDIENTE_REVISION")?"La aprobación ya fue registrada.":e.revisada()!=null?"La revisión de estos PDF ya está registrada.":null;
-   case APROBAR -> !d.estado().equals("PENDIENTE_REVISION")?"El pedido ya está aprobado.":e.revisada()==null?"Registrá primero la revisión de los PDF y los datos.":null;
+   case APROBAR -> !d.estado().equals("PENDIENTE_REVISION")?"El pedido ya está aprobado.":null;
    case RECHAZAR -> !Set.of("PENDIENTE_REVISION","CORRECCION_SOLICITADA").contains(d.estado())?"El rechazo corresponde a la etapa de revisión. Antes de producción podés cancelar con motivo.":null;
    case CANCELAR -> null;
   };
@@ -165,7 +174,6 @@ public class RevisionPedidoService {
  private void verificarPdf(PedidoService.Detalle d){
   if(d.archivos().size()!=d.oferta().items().size())throw conflicto("El pedido no tiene todos sus PDF aceptados.");
   for(var file:d.archivos()){
-   if(file.aceptadaEn()==null)throw conflicto("Falta aceptar una vista previa.");
    try{archivos.original(file.archivo(),file.sha256(),file.bytes());}
    catch(java.io.IOException ex){throw conflicto("No se pudo verificar un PDF confirmado. Conservá el pedido y recuperá su original privado antes de aprobar.");}
   }

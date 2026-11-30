@@ -80,7 +80,7 @@ public class EntregaConfiguracionService {
     private final EvaluadorFranjas franjas;
     public EntregaConfiguracionService(JdbcTemplate jdbc,ConfiguracionService configuracion,EvaluadorCalendario evaluador,EvaluadorFranjas franjas){this.jdbc=jdbc;this.configuracion=configuracion;this.evaluador=evaluador;this.franjas=franjas;}
     public record Problema(String codigo,UUID sucursal,String mensaje){}
-    public record PuntoDisponible(UUID punto,UUID sucursal,String nombre,String zonaHoraria,String costo,long versionDisponibilidad){}
+    public record PuntoDisponible(UUID punto,UUID sucursal,int prioridad,String nombre,String zonaHoraria,String costo,long versionDisponibilidad){}
     public record Validacion(long version,boolean valida,List<Problema> problemas,List<String> avisos,List<PuntoDisponible> puntosDisponibles){}
     private record Sucursal(long id,UUID codigo,String nombre,String zona){}
     private record Calendario(long sucursal,String zona,List<Dia> dias,List<PuntoEntregaController.Franja> franjasRetiro){}
@@ -130,7 +130,7 @@ public class EntregaConfiguracionService {
     Validacion evaluarVigente(UUID codigo,String correo){return evaluarEstado(codigo,correo,"ACTIVA");}
     Validacion evaluarHistorica(UUID codigo,String correo){return evaluarEstado(codigo,correo,"HISTORICA");}
     private Validacion evaluarEstado(UUID codigo,String correo,String estado){
-        configuracion.propietario(correo);var b=configuracion.cargar(codigo);var e=b.entrega();var problemas=new ArrayList<Problema>();var avisos=new ArrayList<String>();
+        configuracion.propietario(correo);var original=configuracion.cargar(codigo);var b=estado.equals("HISTORICA")?original:new RedPuntosRepositorio(jdbc).aplicar(original);var e=b.entrega();var problemas=new ArrayList<Problema>();var avisos=new ArrayList<String>();
         if(!b.estado().equals(estado))problemas.add(new Problema("BORRADOR_NO_EDITABLE",null,"La configuración ya no está en preparación."));
         if(e.preparacionHoras()==null)problemas.add(new Problema("PREPARACION_PENDIENTE",null,"Definí el tiempo estimado de preparación."));
         if(e.modalidades().isEmpty())problemas.add(new Problema("SIN_MODALIDAD",null,"Elegí al menos una modalidad real de entrega."));
@@ -149,16 +149,17 @@ public class EntregaConfiguracionService {
             if(retiro||!opciones.isEmpty())avisos.add("No se ofrecerá envío a domicilio. "+motivo);else problemas.add(new Problema("COBERTURA_ENVIO_PENDIENTE",null,motivo));}
         if(e.modalidades().contains(Modalidad.RETIRO_PUNTO_ENTREGA)) {
             var origenes=new HashSet<UUID>();for(var sucursal:operativas)origenes.add(sucursal.codigo());
-            boolean preparado=e.puntos().stream().flatMap(p->p.sucursales().stream()).anyMatch(r->r.habilitado()&&origenes.contains(r.sucursal())&&(e.casaMatriz()==null||e.casaMatriz().equals(r.sucursal()))&&r.franjas().stream().anyMatch(f->f.habilitada()&&f.capacidadPedidos()>0));
+            boolean preparado=e.puntos().stream().flatMap(p->p.sucursales().stream()).anyMatch(r->r.habilitado()&&origenes.contains(r.sucursal())&&r.franjas().stream().anyMatch(f->f.habilitada()&&f.capacidadPedidos()>0));
             String motivo=!preparado?(e.puntos().isEmpty()?"Agregá un punto con origen, costo y franjas de cupo positivo.":"Falta una relación habilitada desde una sucursal operativa con una franja habilitada y cupo positivo.")
                 :opciones.isEmpty()?"Habilitá temporalmente al menos un punto utilizable desde Disponibilidad de puntos.":null;
-            if(motivo!=null){if(retiro||(envio&&cobertura))avisos.add("No se ofrecerán puntos de entrega. "+motivo+" Las otras modalidades utilizables pueden seguir disponibles.");else problemas.add(new Problema(!preparado?"PUNTOS_PENDIENTES":"DISPONIBILIDAD_PUNTO_PENDIENTE",null,motivo));}
+            if(motivo!=null){if(e.puntos().isEmpty()||retiro||(envio&&cobertura))avisos.add("No se ofrecerán puntos de entrega. "+motivo+" Las otras modalidades utilizables pueden seguir disponibles.");else problemas.add(new Problema(!preparado?"PUNTOS_PENDIENTES":"DISPONIBILIDAD_PUNTO_PENDIENTE",null,motivo));}
 
         }
         if(operativas.isEmpty())problemas.add(new Problema("SIN_SUCURSAL_OPERATIVA",null,"Creá al menos una sucursal activa si querés ofrecer atención o retiro en una ubicación física."));
         for(var sucursal:operativas){
             var horario=e.horariosPorSucursal().stream().filter(h->h.sucursal().equals(sucursal.codigo())).findFirst().orElse(null);
-            if(legado||sucursal.codigo().equals(e.casaMatriz()))problemas.addAll(problemasCalendario(horario,sucursal.codigo(),sucursal.nombre()));
+            boolean origenPunto=e.puntos().stream().flatMap(p->p.sucursales().stream()).anyMatch(r->r.habilitado()&&r.sucursal().equals(sucursal.codigo()));
+            if(legado||sucursal.codigo().equals(e.casaMatriz())||origenPunto)problemas.addAll(problemasCalendario(horario,sucursal.codigo(),sucursal.nombre()));
             if(retiro&&horario!=null&&(legado||sucursal.codigo().equals(e.casaMatriz())||!horario.franjasRetiro().isEmpty())){
                 if(!horario.retiroUtilizable())problemas.add(new Problema("RETIRO_SIN_FRANJAS_VALIDAS",sucursal.codigo(),"Configurá al menos una franja de retiro habilitada con cupo positivo en "+sucursal.nombre()+"."));
                 if(horario.retirosFueraHorarioOperativo())avisos.add(sucursal.nombre()+": producción cerrada · retiros habilitados fuera del horario de producción. Se entregan pedidos listos y no se cuentan horas de preparación. Confirmá que haya personal para entregar.");
@@ -174,10 +175,17 @@ public class EntregaConfiguracionService {
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public EvaluadorCalendario.Simulacion simular(UUID codigo,SimularEntrega input,String correo,int minimoServiciosMinutos) {
         configuracion.propietario(correo);var b=configuracion.cargar(codigo);editable(b,input.version());
-        return calcular(b,input,minimoServiciosMinutos);
+        return calcular(new RedPuntosRepositorio(jdbc).aplicar(b),input,minimoServiciosMinutos);
     }
-    List<PuntoDisponible> puntosCotizacion(ConfiguracionService.Borrador b){return opciones(b.entrega(),operativas(id(b.codigoPublico())));}
+    List<PuntoDisponible> puntosCotizacion(ConfiguracionService.Borrador b){
+        var pausadas=new HashSet<UUID>();
+        jdbc.query("SELECT s.codigo_publico FROM lamontana.disponibilidad_sucursal d JOIN lamontana.sucursal s USING(id_sucursal) WHERE d.estado='PAUSADA'",r->{pausadas.add(r.getObject(1,UUID.class));});
+        return opciones(b.entrega(),operativas(id(b.codigoPublico()))).stream().filter(p->!pausadas.contains(p.sucursal())).toList();
+    }
     EvaluadorCalendario.Simulacion calcular(ConfiguracionService.Borrador b,SimularEntrega input,int minimoServiciosMinutos){
+        return calcular(b,input,minimoServiciosMinutos,false);
+    }
+    EvaluadorCalendario.Simulacion calcular(ConfiguracionService.Borrador b,SimularEntrega input,int minimoServiciosMinutos,boolean mostrador){
         var e=b.entrega();UUID codigo=b.codigoPublico();
         exigir(input.recibidoEn()!=null&&input.sucursal()!=null&&input.modalidad()!=null,"Completá sucursal, modalidad y fecha de recepción.");
         if(!e.modalidades().contains(input.modalidad()))throw conflicto("La modalidad ya no está habilitada en esta configuración.");
@@ -187,19 +195,18 @@ public class EntregaConfiguracionService {
         if(operativa.isEmpty())throw conflicto("La ubicación usada para calcular preparación y entrega debe ser una sucursal activa con calendario operativo.");
         boolean legado=e.casaMatriz()==null&&b.estado().equals("ACTIVA");
         if(!legado&&(e.casaMatriz()==null||!e.matrizConfirmada()))throw conflicto("Seleccioná y confirmá la casa matriz de este borrador antes de simular o aplicar sus plazos.");
-        UUID origen=e.casaMatriz()==null?input.sucursal():e.casaMatriz();
-        // El contrato cliente heredado conserva el origen para puntos. El nuevo flujo global lo resolverá internamente.
-        if(input.modalidad()==Modalidad.RETIRO_PUNTO_ENTREGA&&e.casaMatriz()!=null&&!input.sucursal().equals(origen))throw conflicto("El punto debe cotizarse desde la casa matriz configurada. Actualizá la cotización antes de confirmar.");
+        UUID origen=input.sucursal();
+        if(b.estado().equals("ACTIVA"))DisponibilidadSucursalService.exigirAtencion(jdbc,input.sucursal());
         if(sucursales.stream().noneMatch(s->s.codigo().equals(origen)))throw conflicto("La casa matriz debe permanecer activa.");
         var horario=e.horariosPorSucursal().stream().filter(h->h.sucursal().equals(origen)).findFirst().orElse(null);
         var horarioRetiro=e.horariosPorSucursal().stream().filter(h->h.sucursal().equals(input.sucursal())).findFirst().orElse(null);
         var errores=problemasCalendario(horario,origen,"la casa matriz");if(!errores.isEmpty())throw conflicto(errores.get(0).mensaje());
-        boolean traslado=CasaMatriz.requiereTraslado(e.casaMatriz(),input.sucursal(),input.modalidad());
+        boolean traslado=!mostrador&&CasaMatriz.requiereTraslado(e.casaMatriz(),input.sucursal(),input.modalidad());
         if(e.preparacionHoras()==null||(traslado&&e.trasladoHoras()==null))throw conflicto("Completá y guardá los tiempos estimados de la modalidad antes de simular.");
         PuntoDisponible opcion=null;PuntosRepositorio.Punto punto=null;
         if(input.modalidad()==Modalidad.RETIRO_PUNTO_ENTREGA){
             punto=e.puntos().stream().filter(p->p.codigoPublico().equals(input.punto())).findFirst().orElseThrow(()->new ResponseStatusException(HttpStatus.BAD_REQUEST,"El punto no pertenece a esta configuración."));
-            opcion=opciones(e,sucursales).stream().filter(p->p.punto().equals(input.punto())&&p.sucursal().equals(origen)).findFirst().orElseThrow(()->conflicto("El punto ya no está disponible desde la casa matriz. Revisá su disponibilidad temporal, relación habilitada y franjas con cupo positivo."));
+            opcion=opciones(e,sucursales).stream().filter(p->p.punto().equals(input.punto())&&p.sucursal().equals(origen)).findFirst().orElseThrow(()->conflicto("El punto no está disponible desde esta sucursal. Revisá la ruta habilitada y las franjas con cupo."));
         }
         var resultado=evaluador.evaluar(b.version(),horario,e.preparacionHoras(),e.trasladoHoras(),input.modalidad()==Modalidad.RETIRO_SUCURSAL&&traslado?Modalidad.RETIRO_PUNTO_ENTREGA:input.modalidad(),input.recibidoEn(),minimoServiciosMinutos);
         if(input.modalidad()==Modalidad.ENVIO_DOMICILIO){
@@ -234,9 +241,9 @@ public class EntregaConfiguracionService {
         if(!entrega.modalidades().contains(Modalidad.RETIRO_PUNTO_ENTREGA))return List.of();
         var habilitados=new HashMap<UUID,Long>();jdbc.query("SELECT p.codigo_publico,d.version FROM lamontana.disponibilidad_punto_entrega d JOIN lamontana.punto_entrega p USING(id_punto_entrega) WHERE d.estado='HABILITADO'",rs->{habilitados.put(rs.getObject(1,UUID.class),rs.getLong(2));});
         var origenes=new HashSet<UUID>();for(var sucursal:sucursales)origenes.add(sucursal.codigo());var opciones=new ArrayList<PuntoDisponible>();
-        for(var p:entrega.puntos())if(habilitados.containsKey(p.codigoPublico()))for(var r:p.sucursales())if(r.habilitado()&&origenes.contains(r.sucursal())&&(entrega.casaMatriz()==null||entrega.casaMatriz().equals(r.sucursal()))&&r.franjas().stream().anyMatch(f->f.habilitada()&&f.capacidadPedidos()>0))
-            opciones.add(new PuntoDisponible(p.codigoPublico(),r.sucursal(),p.nombre(),p.zonaHoraria(),r.costo(),habilitados.get(p.codigoPublico())));
-        return List.copyOf(opciones);
+        for(var p:entrega.puntos())if(habilitados.containsKey(p.codigoPublico()))for(var r:p.sucursales())if(r.habilitado()&&origenes.contains(r.sucursal())&&r.franjas().stream().anyMatch(f->f.habilitada()&&f.capacidadPedidos()>0))
+            opciones.add(new PuntoDisponible(p.codigoPublico(),r.sucursal(),r.prioridad(),p.nombre(),p.zonaHoraria(),r.costo(),habilitados.get(p.codigoPublico())));
+        return opciones.stream().sorted(Comparator.comparing(PuntoDisponible::punto).thenComparingInt(PuntoDisponible::prioridad).thenComparing(PuntoDisponible::sucursal)).toList();
     }
 
     private List<Problema> problemasCalendario(EntregaRepositorio.Horario horario,UUID codigo,String nombre) {

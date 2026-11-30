@@ -42,7 +42,7 @@ export default async function AccessPage({searchParams}: {searchParams: Promise<
   const tutorial = query.tutorial === "1" && !requestedCard;
   const [session, setup, status, card] = await Promise.all([getSession(), getSetupState(), tutorial ? null : getSystemStatus(), getPublishedCard(query.ficha)]);
   if (session.state === "authenticated") redirect(accessDestination(session.profile, requestedCard, tutorial));
-  return <IdentityShell access title="Ingresá a La Montaña" description={card ? `Para cotizar «${card.nombre}» necesitás una cuenta de cliente.` : tutorial ? "Ingresá con tu cuenta para abrir tu tutorial de práctica." : "Accedé con tu correo y contraseña."}>
+  return <IdentityShell access title="Ingresá a La Montaña" description={card ? `Para cotizar «${card.nombre}» necesitás una cuenta de cliente.` : tutorial ? "Ingresá con tu cuenta para abrir tu tutorial de práctica." : "Accedé con tu usuario o correo y contraseña."}>
     {(!setup || session.state === "unavailable") && <p className="form-message error-message" role="alert">No pudimos verificar el estado del sistema. Si intentás ingresar, volveremos a comprobar la conexión.</p>}
     {setup?.requierePropietario ? <><p className="form-message error-message" role="alert">{installationRequired}</p><a className="refresh" href="/instalacion">Preparar instalación</a></> : <>{status?.ok&&!status.data.operacionDisponible&&<p className="empty-note">{operationPending}</p>}<LoginForm tutorial={tutorial} card={requestedCard} invite={query.alta === "1"}/></>}
   </IdentityShell>;

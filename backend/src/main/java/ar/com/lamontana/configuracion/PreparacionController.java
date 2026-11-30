@@ -73,7 +73,7 @@ public class PreparacionController {
         boolean catalogoListo=precios&&bloqueos.stream().noneMatch(h->h.fase()==0);
         pasos.add(new Paso("catalogo","Servicios y precios",catalogoListo,catalogoListo?"Revisión comercial vigente":"Pendiente",detalle(bloqueos,List.of(0),"Cargá servicios, formatos y papeles y publicá sus tarifas. Los precios se administran por separado de la configuración operativa."),"/administracion/catalogo",false));
         agregar(pasos,"modelo","Modelo y pagos",b!=null&&b.modelo()!=null&&b.pagos()!=null,bloqueos,List.of(2,3),guardada,"Definí aprobación, medios de pago, vigencia y reglas de seña.");
-        agregar(pasos,"recursos","Capacidades de producción",b!=null&&b.recursos().metodoAsignacion()!=null,bloqueos,List.of(4),guardada,"Registrá las impresoras globales de la imprenta y confirmá la asignación manual. La ubicación interna es opcional.");
+        agregar(pasos,"recursos","Capacidades de producción",b!=null&&b.recursos().metodoAsignacion()!=null,bloqueos,List.of(4),guardada,"Registrá cada impresora en su sucursal productiva y confirmá la asignación manual.");
         agregar(pasos,"entrega","Horarios y entregas",b!=null,bloqueos,List.of(5),guardada,"Guardá tiempos, horarios, modalidades y sus franjas o destinos.");
         boolean lista=r!=null&&r.bloqueos()==0;
         pasos.add(new Paso("activacion","Revisar y activar",activa&&lista,activa?(lista?"Activa":"Activa · requiere atención"):"Pendiente",activa?(lista?"La versión vigente permite operar. Los nuevos borradores no la reemplazan hasta activarlos.":"Hay condiciones actuales que requieren revisión. Corregí los pasos señalados; los pedidos existentes conservan sus condiciones."):lista?"El contenido supera la revisión. Falta autorizar su activación en el paso 7.":"Completá los pasos anteriores, revisá y autorizá la activación. Guardar no habilita pedidos.","/administracion/configuracion",false));
@@ -95,7 +95,7 @@ public class PreparacionController {
         var pendientes=new ArrayList<String>();
         int fase=guia.faseDisponible();
         bloqueos.stream().filter(h->h.fase()==fase||fase==4&&h.fase()==0).map(RevisionConfiguracionService.Hallazgo::mensaje).distinct().forEach(pendientes::add);
-        if(fase==4&&b!=null&&b.recursos().metodoAsignacion()==null)pendientes.add("Confirmá la asignación manual para el parque global de impresoras.");
+        if(fase==4&&b!=null&&b.recursos().metodoAsignacion()==null)pendientes.add("Confirmá la asignación manual para el parque de impresoras por sucursal.");
         if(fase==5&&r!=null)r.hallazgos().stream().filter(h->h.codigo().equals("MODALIDAD_SIN_DESTINO")).map(RevisionConfiguracionService.Hallazgo::mensaje).forEach(pendientes::add);
         guia=new GuiaInstalacion.Estado(guia.primeraInstalacion(),guia.faseDisponible(),guia.versionBorrador(),guia.etapas(),List.copyOf(pendientes));
         return new Preparacion(origen,b==null?null:b.numero(),activa,estado.borrador()==null?null:estado.borrador().numero(),List.copyOf(pasos),guia);

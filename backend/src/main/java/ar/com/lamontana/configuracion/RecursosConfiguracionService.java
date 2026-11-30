@@ -71,16 +71,16 @@ public class RecursosConfiguracionService {
     private final CopiaParametrosConfiguracion copias;
     public RecursosConfiguracionService(JdbcTemplate jdbc,ConfiguracionService configuracion,CopiaParametrosConfiguracion copias){this.jdbc=jdbc;this.configuracion=configuracion;this.copias=copias;}
 
-    /** Recupera sólo equipos en un borrador vacío; conserva el resto de sus decisiones. */
+    /** Completa equipos faltantes; conserva cada identidad y las decisiones del borrador. */
     @Transactional public ConfiguracionService.Borrador recuperarVigentes(UUID codigo,RecuperarImpresoras input,String correo){
         configuracion.bloquear();long actor=configuracion.propietario(correo);
         String huella=configuracion.huella(Map.of("accion","RECUPERAR_IMPRESORAS","borrador",codigo,"solicitud",input));
         var repetido=configuracion.reintento(input.operacion(),"GUARDAR_RECURSOS",codigo,actor,huella);if(repetido!=null)return repetido;
         var actual=editable(codigo,input.version());
-        if(!actual.recursos().impresoras().isEmpty())throw conflicto("Este borrador ya tiene impresoras. Se conservan sus equipos y cambios; no se reemplazan al recuperar.");
         var activa=configuracion.activa();
         if(activa==null||activa.configuracion().recursos().impresoras().isEmpty())throw conflicto("La configuración vigente no tiene impresoras para recuperar.");
-        var origen=activa.configuracion();copias.copiarImpresoras(id(origen.codigoPublico()),id(codigo));
+        var origen=activa.configuracion();int agregadas=copias.completarImpresoras(id(origen.codigoPublico()),id(codigo));
+        if(agregadas==0)throw conflicto("Todas las impresoras vigentes ya están incluidas en este borrador.");
         return terminar(codigo,actual,input.operacion(),"GUARDAR_RECURSOS",actor,huella,"RECURSOS_CONFIGURADOS",origen.codigoPublico(),"Impresoras recuperadas de V"+origen.numero()+"; se conservan sus identidades y el resto del borrador.");
     }
 
@@ -164,9 +164,9 @@ public class RecursosConfiguracionService {
     private long id(UUID codigo){return jdbc.queryForObject("SELECT id_configuracion_version FROM lamontana.configuracion_version WHERE codigo_publico=?",Long.class,codigo);}
     private void registrarTransicion(long config,long version,String anterior,String nuevo){jdbc.update("UPDATE lamontana.evento_configuracion SET estado_anterior=?,estado_nuevo=? WHERE id_configuracion_version=? AND version=? AND tipo IN ('IMPRESORA_CREADA','IMPRESORA_ESTADO_CAMBIADO','IMPRESORA_RETIRADA')",anterior,nuevo,config,version);}
     private Long ubicacion(UUID codigo) {
-        if(codigo==null)return null;
-        var filas=jdbc.query("SELECT id_sucursal FROM lamontana.sucursal WHERE codigo_publico=? FOR SHARE",(rs,row)->rs.getLong(1),codigo);
-        if(filas.isEmpty())throw invalido("La ubicación interna seleccionada no existe.");return filas.get(0);
+        if(codigo==null)throw invalido("Elegí la sucursal productiva de la impresora.");
+        var filas=jdbc.query("SELECT id_sucursal FROM lamontana.sucursal WHERE codigo_publico=? AND estado='ACTIVA' FOR SHARE",(rs,row)->rs.getLong(1),codigo);
+        if(filas.isEmpty())throw invalido("La sucursal productiva seleccionada no existe o está desactivada.");return filas.get(0);
     }
     private long referencia(String tabla,UUID codigo) {
         // Sólo se invoca con nombres internos constantes; los UUID se parametrizan.
