@@ -77,13 +77,25 @@ public class IdentidadService implements UserDetailsService {
         if (!MessageDigest.isEqual(setupToken.getBytes(StandardCharsets.UTF_8), alta.token().getBytes(StandardCharsets.UTF_8))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "El token de instalación no es válido.");
         }
+        String correo = normalizar(alta.correo());
+        if (SoporteService.CORREO_CANONICO.equals(correo)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ese correo está reservado para Asistencia de YG Soluciones. Usá el correo del propietario.");
+        }
         Long id = jdbc.queryForObject("""
                 INSERT INTO lamontana.usuario
                   (codigo_publico,id_rol,correo,hash_contrasena,nombre,apellido,estado,es_administrador_propietario)
                 VALUES (?,(SELECT id_rol FROM lamontana.rol WHERE codigo='ADMIN_ADMIN'),?,?,?,?, 'ACTIVO',true)
                 RETURNING id_usuario
-                """, Long.class, UUID.randomUUID(), normalizar(alta.correo()), encoder.encode(alta.contrasena()), alta.nombre().strip(), alta.apellido().strip());
-        jdbc.execute("SELECT lamontana.reservar_soporte()");
+                """, Long.class, UUID.randomUUID(), correo, encoder.encode(alta.contrasena()), alta.nombre().strip(), alta.apellido().strip());
+        int reservada = jdbc.update("""
+                INSERT INTO lamontana.usuario
+                  (codigo_publico,id_rol,correo,hash_contrasena,nombre,apellido,estado,es_soporte,soporte_sin_configurar)
+                VALUES (?,(SELECT id_rol FROM lamontana.rol WHERE codigo='ADMIN_ADMIN'),?,?,'Soporte','YG Soluciones','DESACTIVADO',true,true)
+                ON CONFLICT DO NOTHING
+                """, UUID.randomUUID(), SoporteService.CORREO_CANONICO, encoder.encode("12345678"));
+        if (reservada != 1) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "No se pudo reservar la identidad de Asistencia de YG Soluciones. Revisá si ese correo ya pertenece a una cuenta.");
+        }
         jdbc.update("UPDATE lamontana.inicializacion_sistema SET completada_en=now(),id_usuario_propietario=? WHERE unica", id);
         jdbc.update("INSERT INTO lamontana.evento_acceso (tipo,id_usuario) VALUES ('ALTA_PROPIETARIO',?)", id);
     }

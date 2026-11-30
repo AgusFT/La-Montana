@@ -1,10 +1,10 @@
 "use strict";
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const token=location.hash.slice(1);history.replaceState(null,"",location.pathname);
-const titulos={equipo:"Verificar equipo",destino:"Elegir instalación",opciones:"Modo y acceso",propietario:"Propietario",soporte:"Soporte",operacion:"Elegir operación",respaldo:"Respaldo",revision:"Revisar y ejecutar",red:"Acceso de red","standard-config":"Dominio y correo","standard-arranque":"Arranque automático","standard-publico":"Acceso público","standard-correo":"Probar correo",resultado:"Resultado"};
+const titulos={equipo:"Verificar equipo",destino:"Elegir instalación",opciones:"Modo y acceso",propietario:"Propietario",operacion:"Elegir operación",respaldo:"Respaldo",revision:"Revisar y ejecutar",red:"Acceso de red","standard-config":"Dominio y correo","standard-arranque":"Arranque automático","standard-publico":"Acceso público","standard-correo":"Probar correo",resultado:"Resultado"};
 const completos=new Set();let actual="equipo",app=null,carpeta="",versionApp="",sistema="",flujo="nueva",ejecutado=false,ocupado=false,cerrado=false;
 let directorioEditado=false;
-const nuevos=["opciones","propietario","soporte","revision"];
+const nuevos=["opciones","propietario","revision"];
 function incompleta(){return app?.existe&&["PREPARADA","CUENTAS_PENDIENTES"].includes(app.estado);}
 function modo(){return app?.existe?app.modo:$("#modo").value;}
 function necesitaRed(){return modo()==="STANDARD"||(app?.existe?app.bind&&app.bind!=="127.0.0.1":$("#lan").checked);}
@@ -38,10 +38,6 @@ function mostrarModo(){
  $("#descripcion-modo").textContent=valor==="DESARROLLO"?"Pruebas en esta PC, correos en Mailpit y simulaciones identificadas. No publica la aplicación en Internet.":"Alojamiento público con datos nuevos, HTTPS y correo real. Si falta conexión, las comprobaciones quedan pendientes.";
  if(app?.existe)$("#modo").disabled=true;
 }
-function mostrarSoporte(){
- const crear=$("#crear-soporte").checked;$("#datos-soporte").hidden=!crear;
- for(const n of $$("#datos-soporte input")){n.disabled=!crear||ejecutado;if(!crear){n.value="";n.setCustomValidity("");n.removeAttribute("aria-invalid");}}
-}
 function render(){
  const r=ruta();if(!r.includes(actual))actual=r.find(p=>!completos.has(p))||"resultado";
  $$('[data-paso]').forEach(n=>n.hidden=n.dataset.paso!==actual);
@@ -67,13 +63,14 @@ function validoFormulario(id){
   if(f.disabled)continue;
   f.setCustomValidity("");if(f.required&&!f.value.trim())f.setCustomValidity("Completá este campo.");
   if(f.type==="password"&&(f.value.length<12||f.value.length>128))f.setCustomValidity("Usá entre 12 y 128 caracteres.");
+  if(f.id==="confirmar-clave-propietario"&&f.value!==$('[name="propietario.contrasena"]').value)f.setCustomValidity("Las contraseñas deben coincidir.");
   const ok=f.checkValidity();f.setAttribute("aria-invalid",String(!ok));if(!ok&&!primero)primero=f;
  }
  if(primero){primero.focus();primero.reportValidity();return false;}return true;
 }
 function validar(){
  if(completos.has(actual)&&ejecutado&&nuevos.includes(actual))return true;
- if(["opciones","propietario","soporte","respaldo"].includes(actual)){
+ if(["opciones","propietario","respaldo"].includes(actual)){
   if(!validoFormulario(actual))return false;
   if(actual==="respaldo"&&!rutaAbsoluta(datos("respaldo").respaldo))throw new Error("Ingresá la ruta completa de una carpeta de respaldos.");
   if(actual==="opciones"&&$("#lan").checked&&modo()==="DESARROLLO"&&!/^\d{1,3}(\.\d{1,3}){3}$/.test($("#ipLan").value))throw new Error("Ingresá una IP de la red local, por ejemplo 192.168.1.10. El servidor comprobará que pertenezca a esta PC.");
@@ -97,9 +94,9 @@ function revision(){
  agregar("Carpeta",carpeta);agregar("Aplicación incluida",versionApp);agregar("Modo",modo()==="STANDARD"?"Standard":"Desarrollo");
  if(flujo==="nueva"){
   agregar("Operación",incompleta()?"Completar instalación inicial":"Instalar y crear cuentas");
-  agregar("Propietario",datos("propietario")["propietario.correo"]||"Datos enviados");agregar("SOPORTE",$("#crear-soporte").checked?(datos("soporte")["soporte.correo"]||"Datos enviados"):"Identidad reservada. Podés definir el acceso después desde la app");
+  agregar("Propietario",datos("propietario")["propietario.correo"]||"Datos enviados");agregar("Asistencia de YG Soluciones","SoporteYG@yg-soluciones.com queda reservada y bloqueada.");
   $("#ejecutar").textContent=ejecutado?"Instalación completada":"Instalar y crear cuentas";
-  $("#revision-aviso").textContent=$("#crear-soporte").checked?"Se preparará la aplicación y se crearán las cuentas pendientes. El acceso de SOPORTE queda bloqueado hasta su autorización desde la app.":"Se preparará la aplicación con el propietario. La identidad de soporte quedará reservada y bloqueada.";
+  $("#revision-aviso").textContent="El propietario podrá configurar la contraseña técnica y autorizar intervenciones desde Asistencia de YG Soluciones.";
  }else{
   agregar("Operación",$("#operacion-elegida").value==="reparar"?"Reparar":"Actualizar");agregar("Respaldo",datos("respaldo").respaldo||"—");
   $("#ejecutar").textContent=ejecutado?"Mantenimiento completado":"Respaldar y ejecutar mantenimiento";
@@ -134,9 +131,9 @@ $("#seleccionar").onclick=()=>accion(async()=>{
  for(const id of nuevos.filter(x=>x!=="revision"))$$(`#${id} input,#${id} select`).forEach(n=>n.disabled=false);
  $("#opcion-acceso").hidden=!app.existe||!(app.modo==="STANDARD"||app.bind&&app.bind!=="127.0.0.1");
  if(app.existe){$("#modo").value=app.modo;$("#puerto").value=app.puerto||3000;$("#lan").checked=!!app.bind&&app.bind!=="127.0.0.1";$("#ipLan").value=app.bind||"";}
- mostrarModo();mostrarSoporte();completos.add("destino");await refrescar();mensaje("Carpeta examinada. Revisá lo detectado y continuá.");
+ mostrarModo();completos.add("destino");await refrescar();mensaje("Carpeta examinada. Revisá lo detectado y continuá.");
 });
-$("#directorio").oninput=()=>{directorioEditado=true;if(carpeta||app){invalidar("destino");carpeta="";app=null;ejecutado=false;flujo="nueva";limpiarClaves();$("#resumen").replaceChildren();for(const id of nuevos.filter(x=>x!=="revision"))$$("#"+id+" input,#"+id+" select").forEach(n=>n.disabled=false);mostrarModo();mostrarSoporte();render();}};
+$("#directorio").oninput=()=>{directorioEditado=true;if(carpeta||app){invalidar("destino");carpeta="";app=null;ejecutado=false;flujo="nueva";limpiarClaves();$("#resumen").replaceChildren();for(const id of nuevos.filter(x=>x!=="revision"))$$("#"+id+" input,#"+id+" select").forEach(n=>n.disabled=false);mostrarModo();render();}};
 function elegirDirectorio(dir){$("#directorio").value=dir;$("#directorio").dispatchEvent(new Event("input",{bubbles:true}));mensaje("Carpeta elegida. Pulsá «Comprobar carpeta» para revisar su contenido.");}
 function mostrarBusqueda(v){
  const info=$("#busqueda-estado");info.hidden=false;
@@ -174,7 +171,7 @@ $("#buscar-instalaciones").onclick=()=>accion(()=>tareaCarpetas("buscar",{}));
 $("#ampliar-busqueda").onclick=()=>accion(async()=>{const v=await tareaCarpetas("examinar",{directorio:$("#directorio").value});if(v.estado==="COMPLETADO")await tareaCarpetas("buscar",{raiz:v.directorio});});
 $("#cancelar-carpetas").onclick=async()=>{const b=$("#cancelar-carpetas");b.disabled=true;try{await api("carpetas/cancelar",{});}catch(e){mensaje(e.message,true);b.disabled=false;}};
 
-for(const id of ["opciones","propietario","soporte","operacion","respaldo"])$("#"+id).addEventListener("input",()=>{if(id==="opciones")mostrarModo();if(id==="soporte")mostrarSoporte();invalidar(id);});
+for(const id of ["opciones","propietario","operacion","respaldo"])$("#"+id).addEventListener("input",()=>{if(id==="opciones")mostrarModo();invalidar(id);});
 for(const f of $$("form[novalidate]"))f.onsubmit=e=>{e.preventDefault();siguiente();};
 $("#modo").onchange=()=>{mostrarModo();invalidar("opciones");};$("#lan").onchange=()=>{mostrarModo();invalidar("opciones");};
 $("#operacion-elegida").onchange=()=>{ejecutado=false;invalidar("operacion");};
@@ -186,11 +183,11 @@ $("#ejecutar").onclick=()=>accion(async()=>{
  let data,path;
  if(flujo==="nueva"){
   for(const id of nuevos.filter(x=>x!=="revision"))if(!validoFormulario(id)){actual=id;throw new Error("Revisá los campos del paso indicado.");}
-  data={...datos("opciones"),...datos("propietario"),...datos("soporte"),modo:modo()};path="instalar";
+  data={...datos("opciones"),...datos("propietario"),modo:modo()};path="instalar";
  }else{data={...datos("operacion"),...datos("respaldo")};path="mantener";}
  limpiarClaves();
  try{await ejecutar(path,data);ejecutado=true;completos.add("revision");mensaje("Operación completada. Podés continuar con las comprobaciones finales.");}
- catch(e){await refrescar().catch(()=>{});if(flujo==="nueva"){completos.delete("propietario");completos.delete("soporte");completos.delete("revision");actual="propietario";}throw e;}
+ catch(e){await refrescar().catch(()=>{});if(flujo==="nueva"){completos.delete("propietario");completos.delete("revision");actual="propietario";}throw e;}
 });
 for(const b of $$('[data-sistema]'))b.onclick=()=>accion(async()=>{await ejecutar("sistema",{accion:b.dataset.sistema});if(b.dataset.sistema==="red")completos.add("red");mensaje("Operación de sistema completada. Revisá el estado para continuar.");});
 $("#probar-publico").onclick=()=>accion(()=>ejecutar("publico/iniciar",{}));
@@ -210,7 +207,6 @@ const ayudas={
  lan:["Red local (LAN)","Permite que otros equipos de la misma red accedan a La Montaña. Requiere la IP local de esta PC y configurar su firewall en un paso posterior. No publica la app en Internet."],
  ip:["Dirección IP local","Identifica a esta PC dentro de tu red, por ejemplo 192.168.1.10. Debe pertenecer a una interfaz de esta computadora. Si cambia, el acceso puede dejar de funcionar hasta revisar la configuración."],
  propietario:["Propietario","Es la cuenta responsable del negocio. Usá un correo propio y una contraseña segura; esos datos se usarán para ingresar a La Montaña. Navegar por estos pasos todavía no crea la cuenta."],
- soporte:["SOPORTE de YG-Soluciones","La identidad de soporte se reserva al registrar al propietario. Como propietario, podés definir sus credenciales ahora o después en Administración → Asistencia de YG Soluciones. El acceso queda bloqueado hasta que autorices una intervención por hasta 24 horas. Podés revocarla en cualquier momento; sus acciones se auditan. No concede control remoto de esta PC."],
  mantenimiento:["Reparar o actualizar","Reparar repone componentes de la misma versión. Actualizar usa la versión de app incluida en este paquete, que debe ser posterior. Ambas operaciones conservan datos y exigen respaldo previo; no rebajan versiones."],
  respaldo:["Respaldo bruto","Es una copia de datos, archivos, configuración e imágenes con los servicios detenidos. Incluye credenciales: guardala en una carpeta privada fuera de la app. Se comprueba su integridad, pero esta versión aún no incorpora un procedimiento de restauración."],
  red:["Firewall y acceso","El firewall controla las conexiones que entran a la computadora. Esta acción habilita únicamente los puertos del acceso elegido; en Windows también prepara su reenvío a WSL2. No cambia tu router ni la configuración DNS."],

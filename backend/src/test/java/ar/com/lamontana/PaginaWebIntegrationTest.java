@@ -166,8 +166,8 @@ class PaginaWebIntegrationTest {
         status(mutar(empleado,"PUT","/api/admin/pagina-web/borrador",cambio),409);
         status(mutar(empleado,"POST","/api/admin/pagina-web/publicar",publicarDatos(nuevaVersion)),403);
 
-        String correoSoporte = "soporte-web@example.test";
-        status(mutar(admin,"POST","/api/admin/soporte",Map.of("contrasenaActual",PASSWORD,"nombre","Soporte","apellido","Sitio","correo",correoSoporte,"contrasena",PASSWORD)),200);
+        String correoSoporte = "SoporteYG@yg-soluciones.com";
+        status(mutar(admin,"POST","/api/admin/soporte",Map.of("contrasenaActual",PASSWORD,"contrasena",PASSWORD)),200);
         status(mutar(admin,"POST","/api/admin/soporte/autorizar",Map.of("contrasena",PASSWORD,"motivo","Revisar la portada","horas",1)),200);
         var soporte = cliente();login(soporte,correoSoporte);
         var vistaSoporte = JSON.readTree(get(soporte,"/api/admin/pagina-web").body());

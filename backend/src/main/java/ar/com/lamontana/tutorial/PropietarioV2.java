@@ -125,7 +125,7 @@ final class PropietarioV2 {
                 elegir("personalPermiso", "Gestionar pedidos", "Registrar cobros"))),
         capitulo("identidad",
             grupo("identidadLista",
-                texto("webNombre", "Pliego Sur"),
+                texto("webNombre", "Imprenta Ejemplo"),
                 texto("webContacto", "Taller Sur"),
                 texto("webWhatsapp", "5491100000000"),
                 libre("webPortada", "Muestras del taller", "Papelería del taller"),

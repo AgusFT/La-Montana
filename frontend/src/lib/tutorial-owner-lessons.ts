@@ -122,9 +122,9 @@ export const ownerChapters: Chapter[] = [
   {id:"identidad",title:"Preparar identidad, contacto y fotos",path:"Administración › Página de la imprenta · Complemento opcional",
     intro:"La guía empieza con una vidriera genérica. En su borrador vas a cargar el nombre público, un contacto de práctica y las imágenes que verá el visitante.",
     groups:[{key:"identidadLista",title:"Portada y contacto",intro:"Usá exclusivamente los datos de muestra. El nombre público y el WhatsApp se administran en esta pantalla.",
-      fields:[sample("webNombre","Nombre público","Nombre de la imprenta ficticia.","Pliego Sur"),sample("webContacto","Texto de contacto","Nombre público del lugar de atención.",branch),sample("webWhatsapp","WhatsApp de muestra","Número ficticio sin enlace externo.","5491100000000"),
+      fields:[sample("webNombre","Nombre público","Nombre de la imprenta ficticia.","Imprenta Ejemplo"),sample("webContacto","Texto de contacto","Nombre público del lugar de atención.",branch),sample("webWhatsapp","WhatsApp de muestra","Número ficticio sin enlace externo.","5491100000000"),
         {...choice("webPortada","Foto de portada","Elegí una de las fotos de la biblioteca.", "Muestras del taller","Papelería del taller"), anyOption:true},{...choice("webFoto","Foto de la ficha","Elegí una foto de los servicios de impresión.","Muestra de impresos","Muestra de papel"), anyOption:true}],
-      action:"Guardar borrador de identidad",result:"La vista previa muestra el nombre Pliego Sur, el contacto de la sucursal Taller Sur y sus fotos. La portada pública de ejemplo sigue mostrando la presentación genérica."}]},
+      action:"Guardar borrador de identidad",result:"La vista previa muestra el nombre Imprenta Ejemplo, el contacto de la sucursal Taller Sur y sus fotos. La portada pública de ejemplo sigue mostrando la presentación genérica."}]},
   {id:"catalogo",title:"Vincular las fichas a sus precios",path:"Administración › Página de la imprenta › Catálogo público",
     intro:"La descripción y la imagen pertenecen a la ficha. Su precio se consulta en la tarifa vigente cada vez que se abre la página.",
     groups:[{key:"catalogoListo",title:"Ficha de impresiones",intro:"Publicarás dos fichas. Impresiones tiene precio base y Folletos se ofrece a consulta.",
@@ -197,7 +197,7 @@ export const ownerFieldSegments: Record<string, FieldSegment[]> = {
   tableroLeido: [block("tablero-leido","tableroActualizar","Comprobar la información del pedido","Un **guion** pide volver a consultar el dato. Para conocer el dinero acreditado, abrí el **detalle de pagos**. El importe del trabajo y el cobro son datos diferentes.")],
   personalListo: [block("personal-listo","personalSede","Qué tareas puede hacer la empleada","Elegí **Taller Sur** para indicar el lugar de trabajo. El permiso **Gestionar pedidos** habilita la revisión de archivos de esa sucursal.")],
   identidadLista: [
-    block("nombre-contacto","webNombre","Cómo te encuentra el visitante","Usá **Pliego Sur** como nombre público y cargá el contacto ficticio de la imprenta. El WhatsApp permite consultar a la imprenta desde la portada."),
+    block("nombre-contacto","webNombre","Cómo te encuentra el visitante","Usá **Imprenta Ejemplo** como nombre público y cargá el contacto ficticio de la imprenta. El WhatsApp permite consultar a la imprenta desde la portada."),
     block("fotos","webPortada","Qué muestra cada foto","La **portada** presenta la imprenta. La **foto de la ficha** ayuda a reconocer un producto o servicio. Elegí ambas, compará sus imágenes y guardá el borrador."),
   ],
   catalogoListo: [

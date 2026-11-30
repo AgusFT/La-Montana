@@ -4,7 +4,7 @@ import {useEffect, useRef, useState, type FormEvent} from "react";
 import {secureMutation} from "@/lib/secure-mutation";
 
 type Estado = {
-  cuenta: {correo: string; habilitado: boolean}[];
+  cuenta: {correo: string; configurada: boolean; habilitado: boolean}[];
   autorizaciones: {id_autorizacion_soporte: number; motivo: string; estado: string; fecha_inicio: string; fecha_fin: string; autorizante: string; ticket_yg?: string}[];
 };
 type Ticket = {id: string; subject: string; recordKind: string; status: string};
@@ -51,13 +51,11 @@ export function SoportePanel() {
     if(enCurso.current)return;
     const form=e.currentTarget, datos=new FormData(form);
     const clave=datos.get("actual");
-    const cuerpo=accion==="configurar"
-      ? {nombre:datos.get("nombre"),apellido:datos.get("apellido"),correo:datos.get("correo"),contrasena:datos.get("nueva"),contrasenaActual:clave}
-      : accion==="rotar"
-        ? {contrasenaActual:clave,contrasena:datos.get("nueva")}
-        : accion==="autorizar"
-          ? {contrasena:clave,motivo:datos.get("motivo"),horas:Number(datos.get("horas")),...(asociar?{ticketId:datos.get("ticket")}: {})}
-          : {contrasena:clave};
+    const cuerpo=accion==="configurar"||accion==="rotar"
+      ? {contrasenaActual:clave,contrasena:datos.get("nueva")}
+      : accion==="autorizar"
+        ? {contrasena:clave,motivo:datos.get("motivo"),horas:Number(datos.get("horas")),...(asociar?{ticketId:datos.get("ticket")}: {})}
+        : {contrasena:clave};
     enCurso.current=true;setOcupado(true);setMensaje("");setError("");
     form.querySelectorAll<HTMLInputElement>('input[type="password"]').forEach(input=>{input.value="";});
     try {
@@ -76,16 +74,17 @@ export function SoportePanel() {
     {mensaje&&<p role="status" className="help-notice">{mensaje}</p>}
     {!estado&&!error&&<p role="status">Consultando el acceso de tu instalación…</p>}
     {estado&&<>
-      <div className="help-box"><strong>{cuenta?.habilitado?"Acceso autorizado":"Acceso bloqueado"}</strong>
-        <p>{!cuenta?"La instalación reservó la cuenta técnica. Definí sus credenciales para poder autorizar una intervención cuando la necesites.":cuenta.habilitado&&actual?"La cuenta "+cuenta.correo+" tiene acceso hasta el "+fecha(actual.fecha_fin)+".":"La cuenta "+cuenta.correo+" está preparada. Podés autorizar una intervención por entre 1 y 24 horas."}</p>
+      <div className="help-box">
+        {cuenta ? <>
+          <strong>{cuenta.correo}</strong>
+          <p>{!cuenta.configurada?"Acceso bloqueado. Definí una contraseña técnica para poder autorizar una intervención.":cuenta.habilitado&&actual?"Acceso autorizado hasta el "+fecha(actual.fecha_fin)+".":"Acceso bloqueado. Podés autorizar una intervención por entre 1 y 24 horas."}</p>
+        </> : <p role="alert">La identidad técnica no está disponible en esta instalación.</p>}
       </div>
-      {!cuenta?<section className="help-box"><h3>Definir las credenciales técnicas</h3>
+      {cuenta&&!cuenta.configurada&&<section className="help-box"><h3>Definir la contraseña técnica</h3>
         <form onSubmit={e=>enviar(e,"configurar")}><fieldset disabled={ocupado}>
-          <label>Nombre de la cuenta técnica<input name="nombre" defaultValue="Soporte" maxLength={100} required/></label>
-          <label>Apellido o equipo<input name="apellido" defaultValue="YG Soluciones" maxLength={100} required/></label>
-          <label>Correo para el ingreso técnico<input type="email" name="correo" maxLength={254} autoComplete="off" required/></label>
-          <ClaveTecnica/><ConfirmarIdentidad/><button>Guardar credenciales</button>
-        </fieldset></form></section>:<>
+          <ClaveTecnica/><ConfirmarIdentidad/><button>Guardar contraseña</button>
+        </fieldset></form></section>}
+      {cuenta?.configurada&&<>
         {cuenta.habilitado?<section className="help-box"><h3>Revocar el acceso</h3><p>Se cerrarán las sesiones técnicas de esta intervención.</p>
           <form onSubmit={e=>enviar(e,"revocar")}><fieldset disabled={ocupado}><ConfirmarIdentidad/><button>Revocar acceso</button></fieldset></form></section>
         :<section className="help-box"><h3>Autorizar una intervención</h3>

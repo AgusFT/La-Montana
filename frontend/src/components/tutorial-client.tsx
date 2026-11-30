@@ -36,9 +36,9 @@ function Showroom({disabled, onComplete}: ScenarioProps) {
   const [chat, setChat] = useState(false);
   const cards = catalog.filter(card => filter === "Todo" || filter === card.type);
   return <>
-    <div className="pc-hero" {...segment("imprenta","Reconocé la imprenta","Buscá el nombre **Pliego Sur** sobre la foto. Te indica en qué imprenta vas a cotizar. Estás en su vidriera pública y todavía podés mirar la oferta sin iniciar sesión.")}>
+    <div className="pc-hero" {...segment("imprenta","Reconocé la imprenta","Buscá el nombre **Imprenta Ejemplo** sobre la foto. Te indica en qué imprenta vas a cotizar. Estás en su vidriera pública y todavía podés mirar la oferta sin iniciar sesión.")}>
       <img src="/tutorial/taller.webp" alt="Trabajo gráfico de la imprenta de práctica"/>
-      <div><p>Imprenta de práctica</p><h3>Pliego Sur</h3></div>
+      <div><p>Imprenta de práctica</p><h3>Imprenta Ejemplo</h3></div>
     </div>
     <p {...segment("precios","Cómo leer el precio antes de elegir","Fijate en las dos leyendas. **Desde** te da un punto de partida para comparar. Si leés **Consultá el precio**, la ficha todavía no muestra un importe. Cuando cotices con tu PDF y la cantidad de copias vas a ver el total de tu trabajo.")}>En la vidriera, <strong>Desde</strong> es la tarifa para la variante indicada. <strong>Consultá el precio</strong> permite consultar una categoría sin tarifa publicada.</p>
     <div className="pc-segment" {...segment("catalogo","Elegí qué querés imprimir","Compará la variante y el precio de las fichas. Elegí **Impresiones en blanco y negro** o **Folletos** para llevar esa categoría al portal. También podés usar los filtros o consultar por WhatsApp.","accion")}>
@@ -50,7 +50,7 @@ function Showroom({disabled, onComplete}: ScenarioProps) {
       </div>
       <button type="button" className="pc-link" aria-expanded={chat} aria-controls="pc-chat" onClick={() => setChat(!chat)}>WhatsApp de muestra</button>
     </div>
-    {chat && <aside id="pc-chat" className="pc-note"><strong>Conversación con Pliego Sur</strong>
+    {chat && <aside id="pc-chat" className="pc-note"><strong>Conversación con Imprenta Ejemplo</strong>
       <p>«¡Hola! ¿Puedo consultar por un folleto?» · «Sí, contanos el tamaño y la cantidad.»</p>
       <p>En una vidriera publicada, el acceso a WhatsApp permite consultar a la imprenta antes de crear una cuenta.</p></aside>}
     <div className="pc-catalog" {...guide(true,"Leé la descripción y el precio de las fichas. Después elegí la que te interese para llevar esa categoría al portal.")}>
@@ -197,7 +197,7 @@ function PracticeCheckout({elecciones, disabled, onChoice, onComplete}: Scenario
           <option value="" disabled>Elegí el pago</option><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option>
         </select></div>
       </div>
-      {delivery && <p className="pc-note">{delivery === "domicilio" ? "Destino de muestra · Mara Paz, Calle del Papel 120. El envío del ejercicio está incluido." : "Retiro por mostrador · Sucursal Taller de Pliego Sur."}</p>}
+      {delivery && <p className="pc-note">{delivery === "domicilio" ? "Destino de muestra · Mara Paz, Calle del Papel 120. El envío del ejercicio está incluido." : "Retiro por mostrador · Sucursal Taller de Imprenta Ejemplo."}</p>}
       <div className="pc-fields"><label>Franja de entrega<select value={elecciones.franja || ""} {...guide(!!delivery && !!payment && !elecciones.franja,"Elegí la franja en que vas a retirar o recibir el trabajo.")} disabled={!delivery} onChange={e=>onChoice("franja",e.target.value)}>
         <option value="" disabled>Elegí una franja</option><option value="manana">Martes · 10 a 12 h</option><option value="tarde">Miércoles · 15 a 17 h</option>
       </select></label></div>

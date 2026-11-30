@@ -15,7 +15,7 @@ const descriptionOptions: readonly Option[] = [
   ["rapida", "Copias para tus apuntes y documentos en blanco y negro."],
 ];
 const altOptions: readonly Option[] = [
-  ["muestras", "Muestras de impresión de Pliego Sur"],
+  ["muestras", "Muestras de impresión de Imprenta Ejemplo"],
   ["papeles", "Papeles y terminaciones de la imprenta"],
 ];
 const coverOptions: readonly Option[] = [["taller", "Muestras de impresión"], ["papel", "Papelería de la imprenta"]];
@@ -64,10 +64,10 @@ function SiteSample({choices: content, mobile, checked}: {choices: Choices; mobi
     <div><small>Producto</small><strong>Folletos</strong><p>Piezas a color para dar a conocer tu proyecto.</p>
       <b>{practicePrice(null)}</b></div></div>;
   return <div className={`staff-site${mobile ? " staff-site-phone" : ""}`} data-sample-version="borrador">
-    <div className="staff-site-bar"><strong>Pliego Sur</strong><span>Borrador de práctica</span></div>
+    <div className="staff-site-bar"><strong>Imprenta Ejemplo</strong><span>Borrador de práctica</span></div>
     <div className="staff-site-hero" data-guide-resume={checked || undefined} {...(checked
       ? segment("portada-movil","Compará la portada en los dos tamaños","Comprobá cómo se acomodan el **nombre de la imprenta** y la foto de portada al cambiar el ancho de pantalla.")
-      : segment("portada","Revisá la portada en escritorio","Identificá **Pliego Sur** y la foto guardada como portada. El visitante las verá antes de llegar a las fichas."))}><div><span>Imprenta Pliego Sur</span><b>Tus ideas, en papel.</b></div>
+      : segment("portada","Revisá la portada en escritorio","Identificá **Imprenta Ejemplo** y la foto guardada como portada. El visitante las verá antes de llegar a las fichas."))}><div><span>Imprenta Ejemplo</span><b>Tus ideas, en papel.</b></div>
       <img alt={optionLabel(coverOptions, content.portada)} src={photo(content.portada ?? "papel")}/></div>
     <p className="staff-site-contact">Contacto de ejemplo · Sucursal Centro · WhatsApp de muestra</p>
     <div className="staff-site-catalog" {...(checked
@@ -87,7 +87,7 @@ type WorkStep = {
 const workSteps: Record<string, WorkStep> = {
   sucursal: {
     path: "Operación → Tus sucursales activas → Ver sucursal", title: "Encontrá el pedido de Mara",
-    intro: "En la imprenta ficticia Pliego Sur, Mara consulta por su afiche. Centro es la sucursal del ejemplo y PED-024 es su número de pedido.",
+    intro: "En la imprenta ficticia Imprenta Ejemplo, Mara consulta por su afiche. Centro es la sucursal del ejemplo y PED-024 es su número de pedido.",
     orientation: "Ubicá **Tus sucursales activas** en la ruta. Ahí empieza la búsqueda. En la consulta de Mara, **Centro** indica dónde buscar y **PED-024** identifica el trabajo.",
     facts: [["Sucursal asignada en el ejemplo", "Centro", "Buscá **Centro** en la bandeja del ejercicio. Es la sucursal elegida para el pedido de Mara."], ["Trabajo", "Encuentro de caminantes", "El nombre **Encuentro de caminantes** te ayuda a comprobar que el pedido PED-024 es el afiche correcto."]],
     fields: [
@@ -291,7 +291,7 @@ function EmployeeEditing({elecciones: choices, onChoice, onComplete}: ScenarioPr
     hint={missing?.key === key ? `Elegí una opción en «${label}».` : undefined} onChange={value => onChoice(key, value)}/>;
   const photos = !choices.portada || !choices.foto;
   const copy = !choices.descripcion || !choices.alternativo;
-  return <section><div className="staff-segment" {...segment("borrador","Tu trabajo queda en un borrador","Vas a preparar la **vidriera ficticia de Pliego Sur**. La portada presenta la imprenta y cada ficha describe un producto o un servicio. Los cambios de este ejercicio se guardan en tu práctica.")}><p className="staff-path">Operación → Página de la imprenta → Borrador</p><h3>Ficha de práctica de Pliego Sur</h3><p>Elegí imágenes de muestra para la portada y la ficha de impresiones.</p></div>
+  return <section><div className="staff-segment" {...segment("borrador","Tu trabajo queda en un borrador","Vas a preparar la **vidriera ficticia de Imprenta Ejemplo**. La portada presenta la imprenta y cada ficha describe un producto o un servicio. Los cambios de este ejercicio se guardan en tu práctica.")}><p className="staff-path">Operación → Página de la imprenta → Borrador</p><h3>Ficha de práctica de Imprenta Ejemplo</h3><p>Elegí imágenes de muestra para la portada y la ficha de impresiones.</p></div>
     <div className="staff-segment" data-guide-resume={started && photos || undefined} {...segment("fotos","Elegí las dos imágenes",photos ? "Seleccioná una foto de **portada** y otra para la **ficha de impresión**. Podés ver las dos muestras debajo de los campos." : "Ya elegiste la **portada** y la imagen de la **ficha**. Comprobá cuál aparecerá en cada lugar.",photos ? "accion" : "lectura")}>
     <div className="staff-fields">{items.slice(0,2).map(field)}</div>
     <div className="staff-media-pair">{[[choices.portada ?? "taller", "Portada"], [choices.foto ?? "impresos", "Ficha"]].map(([key, label]) =>
@@ -314,7 +314,7 @@ function EmployeePreview({elecciones, onChoice, onComplete}: ScenarioProps) {
       <button type="button" aria-pressed={!mobile} onClick={() => setMobile(false)}>Escritorio</button>
       <button type="button" aria-pressed={mobile}
         data-guide-control onClick={() => {setMobile(true); if (!checkedMobile) onChoice("vista","ambas");}}>Móvil</button></div>;
-  return <section><div className="staff-segment" {...segment("borrador","La vista previa es privada","Estás viendo el **borrador de práctica de Pliego Sur**, una imprenta ficticia. Compará su portada y sus fichas en escritorio y móvil.")}><p className="staff-path">Página de la imprenta → Vista previa</p><h3>Vista previa de la imprenta ficticia</h3><p>En la vidriera de tu empresa, el propietario revisa el borrador y decide cuándo publicarlo.</p></div>
+  return <section><div className="staff-segment" {...segment("borrador","La vista previa es privada","Estás viendo el **borrador de práctica de Imprenta Ejemplo**, una imprenta ficticia. Compará su portada y sus fichas en escritorio y móvil.")}><p className="staff-path">Página de la imprenta → Vista previa</p><h3>Vista previa de la imprenta ficticia</h3><p>En la vidriera de tu empresa, el propietario revisa el borrador y decide cuándo publicarlo.</p></div>
     <SiteSample choices={elecciones} mobile={mobile} checked={checkedMobile}/>
     <div className="staff-segment" {...(!checkedMobile ? segment("tamano","Probá la pantalla del teléfono","Elegí **Móvil** para ver qué cambia al reducir el ancho de la portada y las fichas.","accion")
       : segment("entregar","Terminá de revisar el borrador","Ya revisaste la portada y las fichas en los dos tamaños. En el trabajo, cuando terminás de revisar el borrador, podés conversar los cambios con el Administrador. El propietario decide cuándo publicarlos. Elegí **Terminar la práctica** para cerrar este ejercicio.","accion"))}>

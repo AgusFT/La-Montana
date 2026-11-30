@@ -1,12 +1,13 @@
 package ar.com.lamontana.identidad;
 import ar.com.lamontana.asistencia.ConexionYG;
+import com.fasterxml.jackson.annotation.JsonAnySetter;
 import jakarta.validation.Valid;import jakarta.validation.constraints.*;import java.security.Principal;import java.util.Map;import org.springframework.web.bind.annotation.*;
 @RestController
 public class SoporteController {
     private final SoporteService soporte; private final ConexionYG yg;
     public SoporteController(SoporteService soporte,ConexionYG yg){this.soporte=soporte;this.yg=yg;}
     @GetMapping("/api/admin/soporte") public Map<String,Object> estado(Principal actor){return soporte.estado(actor.getName());}
-    @PostMapping("/api/admin/soporte") public Map<String,String> crear(Principal actor,@Valid @RequestBody Alta v){soporte.crearDesdeApp(actor.getName(),v.contrasenaActual(),v.nombre(),v.apellido(),v.correo(),v.contrasena());return Map.of("mensaje","Cuenta de soporte creada. El acceso permanece bloqueado hasta que lo autorices por separado.");}
+    @PostMapping("/api/admin/soporte") public Map<String,String> configurar(Principal actor,@Valid @RequestBody Alta v){soporte.configurar(actor.getName(),v.contrasenaActual(),v.contrasena());return Map.of("mensaje","Contraseña técnica guardada. Podés autorizar una intervención desde Asistencia.");}
     @PostMapping("/api/admin/soporte/autorizar") public Map<String,String> autorizar(Principal actor,@Valid @RequestBody Autorizacion v){
         if(v.ticketId()!=null){soporte.exigirPropietario(actor.getName());yg.comprobarTicket(v.ticketId());}
         soporte.autorizar(actor.getName(),v.contrasena(),v.motivo(),v.horas(),v.ticketId());return Map.of("mensaje","Soporte autorizado por el plazo indicado. Podés revocarlo en cualquier momento.");}
@@ -18,5 +19,9 @@ public class SoporteController {
     }
     public record Rotacion(@NotBlank @Size(max=128) String contrasenaActual,@NotBlank @Size(min=12,max=128) String contrasena){@Override public String toString(){return "Rotacion[privada]";}}
     public record Revocacion(@NotBlank @Size(max=128) String contrasena){@Override public String toString(){return "Revocacion[privada]";}}
-    public record Alta(@NotBlank @Size(max=128) String contrasenaActual,@NotBlank @Size(max=100) String nombre,@NotBlank @Size(max=100) String apellido,@NotBlank @Email @Size(max=254) String correo,@NotBlank @Size(min=12,max=128) String contrasena){@Override public String toString(){return "AltaSoporte[privada]";}}
+    public record Alta(@NotBlank @Size(max=128) String contrasenaActual, @NotBlank @Size(min=12,max=128) String contrasena) {
+        @JsonAnySetter
+        public void rechazarCampo(String campo, Object valor) { throw new IllegalArgumentException("Campo de asistencia desconocido."); }
+        @Override public String toString() { return "AltaSoporte[privada]"; }
+    }
 }

@@ -44,12 +44,37 @@ class MigracionesDeInstalacionTest {
                   FROM lamontana.rol WHERE codigo='ADMIN_ADMIN' RETURNING id_usuario
                 """,Long.class);
             jdbc.update("UPDATE lamontana.inicializacion_sistema SET completada_en=now(),id_usuario_propietario=?", propietario);
+            jdbc.update("""
+                INSERT INTO lamontana.tutorial_progreso(id_usuario,recorrido,version_lecciones,intento,revision,estado,pasos_completados,elecciones)
+                VALUES (?,'propietario',2,1,4,'PAUSADO',1,'{"webNombre":"Pliego Sur","webIdentidad":"si"}')
+                """, propietario);
             arrancar(pg);
+            assertThat(jdbc.queryForObject("SELECT elecciones->>'webNombre' FROM lamontana.tutorial_progreso", String.class))
+                    .isEqualTo("Imprenta Ejemplo");
+            assertThat(jdbc.queryForObject("SELECT revision FROM lamontana.tutorial_progreso", Long.class)).isEqualTo(4L);
             assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM lamontana.usuario WHERE es_soporte AND soporte_sin_configurar AND estado='DESACTIVADO'
-                    AND NOT lamontana.soporte_habilitado(id_usuario)
+                    AND correo='soporteyg@yg-soluciones.com' AND NOT lamontana.soporte_habilitado(id_usuario)
                 """,Integer.class)).isOne();
             assertThat(jdbc.queryForObject("SELECT hash_contrasena FROM lamontana.usuario WHERE id_usuario=?",String.class,propietario)).isEqualTo("hash-existente");
+        }
+    }
+
+    @Test void unaColisionConOtraCuentaDetieneV50SinModificarLasFilas() throws Exception {
+        try (var pg = EmbeddedPostgres.builder().start()) {
+            var ds = pg.getPostgresDatabase();
+            preparar(ds, 49);
+            var jdbc = new JdbcTemplate(ds);
+            jdbc.execute("SELECT lamontana.reservar_soporte()");
+            jdbc.update("""
+                INSERT INTO lamontana.usuario(codigo_publico,id_rol,correo,hash_contrasena,nombre,apellido,estado)
+                SELECT gen_random_uuid(),id_rol,'SoporteYG@yg-soluciones.com','hash-existente','Otra','Cuenta','ACTIVO'
+                FROM lamontana.rol WHERE codigo='CLIENTE'
+                """);
+            var cuentas = jdbc.queryForList("SELECT * FROM lamontana.usuario ORDER BY id_usuario");
+            assertThatThrownBy(() -> preparar(ds, 50))
+                    .hasStackTraceContaining("El correo SoporteYG@yg-soluciones.com pertenece a otra cuenta.");
+            assertThat(jdbc.queryForList("SELECT * FROM lamontana.usuario ORDER BY id_usuario")).isEqualTo(cuentas);
         }
     }
 
@@ -120,7 +145,7 @@ class MigracionesDeInstalacionTest {
                       SELECT id_usuario,'ACCESO','administracion',200 FROM lamontana.usuario WHERE es_soporte;
                     """);
             String consultaSoporte = """
-                    SELECT to_jsonb(e) AS entorno, (to_jsonb(s)-'soporte_sin_configurar') AS cuenta, (to_jsonb(p)-'soporte_sin_configurar') AS propietario,
+                    SELECT to_jsonb(e) AS entorno, (to_jsonb(s)-'soporte_sin_configurar'-'correo') AS cuenta, (to_jsonb(p)-'soporte_sin_configurar') AS propietario,
                            (to_jsonb(a)-'ticket_yg') AS autorizacion, to_jsonb(h) AS evento, lamontana.soporte_habilitado(s.id_usuario) AS habilitado
                     FROM lamontana.entorno_instalacion e CROSS JOIN lamontana.autorizacion_soporte a
                     JOIN lamontana.usuario s ON s.id_usuario=a.id_usuario_soporte
@@ -131,6 +156,8 @@ class MigracionesDeInstalacionTest {
             var historialAnterior = soporte.queryForList(HISTORIAL);
             arrancar(v45);
             assertThat(soporte.queryForMap(consultaSoporte)).isEqualTo(cuentas);
+            assertThat(soporte.queryForObject("SELECT correo FROM lamontana.usuario WHERE es_soporte", String.class))
+                    .isEqualTo("soporteyg@yg-soluciones.com");
             assertThat(soporte.queryForList(HISTORIAL).subList(0, historialAnterior.size())).isEqualTo(historialAnterior);
             assertThat(soporte.queryForMap(consulta)).isEqualTo(operacionV45);
             for (var pg : java.util.List.of(remoto, v45)) {

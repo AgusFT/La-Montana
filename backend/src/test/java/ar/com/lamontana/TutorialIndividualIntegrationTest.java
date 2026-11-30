@@ -324,12 +324,12 @@ class TutorialIndividualIntegrationTest {
     }
 
     @Test void rolAdministradorSinPropiedadYSoporteAutorizadoNoAccedenAlTutorialDelPropietario() throws Exception {
-        String correo = "tutorial-soporte@example.test";
+        String correo = SoporteService.CORREO_CANONICO;
         String admin = "tutorial-administrador@example.test";
         cuenta(admin,"ADMIN_ADMIN");
         assertThat(get(sesion(admin).http(),RUTA).statusCode()).isEqualTo(403);
         var tecnico = app.getBean(SoporteService.class);
-        tecnico.crearDesdeApp(DUENO,CLAVE,"Soporte","Prueba",correo,CLAVE);
+        tecnico.configurar(DUENO,CLAVE,CLAVE);
         tecnico.autorizar(DUENO,CLAVE,"Prueba",1,null);
         var s = sesion(correo);
         assertThat(get(s.http(),RUTA).statusCode()).isEqualTo(403);
