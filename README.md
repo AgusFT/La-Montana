@@ -16,19 +16,21 @@ Este README describe el uso de la app y el desarrollo con fuentes. La documentac
 
 ## Instalación con el asistente
 
-La entrada principal es el paquete nativo de `infra/instalador`: `.deb` para Ubuntu 26.04 y `.exe` para Windows 11 x64. Contiene runtime Java privado, dependencias comprimidas e imágenes de la versión. La disponibilidad de cada plataforma depende de su matriz de pruebas documentada en `main`; Standard tiene su validación pendiente por decisión del usuario.
+### Windows 11 x64
 
-1. Instalar el paquete nativo y abrir **LaMontanaInstalador**. Se abre Firefox o Chrome; si faltan, se ofrece Firefox incluido.
-2. Verificar dependencias. Usar la copia incluida, una descarga oficial o completar la instalación manual y volver a verificar. En Windows se prepara WSL2 y la distribución propia `LaMontana-Ubuntu` con Docker Engine.
-3. Elegir una carpeta exclusiva de instalación y **Modo Desarrollo**, con acceso solo desde esta PC por defecto. LAN requiere elegir expresamente una IP local.
-4. Elegir un puerto libre y crear las credenciales del propietario. La instalación reserva una identidad técnica bloqueada. El propietario puede definir sus credenciales durante el asistente o desde **Asistencia de YG Soluciones**, donde autoriza y revoca cada intervención. Abrir la dirección que muestra el asistente cuando los servicios estén saludables.
-5. Para mantenimiento, seleccionar esa carpeta y el directorio local de respaldos. **Actualizar** usa la versión incluida; **Reparar** exige la misma versión. Siempre se detiene la app y se verifica una copia bruta antes de modificarla. La copia todavía no dispone de un procedimiento de restauración implementado.
+Ejecutá el EXE comercial de La Montaña y elegí **Standard** para la imprenta o **Desarrollo** para trabajar con un buzón local. El asistente incluye Java, PostgreSQL, Node.js y ClamAV. Registrará un servicio nativo de Windows para el perfil.
 
-Standard necesita una base nueva, dominio/HTTPS, SMTP real y las verificaciones que explica el asistente. No transforma datos de prueba en producción. Su aceptación de extremo a extremo queda pendiente: no se presenta como producción validada.
+1. Leé el acuerdo de licencia y los avisos de terceros. El titular o su representante autorizado puede guardar el texto y aceptar en nombre de la imprenta.
+2. Elegí la carpeta y los puertos. La dirección predeterminada admite acceso desde esta PC. Para compartir la vidriera en la red de la imprenta, seleccioná la IPv4 local del equipo. Standard admite dominio HTTPS y correo SMTP.
+3. Creá la cuenta propietaria con tus propios datos. **Abrir La Montaña** y el acceso de escritorio llevan a la vidriera. Ingresá desde allí para configurar la empresa, crear sucursales y dar de alta empleados.
+4. En **Asistencia de YG Soluciones**, el propietario puede definir la contraseña de `SoporteYG@yg-soluciones.com` y autorizar una intervención temporal. La cuenta técnica comienza desactivada.
+5. Usá el menú Inicio de Windows para respaldar, restaurar o comprobar correo y publicación. Para reparar o actualizar, abrí el EXE. La desinstalación conserva la carpeta de datos y las copias de seguridad.
 
-El asistente distingue instalaciones creadas por él mediante `instalacion.properties`. Si detecta recursos del Compose anterior sin ese manifiesto, los informa y conserva; requiere revisión presencial, sin adoptar una versión o unos datos que no puede identificar con certeza.
+Las instrucciones de compilación y la ubicación de los datos están en [Instalador comercial de Windows](infra/instalador/nativo/README.md).
 
-`infra/iniciar-local.sh` abre el lanzador instalado o explica cómo instalarlo. No vuelve a construir contenedores implícitamente.
+### Ubuntu 26.04
+
+Instalá el paquete `.deb` y abrí **LaMontanaInstalador**. El asistente verifica las dependencias locales, prepara Docker Engine y guía la selección de carpeta y perfil. Creá el propietario y abrí la vidriera cuando el servicio esté disponible. El perfil Standard requiere comprobar el dominio HTTPS y el SMTP real. El lanzador `infra/iniciar-local.sh` abre el asistente instalado.
 
 ### Desarrollo con el código fuente
 

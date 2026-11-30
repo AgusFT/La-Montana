@@ -1,0 +1,23 @@
+# Instalador comercial de Windows 11 x64
+
+El EXE instala un servicio de Windows por perfil. El propietario se crea durante el asistente. La imprenta comienza con su vidriera genérica en la ruta `/`. Para configurar el acceso técnico se necesita la cuenta propietaria en **Asistencia de YG Soluciones**.
+
+## Compilación
+
+Prepará el JAR de producción en `backend/target/lamontana.jar` y compilá el frontend con `pnpm build`. Usá un JDK 17 en `JAVA_HOME`, Python 3.12 o posterior, NSIS Unicode y un compilador MinGW-w64 x64 disponible como `x86_64-w64-mingw32-gcc` o indicado mediante `MINGW_CC`. Estas herramientas se usan en el equipo de compilación.
+
+El directorio de insumos debe contener los archivos identificados en `dependencias.sha256` y los avisos `avisos/postgresql-REL_18_6-COPYRIGHT`, `avisos/main.cvd-COPYING` y `avisos/daily.cld-COPYING`. El compilador verifica las sumas y extrae los runtimes en un directorio temporal. La salida debe ser una carpeta nueva.
+
+```sh
+python3 infra/instalador/nativo/crear.py /ruta/a/insumos /ruta/a/entrega
+```
+
+El directorio de entrega contiene el EXE y un archivo `.exe.sha256`. En Windows se puede contrastar la suma con `Get-FileHash -Algorithm SHA256`.
+
+## Instalación y mantenimiento
+
+La elección **Standard** registra el servicio `LaMontana-Standard`. **Desarrollo** registra `LaMontana-Desarrollo` y agrega Mailpit. Cada perfil conserva su identidad y sus puertos. Los procesos de PostgreSQL, antivirus y aplicación se ejecutan con la cuenta virtual del servicio. Elegí una IP de la imprenta si querés habilitar acceso por LAN y configurá las reglas de red del equipo para la dirección elegida. Una instalación con dominio requiere resolución DNS y acceso a los puertos 80 y 443. La prueba de correo confirma la recepción de un código.
+
+El programa queda en una subcarpeta de `%ProgramFiles%\La Montana Comercial`. En `%ProgramData%\LaMontana-Comercial\<perfil>` se guardan los datos, los respaldos y las constancias del acuerdo. La constancia identifica a la persona que aceptó, su carácter declarado, la instalación, la fecha y el SHA-256 del texto. Podés recuperar el acuerdo exacto en `licencias\<sha256>\acuerdo.txt`.
+
+Si interrumpís el alta del propietario, volvé a abrir el EXE y seleccioná el mismo perfil. El asistente comprueba las cuentas existentes. Reparar o actualizar realiza una copia en frío si ya hay un clúster. El menú **Mantenimiento** permite crear una copia, verificarla y restaurarla en la instalación correspondiente. Los respaldos contienen credenciales, archivos y datos de negocio. Guardalos con el mismo control de acceso que el original. Los registros de servicio están en `datos\registros`.

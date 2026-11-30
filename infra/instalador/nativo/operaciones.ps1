@@ -1,0 +1,181 @@
+﻿$ErrorActionPreference = 'Stop'
+$utf8 = [Text.UTF8Encoding]::new($false)
+
+function New-Secret {
+    $bytes = New-Object byte[] 32
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+    return [BitConverter]::ToString($bytes).Replace('-','').ToLowerInvariant()
+}
+
+function Read-Properties($Path) {
+    $values = @{}
+    foreach ($line in [IO.File]::ReadAllLines($Path)) {
+        if ($line -match '^([A-Za-z][A-Za-z0-9]*)=(.*)$') { $values[$Matches[1]] = $Matches[2].Replace('\\','\') }
+    }
+    return $values
+}
+
+function Write-Properties($Path,$Values) {
+    $lines = foreach ($k in $Values.Keys) {
+        $v = [string]$Values[$k]
+        if ($v -match '[\r\n\x00]' -or $v.StartsWith(' ')) { throw "Revisá el valor de $k." }
+        "$k=" + $v.Replace('\','\\')
+    }
+    $file = "$Path.$([guid]::NewGuid().ToString('N')).tmp"
+    [IO.File]::WriteAllLines($file,[string[]]$lines,$utf8)
+    if ([IO.File]::Exists($Path)) {
+        $backup = "$file.bak"
+        [IO.File]::Replace($file,$Path,$backup)
+        [IO.File]::Delete($backup)
+    } else { [IO.File]::Move($file,$Path) }
+}
+
+function Private-Directory($Path) {
+    $null = Resolve-LmPath $Path
+    $admins = [Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
+    if (![IO.Directory]::Exists($Path)) {
+        $acl = [Security.AccessControl.DirectorySecurity]::new()
+        $acl.SetAccessRuleProtection($true,$false); $acl.SetOwner($admins)
+        foreach ($sid in @($admins,[Security.Principal.SecurityIdentifier]::new('S-1-5-18'))) {
+            $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,'FullControl','ContainerInherit,ObjectInherit','None','Allow'))
+        }
+        [void][IO.Directory]::CreateDirectory($Path,$acl)
+    }
+    $owner = (Get-Acl -LiteralPath $Path).GetOwner([Security.Principal.SecurityIdentifier]).Value
+    if ($owner -notin @('S-1-5-18','S-1-5-32-544')) { throw "La carpeta ya existe y pertenece a otra cuenta: $Path" }
+}
+
+function Grant-Path($Path, $Who, $Rights, [bool]$Recurse = $false) {
+    $argList = @($Path,'/grant:r',("${Who}:(OI)(CI)$Rights"))
+    if ($Recurse) { $argList += '/T' }
+    & "$env:SystemRoot\System32\icacls.exe" @argList | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "No se pudo conceder el acceso necesario en $Path." }
+}
+
+function Assert-Port($Address,$Port) {
+    $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Parse($Address),[int]$Port)
+    try { $listener.ExclusiveAddressUse = $true; $listener.Start() }
+    catch { throw "La dirección $Address y el puerto $Port están en uso o no están disponibles. Elegí otra configuración." }
+    finally { $listener.Stop() }
+}
+
+function Get-LocalEntry($Config) {
+    if ($Config.dominio) { return "http://127.0.0.1:$($Config.puertoInternoWeb)/" }
+    return "http://$($Config.bind):$($Config.webPuerto)/"
+}
+
+function Read-Settings($Profile,$Current=$null) {
+    $dev = $Profile -eq 'Desarrollo'
+    $fields = @(@{Key='leaf';Label='Carpeta dentro de Archivos de programa de La Montaña';Value=("Imprenta " + $Profile)},
+        @{Key='bind';Label='IPv4 de la vidriera (para LAN, usá la IP local de este equipo)';Value='127.0.0.1'},
+        @{Key='webPuerto';Label='Primer puerto TCP (se reservan siete consecutivos)';Value=$(if ($dev) {'18420'} else {'18320'})})
+    if (!$dev) {
+        $fields += @(@{Key='dominio';Label='Dominio público para HTTPS (opcional)'},
+            @{Key='smtpHost';Label='Servidor SMTP (opcional)'},@{Key='smtpPuerto';Label='Puerto SMTP';Value='587'},
+            @{Key='seguridad';Label='Seguridad del correo';Type='choice';Values=@('STARTTLS','TLS','Sin cifrado')},
+            @{Key='smtpFrom';Label='Remitente'},@{Key='smtpUser';Label='Usuario SMTP'},@{Key='smtpPassword';Label='Contraseña SMTP';Type='password'})
+    }
+    if ($Current) {
+        $fields = @($fields | Where-Object { $_.Key -ne 'leaf' })
+        foreach ($field in $fields) {
+            if ($field.Key -eq 'smtpPassword') { $field.Label='Contraseña SMTP (vacía conserva la actual si se mantiene el usuario)' }
+            elseif ($field.Key -eq 'seguridad') {
+                $first = if ($Current.smtpSsl -eq 'true') { 'TLS' } elseif ($Current.smtpTls -eq 'true') { 'STARTTLS' } else { 'Sin cifrado' }
+                $field.Values = @($first) + @($field.Values | Where-Object { $_ -ne $first })
+            } else { $field.Value = $Current[$field.Key] }
+        }
+    }
+    while ($true) {
+        $v = Show-Page "Configuración · $Profile" 'La instalación crea su propia base. La dirección predeterminada permite entrar sólo desde este equipo. Para publicar en Internet necesitás un dominio y acceso a los puertos 80 y 443.' $fields
+        try {
+            if (!$Current) { Assert-LmComponent $v.leaf }
+            if (!$Current -and $v.leaf -notmatch '^[\p{L}\p{N}][\p{L}\p{N} _-]{0,38}$') { throw 'Usá hasta 39 letras, números, espacios o guiones para la carpeta.' }
+            if ($v.webPuerto -notmatch '^\d{1,5}$' -or [int]$v.webPuerto -lt 1024 -or [int]$v.webPuerto -gt 65529) { throw 'Elegí un puerto entre 1024 y 65529.' }
+            $ip = [Net.IPAddress]::Parse($v.bind)
+            if ($ip.AddressFamily -ne 'InterNetwork' -or $ip.ToString() -ne $v.bind -or $ip.GetAddressBytes()[0] -in @(0,255) -or $ip.GetAddressBytes()[0] -ge 224) { throw 'Ingresá una dirección IPv4 de este equipo.' }
+            if ($v.dominio -and ($v.dominio -notmatch '^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$' -or $v.dominio.Length -gt 253)) { throw 'Revisá el nombre de dominio.' }
+            if (!$dev -and ($v.smtpPuerto -notmatch '^\d{1,5}$' -or [int]$v.smtpPuerto -notin 1..65535)) { throw 'Puerto SMTP inválido.' }
+            if ($Current -and !$v.smtpPassword -and $v.smtpUser -and $v.smtpUser -ceq $Current.smtpUser) { $v.smtpPassword=$Current.smtpPassword }
+            if (!!$v.smtpUser -ne !!$v.smtpPassword -or (($v.smtpUser -or $v.smtpFrom) -and !$v.smtpHost)) { throw 'Completá los datos de conexión del correo.' }
+            $base = [int]$v.webPuerto
+            if (!$Current -or $v.bind -ne $Current.bind -or $base -ne [int]$Current.webPuerto) { Assert-Port $v.bind $base }
+            if (!$Current -or $base -ne [int]$Current.webPuerto) {
+                foreach ($offset in 1..6) { Assert-Port '127.0.0.1' ($base+$offset) }
+            }
+            $v.modo = $Profile.ToUpperInvariant()
+            $v.controlPuerto=$base+1; $v.pgPuerto=$base+2; $v.clamPuerto=$base+3
+            $v.smtpPruebaPuerto=$base+4; $v.buzonPuerto=$base+5; $v.puertoInternoWeb=$base+6
+            $v.smtpTls = ($v.seguridad -eq 'STARTTLS').ToString().ToLowerInvariant()
+            $v.smtpSsl = ($v.seguridad -eq 'TLS').ToString().ToLowerInvariant()
+            $v.Remove('seguridad')
+            if ($Current) {
+                foreach ($key in $Current.Keys) { if (!$v.ContainsKey($key)) { $v[$key]=$Current[$key] } }
+                return $v
+            }
+            $v.token=New-Secret; $v.dbPassword=New-Secret; $v.id=[guid]::NewGuid().ToString()
+            return $v
+        } catch { Message $_.Exception.Message }
+    }
+}
+
+function Sc-Command([string[]]$Arguments) {
+    & "$env:WINDIR\System32\sc.exe" @Arguments | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Windows no pudo completar la operación de servicio $($Arguments[0]) (código $LASTEXITCODE)." }
+}
+
+function Register-LocalService($Name,$Program,$Data) {
+    $expected = '"'+$Program+'\servicio.exe" '+$Name+' "'+$Program+'" "'+$Data+'"'
+    $svc = Get-CimInstance Win32_Service -Filter "Name='$Name'"
+    if ($svc) {
+        if ($svc.PathName -cne $expected -or $svc.StartName -ine "NT SERVICE\$Name") { throw "Hay otro servicio registrado como $Name. Revisá la instalación." }
+    } else {
+        $result = Invoke-CimMethod -ClassName Win32_Service -MethodName Create -Arguments @{
+            Name=$Name;DisplayName="La Montaña · $Name";PathName=$expected;ServiceType=[byte]16;ErrorControl=[byte]1;
+            StartMode='Automatic';DesktopInteract=$false;StartName="NT SERVICE\$Name"
+        }
+        if ($result.ReturnValue -ne 0) { throw "No se pudo registrar el servicio $Name (código $($result.ReturnValue))." }
+    }
+    Sc-Command @('sidtype',$Name,'unrestricted')
+    Sc-Command @('failure',$Name,'reset=','86400','actions=','restart/60000/restart/120000')
+}
+
+function Stop-OwnedService($Name,$Program,$Data) {
+    $s = Get-Service -Name $Name -ErrorAction SilentlyContinue
+    if ($s) {
+        $expected = '"'+$Program+'\servicio.exe" '+$Name+' "'+$Program+'" "'+$Data+'"'
+        $svc = Get-CimInstance Win32_Service -Filter "Name='$Name'"
+        if ($svc.PathName -cne $expected -or $svc.StartName -ine "NT SERVICE\$Name") { throw "El servicio $Name corresponde a otra instalación." }
+        $s.Refresh()
+        if ($s.Status -ne 'Stopped') {
+            if ($s.Status -ne 'StopPending') { $s.Stop() }
+            $s.WaitForStatus('Stopped',[TimeSpan]::FromSeconds(130))
+        }
+    }
+}
+
+function Wait-LocalService($Name,$Data) {
+    $stateFile = Join-Path $Data 'estado-runtime.properties'
+    if ([IO.File]::Exists($stateFile)) { [IO.File]::Delete($stateFile) }
+    Start-Service $Name
+    $deadline = [DateTime]::UtcNow.AddMinutes(12)
+    while ([DateTime]::UtcNow -lt $deadline) {
+        if ([IO.File]::Exists($stateFile)) {
+            $state = Read-Properties $stateFile
+            if ($state.estado -eq 'SALUDABLE') { return }
+            if ($state.estado -eq 'ERROR') { throw "No se pudo iniciar la imprenta. $($state.detalle) Revisá $Data\registros." }
+        }
+        if ((Get-Service $Name).Status -eq 'Stopped') { throw "El servicio se detuvo. Revisá $Data\registros." }
+        Start-Sleep -Seconds 2
+    }
+    throw "El inicio sigue pendiente. Revisá $Data\registros y retomá la instalación."
+}
+
+function Local-Api($Config,$Path,$Body=$null) {
+    $url = "http://127.0.0.1:$($Config.controlPuerto)/api/instalador/$Path"
+    $headers = @{'X-LaMontana-Instalacion'=$Config.token}
+    $client = @{Uri=$url;Headers=$headers;TimeoutSec=30;MaximumRedirection=0;UseBasicParsing=$true}
+    if ($null -eq $Body) { return Invoke-RestMethod @client }
+    $bytes = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $Body -Depth 4 -Compress))
+    Invoke-RestMethod @client -Method Post -ContentType 'application/json; charset=utf-8' -Body $bytes
+}

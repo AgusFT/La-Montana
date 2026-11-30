@@ -1,0 +1,9 @@
+Componentes redistribuidos en La Montaña para Windows x64
+
+La licencia comercial de La Montaña se aplica a los materiales propios de YG Soluciones. Las obras de terceros conservan sus licencias y atribuciones.
+
+El entorno Java procede de Eclipse Temurin (OpenJDK 17, GPLv2 con Classpath Exception). La carpeta java/legal contiene los avisos por módulo. Node.js incluye licencias MIT y las de las bibliotecas integradas en node/LICENSE. Next.js, React y sus dependencias incluyen las licencias disponibles en web/node_modules. El módulo de imágenes sharp incluye libvips y sus avisos.
+
+PostgreSQL se distribuye bajo la PostgreSQL License y contiene bibliotecas de terceros. ClamAV y las firmas iniciales incluyen los avisos GPL en clamav y avisos. Mailpit se distribuye bajo licencia MIT. Caddy se distribuye bajo Apache License 2.0. Los archivos originales acompañan al programa. El servicio propio usa las bibliotecas de ejecución de Windows.
+
+En avisos se identifica el contenido del JAR de la aplicación y los paquetes Node presentes en esta compilación. componentes.sha256 identifica los archivos de origen exactos utilizados.
