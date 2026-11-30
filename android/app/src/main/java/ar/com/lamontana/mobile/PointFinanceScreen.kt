@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
@@ -18,7 +19,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import ar.com.lamontana.mobile.data.*
 import ar.com.lamontana.mobile.model.FinanceTab
 import org.json.JSONObject
@@ -156,33 +160,98 @@ internal fun PointFinanceScreen(state:AppUiState,load:(FinanceTab,String,Int)->U
 
 @Composable
 private fun ReportRemittance(accounts:List<FinanceAccount>,available:String,close:()->Unit,send:(JSONObject)->Unit){
-    var account by remember { mutableStateOf(accounts.first()) }
+    var account by remember(accounts) { mutableStateOf(accounts.first()) }
     var amount by remember { mutableStateOf("") }
     var reference by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var attachment by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest=close,title={Text("Informar rendición")},text={
-        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
-            Text("Disponible para informar ${money(available)}")
-            OutlinedTextField(amount,{amount=it},label={Text("Importe a rendir")},singleLine=true)
-            accounts.forEach{a->FilterChip(selected=account.id==a.id,onClick={account=a;reference=""},label={Text("${a.name} · ${a.method}")})}
-            Text("Destinatario: ${account.name} · ${account.method}",fontWeight=FontWeight.Bold)
-            Text(account.instructions)
-            OutlinedTextField(reference,{reference=it.take(140)},label={Text(if(account.method=="EFECTIVO")"Persona receptora" else "Referencia")})
-            OutlinedTextField(note,{note=it.take(300)},label={Text("Observación opcional")})
-            ProofPicker(if(attachment==null)"Adjuntar comprobante" else "Cambiar comprobante","*/*",{attachment=it;error=""},{error=it})
-            if(error.isNotEmpty())Text(error)
-        }},confirmButton={Button(enabled=amount.replace(',','.').toBigDecimalOrNull()?.let { it.signum()==1 && it <= available.toBigDecimal() }==true&&reference.isNotBlank(),onClick={
-            send(JSONObject().put("operacion",UUID.randomUUID().toString()).put("cuenta",account.id).put("importe",amount.replace(',','.'))
-                .put(if(account.method=="EFECTIVO")"receptor" else "referencia",reference).put("observacion",note).put("comprobante",attachment))
-        }){Text("Informar")}},dismissButton={TextButton(onClick=close){Text("Volver")}})
+    val amountValue=amount.replace(',','.').toBigDecimalOrNull()
+    val availableValue=available.toBigDecimalOrNull()
+    val overLimit=amountValue!=null&&availableValue!=null&&amountValue>availableValue
+    val valid=amountValue!=null&&amountValue.signum()>0&&!overLimit&&availableValue!=null&&reference.isNotBlank()
+    Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false)){
+        Card(Modifier.fillMaxWidth(.92f).heightIn(max=690.dp),shape=RoundedCornerShape(24.dp),
+            colors=CardDefaults.cardColors(containerColor=Color(0xFFF7F8FC))){
+            Column{
+                Column(Modifier.fillMaxWidth().padding(start=20.dp,end=20.dp,top=20.dp,bottom=12.dp)){
+                    Text("Informar rendición",fontSize=22.sp,fontWeight=FontWeight.Bold,color=Ink)
+                    Text("Registrá el dinero que entregaste a la imprenta.",fontSize=12.sp,color=Color(0xFF60758C))
+                }
+                HorizontalDivider(color=Color(0xFFE2E8F0))
+                Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState())
+                    .padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+                    Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                        Text("1. Importe",fontWeight=FontWeight.Bold,color=Ink,fontSize=15.sp)
+                        Card(colors=CardDefaults.cardColors(containerColor=Navy),shape=RoundedCornerShape(13.dp)){
+                            Column(Modifier.fillMaxWidth().padding(14.dp)){
+                                Text("DISPONIBLE PARA RENDIR",color=Color(0xFFB8D4EB),fontSize=11.sp,fontWeight=FontWeight.Bold)
+                                Text(money(available),color=Color.White,fontSize=24.sp,fontWeight=FontWeight.Bold)
+                            }
+                        }
+                        OutlinedTextField(value=amount,onValueChange={value->
+                            if(value.matches(Regex("[0-9]*([.,][0-9]{0,2})?")))amount=value
+                        },label={Text("¿Cuánto vas a rendir?")},prefix={Text("$ ")},
+                            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),
+                            isError=overLimit,singleLine=true,modifier=Modifier.fillMaxWidth())
+                        if(overLimit)Text("El importe supera lo disponible para rendir.",color=Color(0xFFB3261E),fontSize=12.sp)
+                    }
+                    HorizontalDivider(color=Color(0xFFE2E8F0))
+                    Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                        Text("2. ¿A quién y cómo entregaste el dinero?",fontWeight=FontWeight.Bold,color=Ink,fontSize=15.sp)
+                        accounts.forEach{a->
+                            val selected=account.id==a.id
+                            Card(Modifier.fillMaxWidth().clickable{account=a;reference=""},
+                                colors=CardDefaults.cardColors(containerColor=if(selected)Color(0xFFE8F0FF) else Color.White),
+                                shape=RoundedCornerShape(12.dp),border=androidx.compose.foundation.BorderStroke(1.dp,
+                                    if(selected)Color(0xFF075BFF) else Color(0xFFD7E0EC))){
+                                Row(Modifier.fillMaxWidth().padding(10.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                                    RadioButton(selected=selected,onClick=null)
+                                    Column(Modifier.padding(start=6.dp)){
+                                        Text(a.name,fontWeight=FontWeight.SemiBold,color=Ink,fontSize=13.sp)
+                                        Text(if(a.method=="EFECTIVO")"Efectivo · entrega en persona" else "Transferencia bancaria",
+                                            color=Color(0xFF52677E),fontSize=12.sp)
+                                    }
+                                }
+                            }
+                        }
+                        if(account.instructions.isNotBlank()&&!account.instructions.equals(account.method,ignoreCase=true))
+                            Text("Datos del destinatario: ${account.instructions}",fontSize=12.sp,color=Color(0xFF52677E))
+                    }
+                    HorizontalDivider(color=Color(0xFFE2E8F0))
+                    Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                        Text("3. Datos de la entrega",fontWeight=FontWeight.Bold,color=Ink,fontSize=15.sp)
+                        OutlinedTextField(value=reference,onValueChange={reference=it.take(if(account.method=="EFECTIVO")140 else 160)},
+                            label={Text(if(account.method=="EFECTIVO")"Nombre de quien recibió el efectivo" else "Número o referencia de la transferencia")},
+                            singleLine=true,modifier=Modifier.fillMaxWidth())
+                        OutlinedTextField(value=note,onValueChange={note=it.take(300)},label={Text("Observación (opcional)")},
+                            minLines=2,maxLines=3,modifier=Modifier.fillMaxWidth())
+                        ProofPicker(if(attachment==null)"Adjuntar foto o PDF (opcional)" else "Cambiar comprobante adjunto","*/*",
+                            {attachment=it;error=""},{error=it})
+                        if(attachment!=null)Text("Comprobante listo para enviar",color=Green,fontSize=12.sp,fontWeight=FontWeight.SemiBold)
+                        if(error.isNotEmpty())Text(error,color=Color(0xFFB3261E),fontSize=12.sp)
+                        Text("La sucursal confirmará después que recibió el dinero.",fontSize=12.sp,color=Color(0xFF60758C))
+                    }
+                }
+                HorizontalDivider(color=Color(0xFFE2E8F0))
+                Row(Modifier.fillMaxWidth().padding(14.dp),horizontalArrangement=Arrangement.End,
+                    verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                    TextButton(onClick=close){Text("Volver")}
+                    Spacer(Modifier.width(6.dp))
+                    Button(enabled=valid,onClick={send(JSONObject().put("operacion",UUID.randomUUID().toString())
+                        .put("cuenta",account.id).put("importe",amountValue!!.toPlainString())
+                        .put(if(account.method=="EFECTIVO")"receptor" else "referencia",reference.trim())
+                        .put("observacion",note.trim()).put("comprobante",attachment))}){Text("Informar rendición")}
+                }
+            }
+        }
+    }
 }
 
 @Composable
 private fun ProofPicker(label:String,type:String,selected:(String)->Unit,failed:(String)->Unit){
     val resolver=LocalContext.current.contentResolver
-    val picker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->
+    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         if(uri!=null)runCatching {
             val bytes=requireNotNull(resolver.openInputStream(uri)).use { stream->
                 val output=java.io.ByteArrayOutputStream()
@@ -195,5 +264,5 @@ private fun ProofPicker(label:String,type:String,selected:(String)->Unit,failed:
             selected(Base64.encodeToString(bytes,Base64.NO_WRAP))
         }.onFailure{failed("Elegí un comprobante de hasta 2 MiB.")}
     }
-    TextButton(onClick={picker.launch(type)}){Text(label)}
+    TextButton(onClick={picker.launch(if(type=="*/*")arrayOf("image/*","application/pdf") else arrayOf(type))}){Text(label)}
 }
