@@ -81,6 +81,7 @@ import ar.com.lamontana.pagos.PagoController;
 import ar.com.lamontana.pedidos.PedidoService;
 import ar.com.lamontana.puntos.CuentaPuntoAcceso;
 import ar.com.lamontana.puntos.PuntoRetiroController.CobrarEntrega;
+import ar.com.lamontana.puntos.PuntoRetiroController.EntregarConAviso;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
@@ -341,7 +342,8 @@ public class EntregaService {
   if(in.cerrar()&&!offer.puedeCerrar())throw conflicto("Hay movimientos financieros pendientes. Revisá cobros antes de cerrar.");
   var check=validar(pedido,new Validar(derivada(in.operacion(),"codigo"),p.version(),codigoPresentado(p,in.codigo())),correo,hash,false,retiro);if(!check.aceptado())return check;
   var cobro=new PagoController.Recibir(derivada(in.operacion(),"efectivo"),null,MedioPago.EFECTIVO,offer.importe(),"Entrega PED-"+p.numero()+" · "+in.operacion(),null,true,"Efectivo recibido al entregar el pedido PED-"+p.numero()+".",true);
-  if(retiro==null)pagos.recibir(p.cotizacion(),cobro,correo);
+  if(CuentaPuntoAcceso.punto(jdbc,correo)!=null)pagos.recibirEnPunto(p.cotizacion(),cobro,correo,ar.com.lamontana.pagos.PagoService.DestinoCobro.PUNTO_ENTREGA,p.reserva().nombre());
+  else if(retiro==null)pagos.recibir(p.cotizacion(),cobro,correo);
   else pagos.recibirEfectivoRetiro(p.cotizacion(),cobro,correo,retiro);
   String receptor=in.receptor()==null||in.receptor().isBlank()?receptorRegistrado(p):in.receptor().strip();
   var out=registrarEntrega(pedido,new Entregar(in.operacion(),p.version(),check.vista().validacion().codigoPublico(),receptor,in.motivo(),true),correo,hash,false,retiro);
@@ -381,7 +383,49 @@ public class EntregaService {
   }
   return new Validacion(out,true,out.cierre()==null?"Cobro y entrega registrados.":"Cobro registrado, pedido entregado y cerrado.");
  }
+ /** The point records a physical handover against a documented, still uncredited transfer. */
+ @Transactional public Validacion entregarConAviso(UUID pedido,EntregarConAviso in,String correo){
+  bloquear();var p=detalleEntrega(pedido,correo,false,null);var a=actor(correo);
+  String hash=huella(List.of(pedido,"ENTREGA_CON_AVISO",in));
+  if(recuperar(in.operacion(),hash,p,a))return new Validacion(vista(p,correo,true),true,"Entrega con transferencia pendiente ya registrada.");
+  exigirResponsablePunto(p,correo);version(p,in.version());confirmar(in.confirmado());
+  if(CuentaPuntoAcceso.punto(jdbc,correo)==null||p.reserva().modalidad()!=Modalidad.RETIRO_PUNTO_ENTREGA||!disponible(p))
+   throw conflicto("El pedido no está disponible para entrega en este punto.");
+  BigDecimal saldo=new BigDecimal(p.oferta().total()).subtract(aplicado(p));
+  var avisos=jdbc.query("""
+    SELECT i.id_intento_pago,ar.id_archivo_almacenado FROM lamontana.intento_pago i
+    JOIN lamontana.aviso_punto av USING(id_intento_pago)
+    JOIN lamontana.instruccion_punto ins ON ins.operacion=av.instruccion
+    JOIN lamontana.cotizacion c USING(id_cotizacion)
+    JOIN lamontana.comprobante_pago cp ON cp.id_intento_pago=i.id_intento_pago
+    JOIN lamontana.archivo_almacenado ar USING(id_archivo_almacenado)
+    LEFT JOIN lamontana.resolucion_intento_pago res ON res.id_intento_pago=i.id_intento_pago
+    WHERE i.codigo_publico=? AND c.codigo_publico=? AND ins.id_punto_entrega=?
+      AND ins.uso IN ('COBRO_PUNTO','COBRO_ORIGEN') AND ar.estado='VALIDO'
+      AND res.id_intento_pago IS NULL AND i.importe_informado=?
+    ORDER BY ar.fecha_fin DESC LIMIT 1
+    """,(r,n)->new long[]{r.getLong(1),r.getLong(2)},in.aviso(),p.cotizacion(),CuentaPuntoAcceso.punto(jdbc,correo),saldo);
+  if(saldo.signum()<=0||avisos.isEmpty()||jdbc.queryForObject("""
+    SELECT count(*) FROM lamontana.intento_pago i LEFT JOIN lamontana.resolucion_intento_pago r USING(id_intento_pago)
+    WHERE i.id_cotizacion=(SELECT id_cotizacion FROM lamontana.pedido_actual WHERE codigo_publico=?) AND r.id_intento_pago IS NULL
+    """,Long.class,pedido)!=1)throw conflicto("Necesitás un único aviso por el saldo exacto y un comprobante PDF validado.");
+  var check=validar(pedido,new Validar(derivada(in.operacion(),"codigo"),p.version(),in.codigo()),correo,hash,false,null);
+  if(!check.aceptado())return check;
+  jdbc.update("INSERT INTO lamontana.entrega_aviso_punto(id_pedido,id_intento_pago,id_archivo_almacenado,id_actor,operacion) VALUES (?,?,?,?,?)",
+    p.numero(),avisos.get(0)[0],avisos.get(0)[1],a.id(),in.operacion());
+  var receptor=receptorRegistrado(p);
+  var out=registrarEntrega(pedido,new Entregar(in.operacion(),p.version(),check.vista().validacion().codigoPublico(),receptor,
+    "Entregado por el punto con comprobante adjunto. Transferencia pendiente de verificación.",true),correo,hash,false,null,true);
+  return new Validacion(out,true,"Pedido entregado. La transferencia sigue pendiente de verificación; el pedido no está cerrado.");
+ }
  public String bloqueoCobroPunto(PedidoService.Detalle p,MedioPago medio,String correo){
+  if(Boolean.TRUE.equals(jdbc.queryForObject("""
+      SELECT EXISTS(SELECT 1 FROM lamontana.intento_pago i
+       JOIN lamontana.cotizacion c ON c.id_cotizacion=i.id_cotizacion
+       LEFT JOIN lamontana.resolucion_intento_pago r USING(id_intento_pago)
+       WHERE c.codigo_publico=? AND r.id_intento_pago IS NULL)
+      """,Boolean.class,p.cotizacion())))
+   return "Hay una transferencia informada pendiente. La sucursal debe verificarla o descartarla antes de recibir otro pago.";
   String bloqueo=pagos.bloqueoSaldo(p.cotizacion(),correo,medio);
   if(bloqueo!=null)return bloqueo;
   return jdbc.queryForObject("SELECT lamontana.dinero_pendiente_cierre(?)",BigDecimal.class,p.numero()).signum()>0
@@ -419,10 +463,13 @@ public class EntregaService {
   return receipts.isEmpty()?null:receipts.get(0);
  }
  private Vista registrarEntrega(UUID pedido,Entregar in,String correo,String hash,boolean rider,UUID retiro){
+  return registrarEntrega(pedido,in,correo,hash,rider,retiro,false);
+ }
+ private Vista registrarEntrega(UUID pedido,Entregar in,String correo,String hash,boolean rider,UUID retiro,boolean avisoDocumentado){
   bloquear();var p=detalleEntrega(pedido,correo,rider,retiro);var a=actor(correo);
   if(recuperar(in.operacion(),hash,p,a))return vista(p,correo,true,retiro);
   exigirResponsablePunto(p,correo);
-  version(p,in.version());texto(in.receptor(),140);String motivo=nota(in.motivo(),"Entrega física confirmada con el código presentado.");confirmar(in.confirmado());var b=bloqueosEntrega(p);if(!b.isEmpty())throw conflicto(String.join(" ",b));Instant now=clock.instant();var code=ultimoCodigo(p.numero());var validation=verificacion(p,code,a.id(),now);
+  version(p,in.version());texto(in.receptor(),140);String motivo=nota(in.motivo(),"Entrega física confirmada con el código presentado.");confirmar(in.confirmado());var b=new ArrayList<>(bloqueosEntrega(p));if(avisoDocumentado)b.removeIf(s->s.startsWith("Falta acreditar y aplicar el saldo"));if(!b.isEmpty())throw conflicto(String.join(" ",b));Instant now=clock.instant();var code=ultimoCodigo(p.numero());var validation=verificacion(p,code,a.id(),now);
   if(validation==null||!validation.codigoPublico().equals(in.validacion()))throw conflicto("Validá nuevamente el código presentado por el cliente con tu propia sesión.");
   long event=evento(p,a,in.operacion(),hash,"ENTREGAR","ENTREGADO",motivo,"El pedido completo fue entregado a "+in.receptor().strip()+". El cierre administrativo se verifica por separado.",now);
   jdbc.update("UPDATE lamontana.reserva_entrega SET estado='CUMPLIDA' WHERE id_pedido=? AND estado='ACTIVA'",p.numero());

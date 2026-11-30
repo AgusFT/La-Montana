@@ -1,0 +1,76 @@
+# Finanzas de puntos de entrega
+
+## Operación en el mostrador y Android
+
+En **Para retirar**, abrí el pedido y verificá primero el código que presenta el cliente. Sólo después aparecen los medios habilitados para ese saldo. Para efectivo, confirmá el cobro y la entrega. Para transferencia, elegí la cuenta, anotá la referencia y adjuntá una foto o un PDF del comprobante en la misma pantalla. La ficha identifica el origen por la cotización vigente del pedido. Un punto compartido puede ofrecer distintos destinatarios según el pedido.
+
+En Android, **Enviar comprobante y entregar** informa la transferencia, guarda el PDF privado (la foto se convierte a PDF), lo valida con el antivirus y el inspector de documentos y registra la entrega física en una sola operación. Si ya existía un aviso pendiente, el pedido también permite adjuntar el comprobante y entregar. Sólo se admite un aviso pendiente por el saldo exacto, perteneciente al punto y con un comprobante validado; los intentos con código incorrecto no crean el aviso ni entregan. El pago sigue **pendiente de verificación** y el pedido queda **ENTREGADO**, sin poder cerrarse hasta que el destinatario de la cuenta compruebe la acreditación. Una captura de pantalla no demuestra por sí sola que el dinero ingresó: la sucursal conserva la revisión y el riesgo de un aviso falso o rechazado.
+
+En **Finanzas → Cobros**, elegí Hoy, Ayer o Últimos 7 días. Los períodos usan el calendario de Buenos Aires. El total gestionado incluye efectivo, transferencias al punto y transferencias directas a origen que ya se acreditaron. El pendiente de los pedidos disponibles es el saldo que todavía deben los clientes. Abrí el movimiento para ver su referencia y destinatario. En un aviso pendiente podés adjuntar el comprobante PDF. Quien tiene acceso a la cuenta verifica la acreditación y aplica el dinero. Después se puede entregar con código si el pedido reúne los requisitos.
+
+En **Finanzas → Rendiciones** se ve la obligación acumulada, el importe informado pendiente de confirmación y el disponible para una nueva rendición. Usá **Informar rendición** después de entregar o transferir el dinero. Elegí un destinatario y medio habilitados, ingresá el importe y consigná la persona receptora del efectivo o la referencia bancaria. Podés incorporar una observación y un comprobante de hasta 2 MiB.
+
+## Caja de la imprenta
+
+En **Administración → Caja → Finanzas de puntos de entrega**, el resumen conserva los saldos acumulados al filtrar el historial. Se puede buscar por punto, sucursal, fechas, medio, destino, estado y responsable. El detalle de un cobro abre los pagos y comprobantes del pedido. Un cobro histórico de destinatario incierto admite una revisión fundamentada por Administración.
+
+En **Administración → Puntos de entrega**, abrí **Medios de cobro y rendiciones** en la ficha del punto. Seleccioná la operación, la sucursal cuando corresponda y el medio. Para una transferencia cargá instrucciones que permitan identificar su cuenta. Habilitá expresamente a quienes puedan verificarla. La versión de instrucciones presentada al informar se conserva con el aviso. Una transferencia a la sucursal de origen se acredita desde los pagos de esa sucursal. Caja muestra los saldos e historial, pero las cuentas se administran en la ficha de cada punto.
+
+En la caja de la sucursal destinataria, **Rendiciones pendientes de recepción** permite consultar el importe, referencia, persona receptora y adjunto. Confirmar registra un movimiento de caja denominado recepción de rendición de punto. Rechazar exige motivo y lo muestra al punto. Para pagar por servicios, usá **Registrar un pago → Pago por servicios de un punto**, seleccioná el beneficiario y registrá la transferencia realizada. Caja conserva el egreso, su referencia y su comprobante.
+
+| Operación | Efecto sobre el pedido | Efecto sobre la obligación del punto |
+|---|---|---|
+| Cobro acreditado en el punto | Aplica el dinero permitido al pedido | Aumenta por el importe recibido |
+| Transferencia acreditada en origen | Aplica el dinero permitido al pedido | Ninguno |
+| Aviso pendiente | Pendiente de verificación | Ninguno |
+| Devolución realizada con fondos del punto | Reutiliza las reglas de devolución de Pagos | Disminuye por el importe devuelto |
+| Rendición informada | Ninguno | Reserva el importe |
+| Rendición rechazada | Ninguno | Libera la reserva |
+| Rendición confirmada | Ninguno | Reduce la deuda y libera la reserva |
+| Transferencia por servicios al punto | Ninguno | Ninguno |
+
+## Contratos y trazabilidad
+
+| Ruta | Uso |
+|---|---|
+| GET /api/punto/finanzas?periodo=HOY&pagina=0 | Cobros propios. También admite AYER y SEMANA |
+| POST /api/punto/pedidos/{pedido}/avisos | Operación UUID, versión de pedido, UUID de cuenta autorizada, importe y referencia |
+| POST /api/punto/pedidos/{pedido}/validar-codigo | Verifica el código con límite de intentos antes de mostrar los medios de pago en Android |
+| POST /api/punto/pedidos/{pedido}/transferencia-entrega | Código, cuenta, importe, referencia y PDF: informa, adjunta y entrega sin acreditar el pago |
+| POST /api/punto/avisos/{aviso}/comprobante | PDF privado ligado al intento de pago. Reutiliza el servicio de comprobantes |
+| POST /api/punto/finanzas/verificar | Operación UUID, cotización y aviso. Verificación de cuenta propia autorizada |
+| GET, POST /api/punto/rendiciones | Consulta del saldo global propio, últimos 25 informes y destinos habilitados. Alta con UUID de operación, cuenta e importe |
+| GET /api/admin/finanzas-puntos | Saldos acumulados por punto |
+| GET /api/admin/finanzas-puntos/historial | Historial filtrable, paginado de a 50 |
+| GET, POST /api/admin/finanzas-puntos/configuracion | Autorizaciones versionadas. Para reemplazar se envía la versión anterior |
+| POST /api/admin/finanzas-puntos/revisiones | Revisión documentada del destinatario de un pago histórico |
+| GET /api/operacion/sucursales/{sucursal}/rendiciones-puntos | Bandeja de la sucursal receptora |
+| POST /api/operacion/sucursales/{sucursal}/rendiciones-puntos/{rendicion} | Confirma o rechaza una sola vez |
+| POST /api/operacion/sucursales/{sucursal}/rendiciones-puntos/informes/{punto} | Informa por un punto con acuerdo vigente en esa sucursal |
+| POST /api/operacion/sucursales/{sucursal}/caja/egresos | Tipo PAGO_PUNTO_ENTREGA, medio TRANSFERENCIA, UUID de punto, beneficiario, importe, concepto y referencia |
+
+Flyway aplica **V72__finanzas_puntos.sql** después de V71. La migración agrega instrucciones versionadas, vínculos con avisos existentes, rendiciones, imputaciones, resoluciones y revisión histórica. Conserva los registros originales. Sólo los cobros con destino explícito generan obligación. Si falta el destino, se necesita evidencia y una revisión administrativa. La cuenta histórica del operador identifica quién gestionó el pago.
+
+Los fondos se agrupan por punto en pesos. El backend vincula una rendición a los cobros disponibles por antigüedad y, ante igualdad de fecha, por evento. La sucursal que recibe el dinero es un dato de la rendición. No se atribuye la recaudación de un punto compartido a una única sucursal productiva. El saldo descuenta devoluciones con fondos del punto y rendiciones confirmadas. Las rendiciones pendientes reducen el disponible. La validación, reserva e imputación comparten el bloqueo transaccional del libro de pagos. Los reintentos conservan el UUID y los datos originales.
+
+La cuenta restringida se identifica por sesión. Las fichas, avisos y comprobantes comprueban el alcance en backend. Para empleados se agregan los permisos INFORMAR_RENDICION_PUNTO, CONFIRMAR_RENDICION_PUNTO y PAGAR_PUNTO. Requieren asignación explícita y alcance de sucursal. Para pagar también se requiere acceso a la Caja de la sucursal. El autor de una rendición no puede resolverla.
+
+## Casos de uso
+
+| Caso | Actor y condición inicial | Resultado comprobable |
+|---|---|---|
+| Cobrar efectivo al retirar | Responsable con cobros habilitados, pedido disponible y código válido | El pago se aplica al pedido y aumenta los fondos del punto. El reintento conserva un solo pago. |
+| Informar y acreditar una transferencia | Responsable del punto elige una cuenta autorizada para el pedido. Un verificador autorizado comprueba el ingreso en esa cuenta. | El aviso conserva la referencia. La acreditación en origen cubre el pedido y la acreditación propia también aumenta la obligación del punto. |
+| Rendir una parte o la totalidad | El punto o un responsable autorizado dispone de fondos y un destinatario habilitado | La operación reserva el importe. Si dos informes distintos compiten por todo el disponible, sólo uno se acepta. |
+| Resolver una rendición | Un usuario autorizado del destinatario comprueba la recepción | La confirmación reduce la obligación una vez. El rechazo libera la reserva y conserva el motivo. |
+| Devolver fondos o pagar servicios | Un usuario autorizado documenta qué fondos entregó o desde qué sucursal hizo el pago | La devolución con fondos del punto disminuye su obligación. El pago de servicios registra un egreso bancario independiente. |
+
+## Medios del retiro y acuerdos del punto
+
+El medio elegido al hacer el pedido no impide usar otro medio admitido por la oferta para cubrir el saldo. En el punto, las transferencias requieren además una cuenta de cobro activa, autorizada por Administración para ese punto o para la sucursal de origen de la cotización. El operador del punto no puede elegir un destinatario arbitrario ni acreditar un ingreso a una cuenta ajena. En **Administración → Puntos de entrega → ficha del punto → Medios de cobro y rendiciones**, configurá los usos **COBRO_PUNTO** y/o **COBRO_ORIGEN** para habilitar la transferencia. Usá instrucciones bancarias verificables del destinatario real. Mientras no exista esa autorización, Mobile muestra por qué sólo puede ofrecer efectivo.
+
+**Habilitar esta opción** controla si la cuenta aparece para nuevos cobros o rendiciones. Podés desmarcarla y dejar vacías las instrucciones, o usar **Quitar esta opción** para desactivarla y limpiar los datos vigentes; la versión anterior permanece en el historial. Los avisos anteriores siguen vinculados a la cuenta original y Administración puede conciliarlos después de desactivarla si estaba autorizada para verificarla. **El responsable puede verificar esta cuenta** permite acreditar ingresos a la cuenta propia del punto cuando puede comprobar el extracto. **Administración puede verificar esta cuenta** autoriza a la imprenta a acreditar las transferencias informadas tras comprobar el ingreso. Para entregas con comprobante que se liberan antes de verificar el banco, habilitá la verificación administrativa: el punto no necesita hacer esa conciliación al entregar.
+
+Si ya hay una transferencia informada y pendiente, el punto espera a que el destinatario verifique o descarte ese aviso antes de registrar otro cobro. El estado se muestra en la ficha del pedido. Para rendir, Administración debe habilitar un acuerdo **RENDICION** para el punto, la sucursal receptora y el medio. El punto informa importe, destinatario y referencia o persona receptora. La sucursal confirma o rechaza posteriormente. Un punto que trabaja con varias sucursales puede rendir fondos agrupados al destinatario acordado, sin asignar artificialmente cada cobro a una sucursal de producción.
+
+En Mobile, **Caja** de sucursal admite Hoy, Ayer y últimos 7 días dentro de la misma sucursal autorizada. Muestra el efectivo al cierre de ayer cuando se elige Ayer y el efectivo actual en los demás períodos. Entradas, salidas, transferencias y movimientos corresponden al período seleccionado. La vista Web conserva el historial y los arqueos más amplios.
