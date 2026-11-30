@@ -113,6 +113,8 @@ class LaMontanaApi(private val baseUrl: String = BuildConfig.API_BASE_URL.trimEn
             accounts = (detail.optJSONArray("cuentas") ?: JSONArray()).accounts(),
             originBranch = detail.optString("sucursalOrigen"),
             transferPending = detail.optBoolean("transferenciaPendiente"),
+            pendingNotice = detail.optString("avisoPendiente").takeIf { it.isNotBlank() && it != "null" },
+            proofReady = detail.optBoolean("comprobanteValido"),
             receipts = List(payments.length()) {
                 val payment = payments.getJSONObject(it)
                 PointReceipt(

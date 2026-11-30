@@ -1,8 +1,15 @@
 package ar.com.lamontana.mobile
 
 import android.os.Bundle
+import android.graphics.BitmapFactory
+import android.graphics.pdf.PdfDocument
+import android.net.Uri
+import android.util.Base64
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -57,6 +64,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -86,6 +94,9 @@ import ar.com.lamontana.mobile.ui.Ink
 import ar.com.lamontana.mobile.ui.LaMontanaTheme
 import ar.com.lamontana.mobile.ui.Navy
 import ar.com.lamontana.mobile.ui.Orange
+import ar.com.lamontana.mobile.data.PointCommand
+import java.io.ByteArrayOutputStream
+import java.io.File
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -105,7 +116,7 @@ fun LaMontanaApp(vm: AppViewModel = viewModel()) {
         MobileDestination.LOGIN -> LoginScreen(state.loading, state.error, vm::login)
         MobileDestination.POINT -> PointDeskScreen(
             state, vm::refreshPoint, vm::loadPointOrders, vm::openPointOrder,
-            vm::closePointOrder, vm::receivePointOrders, vm::deliverPointOrder, vm::logout, vm::loadFinance,vm::sendPoint,vm::retryPoint,
+            vm::closePointOrder, vm::receivePointOrders, vm::deliverPointOrder, vm::logout, vm::loadFinance,vm::sendPoint,vm::retryPoint,vm::releasePointOrderWithNotice,
         )
         MobileDestination.RIDER -> RiderDesk(state, vm::refreshRider, vm::presentRiderOrders, vm::riderAction, vm::logout)
         MobileDestination.BRANCH -> BranchDeskScreen(
@@ -193,6 +204,7 @@ private fun PointDeskScreen(
     onFinance:(Boolean,String,Int)->Unit = {_,_,_->},
     onCommand:(ar.com.lamontana.mobile.data.PointCommand)->Unit = {},
     onRetry:()->Unit = {},
+    onRelease:(String,String,String?)->Unit = {_,_,_->},
 ) {
     val section = state.pointSection
     val point = state.point
@@ -238,7 +250,7 @@ private fun PointDeskScreen(
         }
     }
     if(!state.pointUncertain)state.pointDetail?.let {
-        PointOrderDialog(it, point?.nombre.orEmpty(), loading, state.error, onCloseOrder, onDeliver, onReceive)
+        PointOrderDialog(it, point?.nombre.orEmpty(), loading, state.error, onCloseOrder, onDeliver, onReceive, onCommand, onRelease)
     }
 }
 
@@ -350,12 +362,15 @@ private fun PointOrderDialog(
     onClose: () -> Unit,
     onDeliver: (String, PointPayment?) -> Unit,
     onReceive: (Set<String>) -> Unit,
+    onCommand: (PointCommand) -> Unit,
+    onRelease: (String,String,String?) -> Unit,
 ) {
     val order = detail.order
     val collect = order.recorrido == "DISPONIBLE_PUNTO" && detail.paymentMethods.isNotEmpty()
     val canDeliver = order.recorrido == "DISPONIBLE_PUNTO" && (detail.deliveryBlocks.isEmpty() || collect)
 
     var code by remember(order.pedido) { mutableStateOf("") }
+    var pendingPdf by remember(order.pedido) { mutableStateOf<String?>(null) }
     var method by remember(order.pedido, detail.paymentMethods) {
         mutableStateOf(order.medio.takeIf { it in detail.paymentMethods } ?: detail.paymentMethods.firstOrNull().orEmpty())
     }
@@ -394,9 +409,22 @@ private fun PointOrderDialog(
                         "El rider debe presentar este pedido antes de que puedas confirmar la recepción."
                     })
                 }
-                if (detail.transferPending) Text(
-                    "Ya hay una transferencia informada pendiente. La persona autorizada debe verificarla o descartarla antes de cobrar otra vez o entregar.",
-                    color = Color(0xFF685223), fontSize = 13.sp)
+                if (detail.transferPending) {
+                    Text("Transferencia informada · pendiente de acreditación", color = Color(0xFF685223), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    detail.pendingNotice?.let { notice ->
+                        if (!detail.proofReady) {
+                            Text("Adjuntá una foto legible del comprobante que muestra el cliente. Se enviará a la sucursal.", fontSize = 12.sp)
+                            TransferProofPicker(enabled = !loading, onProof = { pendingPdf = it })
+                            if(pendingPdf!=null) Text("Foto preparada para enviar con la entrega.",color=Green,fontSize=12.sp)
+                        } else {
+                            Text("Comprobante recibido. El pago seguirá pendiente hasta que la sucursal lo verifique.", fontSize = 12.sp)
+                        }
+                        if(detail.proofReady || pendingPdf!=null) {
+                            OutlinedTextField(value = code,onValueChange = { code = it.uppercase().trim().take(8) },
+                                label = { Text("Código de retiro") },enabled = !loading,singleLine = true,modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
                 else if (order.recorrido == "DISPONIBLE_PUNTO" && order.saldo.toBigDecimalOrNull()?.signum() == 1 &&
                     "TRANSFERENCIA" !in detail.paymentMethods && detail.accounts.isEmpty()) Text(
                     "Transferencia no disponible: Administración debe habilitar una cuenta del punto o de la sucursal de origen.",
@@ -459,6 +487,8 @@ private fun PointOrderDialog(
             }
         },
         confirmButton = {
+            if(detail.transferPending && detail.pendingNotice!=null && order.recorrido=="DISPONIBLE_PUNTO")
+                Button(enabled=!loading && code.length==8 && (detail.proofReady||pendingPdf!=null),onClick={onRelease(code,detail.pendingNotice,pendingPdf)}){Text(if(loading)"Registrando…" else "Enviar y entregar")}
             if (order.puedeRecibir) Button(enabled = !loading, onClick = { onReceive(setOf(order.pedido)) }) {
                 Text(if (loading) "Registrando…" else "Confirmar recepción")
             }
@@ -478,6 +508,53 @@ private fun PointOrderDialog(
         },
         dismissButton = { TextButton(enabled = !loading, onClick = onClose) { Text("Cerrar") } },
     )
+}
+
+@Composable
+private fun TransferProofPicker(enabled:Boolean,onProof:(String)->Unit){
+    val context=LocalContext.current
+    val resolver=context.contentResolver
+    var error by remember { mutableStateOf("") }
+    var cameraUri by remember { mutableStateOf<Uri?>(null) }
+    var cameraFile by remember { mutableStateOf<File?>(null) }
+    fun prepare(uri:Uri){
+        runCatching {
+            val source=requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+            require(source.isNotEmpty() && source.size<=10*1024*1024)
+            val options=BitmapFactory.Options().apply { inJustDecodeBounds=true }
+            BitmapFactory.decodeByteArray(source,0,source.size,options)
+            require(options.outWidth>0 && options.outHeight>0)
+            val sample=generateSequence(1){it*2}.first{options.outWidth/it<=1200 && options.outHeight/it<=1600}
+            val bitmap=requireNotNull(BitmapFactory.decodeByteArray(source,0,source.size,BitmapFactory.Options().apply{inSampleSize=sample}))
+            val pdf=PdfDocument()
+            try{
+                val page=pdf.startPage(PdfDocument.PageInfo.Builder(595,842,1).create())
+                val scale=minOf(555f/bitmap.width,802f/bitmap.height)
+                val w=bitmap.width*scale;val h=bitmap.height*scale
+                page.canvas.drawBitmap(bitmap,null,android.graphics.RectF((595-w)/2,(842-h)/2,(595+w)/2,(842+h)/2),null)
+                pdf.finishPage(page)
+                val output=ByteArrayOutputStream();pdf.writeTo(output)
+                require(output.size() in 1..2097152)
+                error="";onProof(Base64.encodeToString(output.toByteArray(),Base64.NO_WRAP))
+            }finally{pdf.close();bitmap.recycle()}
+        }.onFailure{error="No pudimos preparar la imagen. Elegí una foto legible de hasta 10 MiB."}
+    }
+    val picker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->if(uri!=null)prepare(uri)}
+    val camera=rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()){saved->
+        val uri=cameraUri
+        if(saved && uri!=null)prepare(uri)
+        cameraFile?.delete();cameraFile=null;cameraUri=null
+    }
+    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        TextButton(enabled=enabled,onClick={runCatching {
+            val dir=File(context.cacheDir,"proofs").apply{mkdirs()}
+            val file=File.createTempFile("transferencia-",".jpg",dir)
+            val uri=FileProvider.getUriForFile(context,"${context.packageName}.proofs",file)
+            cameraFile=file;cameraUri=uri;camera.launch(uri)
+        }.onFailure{error="No pudimos abrir la cámara."}}){Text("Sacar foto")}
+        TextButton(enabled=enabled,onClick={picker.launch("image/*")}){Text("Elegir imagen")}
+    }
+    if(error.isNotBlank())Text(error,color=Color(0xFFB3261E),fontSize=12.sp)
 }
 
 @Composable

@@ -47,6 +47,8 @@ data class PointOrderDetail(
     val receipts: List<PointReceipt>,
     val accounts: List<ar.com.lamontana.mobile.data.FinanceAccount> = emptyList(),
     val transferPending: Boolean = false,
+    val pendingNotice: String? = null,
+    val proofReady: Boolean = false,
 )
 
 data class RiderRoute(val id: String, val orders: List<RiderOrder>)

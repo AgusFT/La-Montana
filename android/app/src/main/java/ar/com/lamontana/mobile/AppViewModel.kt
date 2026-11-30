@@ -214,6 +214,15 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
         sendPoint(PointCommand("/api/punto/pedidos/${detail.order.pedido}/$action",body.toString(),
             if(transfer)"Transferencia informada. Pendiente de acreditación." else "Entrega confirmada."))
     }
+    fun releasePointOrderWithNotice(code:String,notice:String,pdf:String?){
+        val detail=state.value.pointDetail?:return
+        if(state.value.loading||state.value.pointUncertain||!validCode(code)||detail.pendingNotice!=notice||(!detail.proofReady&&pdf==null))return
+        val body=JSONObject().put("operacion",UUID.randomUUID().toString()).put("version",detail.order.version)
+            .put("aviso",notice).put("codigo",code).put("confirmado",true)
+        if(pdf!=null)body.put("pdf",pdf)
+        sendPoint(PointCommand("/api/punto/pedidos/${detail.order.pedido}/${if(pdf!=null)"comprobante-entrega" else "entrega-con-aviso"}",body.toString(),
+            "Pedido entregado con comprobante. La transferencia sigue pendiente de verificación por la sucursal."))
+    }
 
     fun loadFinance(remittances:Boolean,period:String,page:Int){
         val s=state.value
@@ -235,7 +244,7 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
         viewModelScope.launch {
             try{
                 val reply=withContext(Dispatchers.IO){api.secureRequest(command.path,"POST",command.body)}
-                if(command.path.endsWith("/entregar")||command.path.endsWith("/cobro-entrega")){
+                if(command.path.endsWith("/entregar")||command.path.endsWith("/cobro-entrega")||command.path.endsWith("/entrega-con-aviso")||command.path.endsWith("/comprobante-entrega")){
                     val response=JSONObject(reply)
                     if(!response.getBoolean("aceptado")){
                         pendingPoint=null
