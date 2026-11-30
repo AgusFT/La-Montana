@@ -37,19 +37,19 @@ export function GlobalCash({branches}:{branches:Branch[]}){
   setQuery(params.toString());refresh(v=>v+1);
  }
  return <section className="global-cash" aria-label="Caja general de la imprenta">
-  <div className="global-cash-heading"><div><span className="global-cash-eyebrow">PANORAMA GENERAL</span><h2>Caja de la imprenta</h2><p>Cobros y pagos acreditados en sucursales y puntos. Las rendiciones internas se cuentan una sola vez.</p></div>
+  <div className="global-cash-heading"><div><span className="global-cash-eyebrow">PANORAMA GENERAL</span><h2>Caja de la imprenta</h2><p>Cobros y pagos registrados en sucursales y puntos. Las rendiciones internas no alteran el resultado.</p></div>
    <button type="button" className="admin-button secondary" disabled={loading} onClick={()=>refresh(v=>v+1)}>Actualizar</button></div>
   <form className="global-cash-filters" onSubmit={submit}>
    <label>Período<select value={period} onChange={e=>setPeriod(e.target.value as Period)}><option value="hoy">Hoy</option><option value="ayer">Ayer</option><option value="siete">Últimos 7 días</option><option value="mes">Este mes</option><option value="personalizado">Elegir fechas</option></select></label>
    {period==='personalizado'&&<><label>Desde<input name="desde" type="date" required max={localToday()}/></label><label>Hasta<input name="hasta" type="date" required max={localToday()}/></label></>}
    <label>Sucursal<select name="sucursal"><option value="">Todas las sucursales</option>{branches.map(b=><option key={b.codigoPublico} value={b.codigoPublico}>{b.nombre}</option>)}</select></label>
    <label>Punto de entrega<select name="punto"><option value="">Todos los puntos</option>{points.map(p=><option key={p.punto} value={p.punto}>{p.nombre}</option>)}</select></label>
-   <label>Dinero recibido en<select name="ambito"><option value="TODOS">Sucursales y puntos</option><option value="SUCURSAL">Sólo sucursales</option><option value="PUNTO">Sólo puntos</option></select></label>
+   <label>Movimientos en<select name="ambito"><option value="TODOS">Sucursales y puntos</option><option value="SUCURSAL">Sólo sucursales</option><option value="PUNTO">Sólo puntos</option></select></label>
    <label>Medio<select name="medio"><option value="TODOS">Efectivo y transferencia</option><option value="EFECTIVO">Efectivo</option><option value="TRANSFERENCIA">Transferencia</option></select></label>
    <button className="admin-button" disabled={loading}>{loading?'Consultando…':'Ver panorama'}</button>
   </form>
   {error&&<p className="admin-warning" role="alert">{error}</p>}
-  {summary&&<><p className="global-cash-period">Del {summary.desde.split('-').reverse().join('/')} al {summary.hasta.split('-').reverse().join('/')} · {summary.movimientos} movimientos acreditados</p>
+  {summary&&<><p className="global-cash-period">Del {summary.desde.split('-').reverse().join('/')} al {summary.hasta.split('-').reverse().join('/')} · {summary.movimientos} movimientos registrados</p>
    <div className="global-cash-cards" aria-busy={loading}>
     <article className="global-cash-card income"><span>Ingresos</span><strong>{money(summary.ingresos)}</strong><small>Cobros registrados</small></article>
     <article className="global-cash-card expense"><span>Egresos</span><strong>{money(summary.egresos)}</strong><small>Pagos y devoluciones</small></article>
