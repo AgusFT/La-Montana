@@ -293,6 +293,19 @@ class DatosPruebaIntegrationTest {
             assertThat(count(jdbc,"entrega")).isEqualTo(deliveries+1);
             assertThat(count(jdbc,"entrega_aviso_punto")).isEqualTo(1);
             assertThat(count(jdbc,"pago")).isEqualTo(payments);
+            String today=LocalDate.now(java.time.ZoneId.of("America/Argentina/Buenos_Aires")).toString();
+            var deliveredToday=service.buscar(new PuntoRetiroController.Buscar("ENTREGADOS","PED-"+row.numero(),0,"HOY"),"punto.palermo.retiro@prueba.local");
+            assertThat(deliveredToday.pedidos()).anySatisfy(item->{
+                assertThat(item.pedido()).isEqualTo(row.pedido());
+                assertThat(item.entregaDocumentada()).isTrue();
+                assertThat(new BigDecimal(item.saldo())).isPositive();
+            });
+            assertThat(service.buscar(new PuntoRetiroController.Buscar("ENTREGADOS","PED-"+row.numero(),0,"AYER"),"punto.palermo.retiro@prueba.local").pedidos())
+                .noneMatch(item->item.pedido().equals(row.pedido()));
+            assertThat(service.buscar(new PuntoRetiroController.Buscar("ENTREGADOS","PED-"+row.numero(),0,"SEMANA"),"punto.palermo.retiro@prueba.local").pedidos())
+                .anyMatch(item->item.pedido().equals(row.pedido()));
+            assertThat(service.finanzas(today,today,0,"punto.palermo.retiro@prueba.local").movimientos())
+                .anySatisfy(item->{assertThat(item.entregaDocumentada()).isTrue();assertThat(item.estado()).isEqualTo("PENDIENTE");assertThat(item.puedeVerificar()).isFalse();});
             assertThat(app.getBean(PagoService.class).vista(order.cotizacion(),ADMIN,true).intentos())
                 .anySatisfy(i->assertThat(i.estado()).isEqualTo("PENDIENTE"));
             assertThat(sendPoint(punto,"POST",base+"/transferencia-entrega",body,200).get("aceptado").asBoolean()).isTrue();

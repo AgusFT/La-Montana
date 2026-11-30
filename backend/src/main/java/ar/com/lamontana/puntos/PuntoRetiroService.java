@@ -28,13 +28,13 @@ public class PuntoRetiroService {
  public record Cuenta(String usuario,String correo,String responsable,boolean activa,boolean cobros,long version,Instant creadaEn){}
  public record Punto(UUID punto,String codigo,String nombre,Cuenta cuenta){}
  public record Contexto(UUID punto,String nombre,String responsable,boolean cobros,long porLlegar,long disponibles,long entregados){}
- public record Fila(UUID pedido,long numero,long version,String cliente,String correo,String estado,String recorrido,String saldo,String medio,Instant movimiento,String franja,boolean puedeRecibir){}
+ public record Fila(UUID pedido,long numero,long version,String cliente,String correo,String estado,String recorrido,String saldo,String medio,Instant movimiento,String franja,boolean puedeRecibir,boolean entregaDocumentada){}
  public record Bandeja(List<Fila> pedidos,long total,int pagina){}
  public record Trabajo(String nombre,int paginas,int copias){}
  public record PagoRegistrado(String medio,String importe,String referencia,PagoService.CobroEnPunto destinoCobro){}
  public record Ficha(Fila pedido,List<Trabajo> trabajos,EntregaService.Vista entrega,List<MedioPago> medios,
   List<MedioPago> mediosSaldo,String sucursalOrigen,List<PagoRegistrado> pagos,List<FinanzasPunto.Cuenta> cuentas,boolean transferenciaPendiente,UUID avisoPendiente,boolean comprobanteValido){}
- public record Movimiento(long pedido,String tipo,String importe,String medio,String referencia,String responsable,Instant fecha,boolean enPunto,String destinoCobro,String estado,UUID codigo,UUID cotizacion,String verificador,boolean puedeVerificar){}
+ public record Movimiento(long pedido,String tipo,String importe,String medio,String referencia,String responsable,Instant fecha,boolean enPunto,String destinoCobro,String estado,UUID codigo,UUID cotizacion,String verificador,boolean puedeVerificar,boolean entregaDocumentada){}
  public record Finanzas(String pendiente,String efectivo,String transferencia,long total,List<Movimiento> movimientos,int pagina,String desde,String hasta,String directa,String recibido,String gestionado){}
  record Acceso(long punto,long usuario,UUID publico,String nombre,String responsable,boolean cobros){}
  private void locks(){for(long l:new long[]{764003,764001,764002,764004})jdbc.execute("SELECT pg_advisory_xact_lock("+l+")");}
@@ -59,17 +59,25 @@ public class PuntoRetiroService {
  private static final String FROM=" FROM lamontana.pedido_actual p JOIN lamontana.destinatario_cotizacion u USING(id_cotizacion) JOIN lamontana.cotizacion c USING(id_cotizacion) JOIN lamontana.reserva_entrega r USING(id_pedido) JOIN lamontana.punto_entrega pt ON pt.codigo_publico=r.destino_publico WHERE pt.id_punto_entrega=? AND r.modalidad='RETIRO_PUNTO_ENTREGA' AND r.estado IN ('ACTIVA','CUMPLIDA') ";
  private static final String TRANSIT="p.estado='LISTO_PARA_ENTREGA' AND lamontana.estado_logistico(p.id_pedido)='EN_VIAJE'",READY="p.estado='LISTO_PARA_ENTREGA' AND lamontana.estado_logistico(p.id_pedido)='DISPONIBLE_PUNTO'",DONE="p.estado IN ('ENTREGADO','CERRADO')";
  private static final String SIN_PRESENTAR="EXISTS(SELECT 1 FROM lamontana.recorrido_reparto_pedido rp WHERE rp.id_pedido=p.id_pedido AND rp.presentado_en IS NULL)";
- private static final String SELECT="SELECT p.codigo_publico,p.id_pedido,p.version,u.nombre AS cliente,u.correo,p.estado,lamontana.estado_logistico(p.id_pedido) AS recorrido,greatest(p.total-coalesce((SELECT sum(n.neto) FROM lamontana.aplicacion_pago_neta n WHERE n.id_cotizacion=p.id_cotizacion),0),0) AS saldo,c.oferta->>'medioPago' AS medio,coalesce((SELECT max(h.fecha) FROM lamontana.historial_estado_pedido h WHERE h.id_pedido=p.id_pedido),p.confirmada_en) AS movimiento,r.fecha_local||' · '||r.apertura||'–'||r.cierre AS franja,("+TRANSIT+" AND NOT "+SIN_PRESENTAR+") AS puede_recibir";
- private Fila fila(java.sql.ResultSet r,int n)throws java.sql.SQLException{return new Fila(r.getObject("codigo_publico",UUID.class),r.getLong("id_pedido"),r.getLong("version"),r.getString("cliente"),r.getString("correo"),r.getString("estado"),r.getString("recorrido"),r.getBigDecimal("saldo").toPlainString(),r.getString("medio"),r.getTimestamp("movimiento").toInstant(),r.getString("franja"),r.getBoolean("puede_recibir"));}
+ private static final String SELECT="SELECT p.codigo_publico,p.id_pedido,p.version,u.nombre AS cliente,u.correo,p.estado,lamontana.estado_logistico(p.id_pedido) AS recorrido,greatest(p.total-coalesce((SELECT sum(n.neto) FROM lamontana.aplicacion_pago_neta n WHERE n.id_cotizacion=p.id_cotizacion),0),0) AS saldo,c.oferta->>'medioPago' AS medio,coalesce((SELECT max(h.fecha) FROM lamontana.historial_estado_pedido h WHERE h.id_pedido=p.id_pedido),p.confirmada_en) AS movimiento,r.fecha_local||' · '||r.apertura||'–'||r.cierre AS franja,("+TRANSIT+" AND NOT "+SIN_PRESENTAR+") AS puede_recibir,EXISTS(SELECT 1 FROM lamontana.entrega_aviso_punto ep WHERE ep.id_pedido=p.id_pedido) AS entrega_documentada";
+ private Fila fila(java.sql.ResultSet r,int n)throws java.sql.SQLException{return new Fila(r.getObject("codigo_publico",UUID.class),r.getLong("id_pedido"),r.getLong("version"),r.getString("cliente"),r.getString("correo"),r.getString("estado"),r.getString("recorrido"),r.getBigDecimal("saldo").toPlainString(),r.getString("medio"),r.getTimestamp("movimiento").toInstant(),r.getString("franja"),r.getBoolean("puede_recibir"),r.getBoolean("entrega_documentada"));}
  @Transactional(readOnly=true) public Contexto contexto(String correo){var a=acceso(correo);return new Contexto(a.publico(),a.nombre(),a.responsable(),a.cobros(),contar(a,TRANSIT),contar(a,READY),contar(a,DONE));}
  private long contar(Acceso a,String condition){return jdbc.queryForObject("SELECT count(*)"+FROM+" AND ("+condition+")",Long.class,a.punto());}
  @Transactional public Bandeja buscar(Buscar in,String correo){locks();var a=acceso(correo);String state=switch(in.estado()){case "POR_LLEGAR"->TRANSIT;case "DISPONIBLES"->READY;case "ENTREGADOS"->DONE;default->throw error(HttpStatus.BAD_REQUEST,"Estado inválido.");};if(in.pagina()>100000)throw error(HttpStatus.BAD_REQUEST,"Página inválida.");String text=in.texto()==null?"":in.texto().strip();var args=new ArrayList<Object>();args.add(a.punto());String filter=" AND ("+state+")";
+  if("ENTREGADOS".equals(in.estado())&&in.periodo()!=null){
+   var hoy=LocalDate.now(ZoneId.of("America/Argentina/Buenos_Aires"));
+   var inicio=switch(in.periodo()){case "HOY"->hoy;case "AYER"->hoy.minusDays(1);case "SEMANA"->hoy.minusDays(6);default->throw error(HttpStatus.BAD_REQUEST,"Período inválido.");};
+   var fin="AYER".equals(in.periodo())?inicio.plusDays(1):hoy.plusDays(1);
+   filter+=" AND EXISTS(SELECT 1 FROM lamontana.entrega e WHERE e.id_pedido=p.id_pedido AND e.fecha_entrega>=? AND e.fecha_entrega<?)";
+   var zona=ZoneId.of("America/Argentina/Buenos_Aires");
+   args.add(Timestamp.from(inicio.atStartOfDay(zona).toInstant()));args.add(Timestamp.from(fin.atStartOfDay(zona).toInstant()));
+  }
   if(text.toUpperCase(Locale.ROOT).matches("[A-HJ-NP-Z2-9]{8}")){
    var found=jdbc.query("SELECT p.codigo_publico"+FROM+" AND ("+TRANSIT+" OR "+READY+") AND EXISTS(SELECT 1 FROM lamontana.codigo_entrega ce WHERE ce.id_pedido=p.id_pedido AND ce.revocado_en IS NULL AND ce.utilizado_en IS NULL)", (r,n)->r.getObject(1,UUID.class),a.punto());
    UUID match=null;for(UUID id:found){long number=jdbc.queryForObject("SELECT id_pedido FROM lamontana.pedido WHERE codigo_publico=?",Long.class,id);codigos.asegurar(number);var secrets=jdbc.query("SELECT codigo_publico,codigo_cifrado FROM lamontana.codigo_entrega WHERE id_pedido=? AND revocado_en IS NULL AND utilizado_en IS NULL",(r,n)->new Object[]{r.getObject(1,UUID.class),r.getString(2)},number);for(var secret:secrets)if(secret[1]!=null&&MessageDigest.isEqual(codigos.texto((UUID)secret[0],(String)secret[1]).getBytes(StandardCharsets.UTF_8),text.toUpperCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8)))match=id;}
    if(match!=null){filter+=" AND p.codigo_publico=?";args.add(match);}else{filter+=" AND lower(u.nombre) LIKE ?";args.add("%"+text.toLowerCase(Locale.ROOT)+"%");}
   }else if(!text.isBlank()){filter+=" AND (lower(u.nombre) LIKE ? OR lower(u.correo) LIKE ? OR ('PED-'||p.id_pedido) ILIKE ? OR p.id_pedido::text=?)";String query="%"+text.toLowerCase(Locale.ROOT)+"%";args.addAll(List.of(query,query,query,text));}
-  long count=jdbc.queryForObject("SELECT count(*)"+FROM+filter,Long.class,args.toArray());args.add(in.pagina()*25);var rows=jdbc.query(SELECT+FROM+filter+" ORDER BY puede_recibir DESC,movimiento DESC,p.id_pedido DESC LIMIT 25 OFFSET ?",this::fila,args.toArray());return new Bandeja(rows,count,in.pagina());
+  long count=jdbc.queryForObject("SELECT count(*)"+FROM+filter,Long.class,args.toArray());args.add(in.pagina()*25);var rows=jdbc.query(SELECT+FROM+filter+" ORDER BY puede_recibir DESC,"+("ENTREGADOS".equals(in.estado())?"(SELECT max(e.fecha_entrega) FROM lamontana.entrega e WHERE e.id_pedido=p.id_pedido)":"movimiento")+" DESC,p.id_pedido DESC LIMIT 25 OFFSET ?",this::fila,args.toArray());return new Bandeja(rows,count,in.pagina());
  }
  @Transactional public Ficha ficha(UUID id,String correo){
   locks();var a=acceso(correo);CuentaPuntoAcceso.pedido(jdbc,correo,id);
@@ -160,13 +168,13 @@ public class PuntoRetiroService {
   var movimientos=jdbc.query("""
     SELECT m.*,c.codigo_publico cotizacion,EXISTS(SELECT 1 FROM lamontana.intento_pago i JOIN lamontana.aviso_punto av USING(id_intento_pago)
       JOIN lamontana.instruccion_punto orig ON orig.operacion=av.instruccion JOIN lamontana.instruccion_punto_actual vigente ON vigente.id_punto_entrega=orig.id_punto_entrega
-      AND vigente.uso=orig.uso AND vigente.instrucciones=orig.instrucciones WHERE i.codigo_publico=m.codigo AND vigente.verifica_punto AND vigente.habilitada AND m.estado='PENDIENTE') autorizado,(SELECT p.id_pedido FROM lamontana.pedido_actual p
+      AND vigente.uso=orig.uso AND vigente.instrucciones=orig.instrucciones WHERE i.codigo_publico=m.codigo AND vigente.verifica_punto AND vigente.habilitada AND m.estado='PENDIENTE') autorizado,EXISTS(SELECT 1 FROM lamontana.entrega_aviso_punto ep JOIN lamontana.intento_pago i USING(id_intento_pago) WHERE i.codigo_publico=m.codigo) entrega_documentada,(SELECT p.id_pedido FROM lamontana.pedido_actual p
       WHERE lamontana.cotizacion_descendiente(p.id_cotizacion,c.id_cotizacion) LIMIT 1) pedido
     FROM lamontana.movimiento_punto m JOIN lamontana.cotizacion c USING(id_cotizacion)
     WHERE id_punto_entrega=? AND fecha>=? AND fecha<? ORDER BY fecha DESC,id_evento DESC LIMIT 25 OFFSET ?
     """,(r,n)->new Movimiento(r.getLong("pedido"),r.getString("tipo"),r.getBigDecimal("importe").toPlainString(),r.getString("medio"),
      r.getString("referencia"),r.getString("responsable"),r.getTimestamp("fecha").toInstant(),"PUNTO_ENTREGA".equals(r.getString("destino")),
-     r.getString("destinatario"),r.getString("estado"),r.getObject("codigo",UUID.class),r.getObject("cotizacion",UUID.class),r.getString("verificador"),a.cobros()&&r.getBoolean("autorizado")),
+     r.getString("destinatario"),r.getString("estado"),r.getObject("codigo",UUID.class),r.getObject("cotizacion",UUID.class),r.getString("verificador"),a.cobros()&&r.getBoolean("autorizado")&&!r.getBoolean("entrega_documentada"),r.getBoolean("entrega_documentada")),
      a.punto(),inicio,fin,pagina*25);
   String pendiente=jdbc.queryForObject("SELECT coalesce(sum(greatest(p.total-coalesce((SELECT sum(n.neto) FROM lamontana.aplicacion_pago_neta n WHERE n.id_cotizacion=p.id_cotizacion),0),0)),0)"+FROM+" AND ("+READY+")",BigDecimal.class,a.punto()).toPlainString();
   var recibido=totales[0].add(totales[1]);

@@ -20,7 +20,10 @@ public class PuntoRetiroController {
  public PuntoRetiroController(PuntoRetiroService service,ComprobantePuntoController comprobantes,FinanzasPunto finanzas,JdbcTemplate jdbc){this.service=service;this.comprobantes=comprobantes;this.finanzas=finanzas;this.jdbc=jdbc;}
  public record Alta(@NotNull UUID operacion,@NotBlank @Pattern(regexp="[a-z0-9][a-z0-9._-]{2,79}") String usuario,@NotBlank @Email @Size(max=254) String correo,@NotBlank @Size(max=100) String responsable,@NotBlank @Size(min=12,max=128) String contrasena,boolean cobros){@Override public String toString(){return "Alta[credenciales privadas]";}}
  public record Cambio(@NotNull UUID operacion,@Min(0) long version,@NotBlank @Size(max=100) String responsable,boolean activa,boolean cobros){}
- public record Buscar(@NotBlank @Pattern(regexp="POR_LLEGAR|DISPONIBLES|ENTREGADOS") String estado,@Size(max=160) String texto,@Min(0) int pagina){@Override public String toString(){return "Buscar[consulta privada]";}}
+ public record Buscar(@NotBlank @Pattern(regexp="POR_LLEGAR|DISPONIBLES|ENTREGADOS") String estado,@Size(max=160) String texto,@Min(0) int pagina,@Pattern(regexp="HOY|AYER|SEMANA") String periodo){
+  public Buscar(String estado,String texto,int pagina){this(estado,texto,pagina,null);}
+  @Override public String toString(){return "Buscar[consulta privada]";}
+ }
  public record Recepcion(@NotNull UUID operacion,@NotEmpty @Size(max=25) List<@NotNull @Valid PedidoLote> pedidos){}
  public record Cobro(@NotNull UUID operacion,@Min(1) long version,@NotNull MedioPago medio,@NotBlank @Pattern(regexp="[0-9]{1,17}(\\.[0-9]{1,2})?") String importe,@Size(max=160) String referencia,boolean confirmado,DestinoCobro destino){
   public Cobro(UUID operacion,long version,MedioPago medio,String importe,String referencia,boolean confirmado){
