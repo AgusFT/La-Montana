@@ -36,7 +36,12 @@ public static class LmWizardWindow {
     static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
     [StructLayout(LayoutKind.Sequential)] struct Rect { public int Left, Top, Right, Bottom; }
 
+    [DllImport("user32")] static extern IntPtr GetWindowDpiAwarenessContext(IntPtr window);
+    [DllImport("user32")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+
     public static IntPtr FindHost(IntPtr wizard) {
+        // Medir el formulario y su contenedor en el mismo sistema de coordenadas.
+        SetThreadDpiAwarenessContext(GetWindowDpiAwarenessContext(wizard));
         IntPtr page = IntPtr.Zero;
         while ((page = FindWindowEx(wizard, page, "#32770", null)) != IntPtr.Zero) {
             IntPtr host = GetDlgItem(page, 1999);
@@ -90,6 +95,20 @@ public sealed class LmWizardPage : Form {
         LmWizardWindow.Button(wizard, 3, "< &Atrás", back);
         if (!LmWizardWindow.SetProp(host, PropertyName, published))
             throw new InvalidOperationException("No se pudieron conectar los botones del asistente.");
+    }
+
+    public void FollowFocus(Control field, Control label, ScrollableControl panel) {
+        field.GotFocus += delegate {
+            // El cuadro exterior también tramita Tab. Desplazar después del cambio
+            // de foco para que el usuario vea el campo activo junto a su etiqueta.
+            if (!panel.IsHandleCreated || panel.IsDisposed) return;
+            panel.BeginInvoke((MethodInvoker)delegate {
+                if (panel.IsDisposed || field.IsDisposed || !field.Focused) return;
+                panel.ScrollControlIntoView(field);
+                if (label.Top < 0 && field.Bottom - label.Top <= panel.ClientSize.Height)
+                    panel.ScrollControlIntoView(label);
+            });
+        };
     }
 
     void Navigate(int action) {
@@ -261,6 +280,7 @@ function Show-Page($Title,$Description,$Fields,$Button='&Siguiente >',[switch]$N
             $box.Name = $field.Key
             $controls[$field.Key] = $box
             $panel.Controls.Add($box)
+            if ($script:WizardHost) { $form.FollowFocus($box,$label,$panel) }
         }
 
         if ($Fields.Count) { $form.ActiveControl = $controls[$Fields[0].Key] }
