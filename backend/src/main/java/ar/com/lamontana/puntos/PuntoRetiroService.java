@@ -127,6 +127,10 @@ public class PuntoRetiroService {
   locks();var a=acceso(correo);if(!a.cobros())throw error(HttpStatus.FORBIDDEN,"Cobros deshabilitados.");
   CuentaPuntoAcceso.pedido(jdbc,correo,id);return entregas.entregarConAviso(id,in,correo);
  }
+ @Transactional public EntregaService.Validacion validarCodigo(UUID id,ar.com.lamontana.entregas.EntregaController.Validar in,String correo){
+  locks();acceso(correo);CuentaPuntoAcceso.pedido(jdbc,correo,id);
+  return entregas.validar(id,in,correo);
+ }
  @Transactional public Ficha cobrar(UUID id,Cobro in,String correo){locks();var a=acceso(correo);if(!a.cobros())throw error(HttpStatus.FORBIDDEN,"Esta cuenta no tiene habilitados los cobros.");CuentaPuntoAcceso.pedido(jdbc,correo,id);var p=pedidos.detalle(id,correo,true);if(!in.confirmado())throw error(HttpStatus.BAD_REQUEST,"Confirmá el dinero recibido.");UUID operation=UUID.nameUUIDFromBytes((id+":"+in.operacion()).getBytes(StandardCharsets.UTF_8));
   boolean replay=Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.evento_financiero WHERE id_operacion=?)",Boolean.class,operation));
   if(!replay){if(p.version()!=in.version()||!p.estadoLogistico().equals("DISPONIBLE_PUNTO"))throw error(HttpStatus.CONFLICT,"El pedido cambió o todavía no llegó al punto.");BigDecimal amount=new BigDecimal(in.importe()),pending=new BigDecimal(pagos.vista(p.cotizacion(),correo,true).pendiente());if(amount.signum()<=0||amount.compareTo(pending)>0)throw error(HttpStatus.CONFLICT,"El importe supera el saldo pendiente. Actualizá el pedido.");}

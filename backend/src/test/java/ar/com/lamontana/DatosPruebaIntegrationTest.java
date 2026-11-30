@@ -254,6 +254,53 @@ class DatosPruebaIntegrationTest {
         return cliente.sendAsync(solicitud,HttpResponse.BodyHandlers.ofString());
     }
 
+    @Test void puntoValidaCodigoYEntregaTransferenciaConComprobanteEnUnPaso()throws Exception{
+        Path files=Files.createTempDirectory("lamontana-punto-un-paso-");
+        try(var pg=postgres();var av=new ClamavDePrueba();var app=iniciar(pg,files,"pruebas",false,av.port())){
+            var jdbc=app.getBean(JdbcTemplate.class);var punto=login("punto.palermo.retiro");var admin=login(ADMIN);
+            var service=app.getBean(PuntoRetiroService.class);var delivery=app.getBean(EntregaService.class);
+            var row=service.buscar(new PuntoRetiroController.Buscar("DISPONIBLES","",0),"punto.palermo.retiro@prueba.local")
+                .pedidos().stream().filter(p->new BigDecimal(p.saldo()).signum()>0).findFirst().orElseThrow();
+            var order=app.getBean(PedidoService.class).detalle(row.pedido(),ADMIN,true);
+            var code=delivery.consultar(row.pedido(),row.correo(),false).codigo().texto();
+            UUID account=UUID.randomUUID();var config=new HashMap<String,Object>();config.put("operacion",account);
+            config.put("punto",service.contexto("punto.palermo.retiro@prueba.local").punto());
+            config.put("sucursal",order.oferta().sucursal().codigoPublico());config.put("uso","COBRO_ORIGEN");
+            config.put("medio","TRANSFERENCIA");config.put("instrucciones","Cuenta del origen");
+            config.put("habilitada",true);config.put("verificaPunto",false);config.put("verificaAdmin",true);
+            sendPoint(admin,"POST","/api/admin/finanzas-puntos/configuracion",config,204);
+            String base="/api/punto/pedidos/"+row.pedido();long payments=count(jdbc,"pago"),deliveries=count(jdbc,"entrega"),attempts=count(jdbc,"intento_pago");
+            var wrong=Map.of("operacion",UUID.randomUUID(),"version",row.version(),
+                "codigo",code.equals("ZZZZZZZZ")?"YYYYYYYY":"ZZZZZZZZ");
+            assertThat(sendPoint(punto,"POST",base+"/validar-codigo",wrong,200).get("aceptado").asBoolean()).isFalse();
+            assertThat(count(jdbc,"intento_pago")).isEqualTo(attempts);
+            assertThat(sendPoint(punto,"POST",base+"/validar-codigo",Map.of("operacion",UUID.randomUUID(),"version",row.version(),"codigo",code),200)
+                .get("aceptado").asBoolean()).isTrue();
+            byte[] pdf;
+            try(var document=new org.apache.pdfbox.pdmodel.PDDocument();var bytes=new java.io.ByteArrayOutputStream()){
+                document.addPage(new org.apache.pdfbox.pdmodel.PDPage());document.save(bytes);pdf=bytes.toByteArray();
+            }
+            var incorrect=Map.of("operacion",UUID.randomUUID(),"version",row.version(),"codigo",wrong.get("codigo"),"cuenta",account,
+                "importe",row.saldo(),"referencia","Referencia no enviada","confirmado",true,"pdf",pdf);
+            assertThat(sendPoint(punto,"POST",base+"/transferencia-entrega",incorrect,200).get("aceptado").asBoolean()).isFalse();
+            assertThat(count(jdbc,"intento_pago")).isEqualTo(attempts);
+            assertThat(count(jdbc,"entrega")).isEqualTo(deliveries);
+            var body=Map.of("operacion",UUID.randomUUID(),"version",row.version(),"codigo",code,"cuenta",account,
+                "importe",row.saldo(),"referencia","Transferencia documentada "+UUID.randomUUID(),"confirmado",true,"pdf",pdf);
+            var delivered=sendPoint(punto,"POST",base+"/transferencia-entrega",body,200);
+            assertThat(delivered.get("aceptado").asBoolean()).isTrue();
+            assertThat(delivered.get("vista").get("estadoPedido").asString()).isEqualTo("ENTREGADO");
+            assertThat(count(jdbc,"entrega")).isEqualTo(deliveries+1);
+            assertThat(count(jdbc,"entrega_aviso_punto")).isEqualTo(1);
+            assertThat(count(jdbc,"pago")).isEqualTo(payments);
+            assertThat(app.getBean(PagoService.class).vista(order.cotizacion(),ADMIN,true).intentos())
+                .anySatisfy(i->assertThat(i.estado()).isEqualTo("PENDIENTE"));
+            assertThat(sendPoint(punto,"POST",base+"/transferencia-entrega",body,200).get("aceptado").asBoolean()).isTrue();
+            assertThat(count(jdbc,"entrega")).isEqualTo(deliveries+1);
+            assertThat(count(jdbc,"intento_pago")).isEqualTo(attempts+1);
+        }finally{limpiar(files);}
+    }
+
     @Test void puntoEntregaConComprobanteSinAcreditarLaTransferencia()throws Exception{
         Path files=Files.createTempDirectory("lamontana-entrega-con-aviso-");
         try(var pg=postgres();var av=new ClamavDePrueba();var app=iniciar(pg,files,"pruebas",false,av.port())){

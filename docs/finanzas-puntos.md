@@ -2,9 +2,9 @@
 
 ## Operación en el mostrador y Android
 
-En **Para retirar**, abrí el pedido. Para recibir efectivo, usá **Cobrar y entregar** con el código del cliente. Para una transferencia, elegí la cuenta que indica el backend y registrá la referencia bancaria. La ficha identifica el origen por la cotización vigente del pedido. Un punto compartido puede ofrecer distintos destinatarios según el pedido.
+En **Para retirar**, abrí el pedido y verificá primero el código que presenta el cliente. Sólo después aparecen los medios habilitados para ese saldo. Para efectivo, confirmá el cobro y la entrega. Para transferencia, elegí la cuenta, anotá la referencia y adjuntá una foto o un PDF del comprobante en la misma pantalla. La ficha identifica el origen por la cotización vigente del pedido. Un punto compartido puede ofrecer distintos destinatarios según el pedido.
 
-En Android, después de informar una transferencia al recibir al cliente, el responsable del punto puede sacar una foto legible del comprobante o elegir una imagen del celular y presentar el código de retiro. **Enviar y entregar** convierte la imagen a un PDF privado, la valida con el antivirus y el inspector de documentos y registra la entrega física. Sólo se admite un aviso pendiente por el saldo exacto, perteneciente al punto y con un comprobante validado; los intentos con código incorrecto no entregan. El pago sigue **pendiente de verificación** y el pedido queda **ENTREGADO**, sin poder cerrarse hasta que el destinatario de la cuenta compruebe la acreditación. Una captura de pantalla no demuestra por sí sola que el dinero ingresó: la sucursal conserva la revisión y el riesgo de un aviso falso o rechazado.
+En Android, **Enviar comprobante y entregar** informa la transferencia, guarda el PDF privado (la foto se convierte a PDF), lo valida con el antivirus y el inspector de documentos y registra la entrega física en una sola operación. Si ya existía un aviso pendiente, el pedido también permite adjuntar el comprobante y entregar. Sólo se admite un aviso pendiente por el saldo exacto, perteneciente al punto y con un comprobante validado; los intentos con código incorrecto no crean el aviso ni entregan. El pago sigue **pendiente de verificación** y el pedido queda **ENTREGADO**, sin poder cerrarse hasta que el destinatario de la cuenta compruebe la acreditación. Una captura de pantalla no demuestra por sí sola que el dinero ingresó: la sucursal conserva la revisión y el riesgo de un aviso falso o rechazado.
 
 En **Finanzas → Cobros**, elegí Hoy, Ayer o Últimos 7 días. Los períodos usan el calendario de Buenos Aires. El total gestionado incluye efectivo, transferencias al punto y transferencias directas a origen que ya se acreditaron. El pendiente de los pedidos disponibles es el saldo que todavía deben los clientes. Abrí el movimiento para ver su referencia y destinatario. En un aviso pendiente podés adjuntar el comprobante PDF. Quien tiene acceso a la cuenta verifica la acreditación y aplica el dinero. Después se puede entregar con código si el pedido reúne los requisitos.
 
@@ -35,6 +35,8 @@ En la caja de la sucursal destinataria, **Rendiciones pendientes de recepción**
 |---|---|
 | GET /api/punto/finanzas?periodo=HOY&pagina=0 | Cobros propios. También admite AYER y SEMANA |
 | POST /api/punto/pedidos/{pedido}/avisos | Operación UUID, versión de pedido, UUID de cuenta autorizada, importe y referencia |
+| POST /api/punto/pedidos/{pedido}/validar-codigo | Verifica el código con límite de intentos antes de mostrar los medios de pago en Android |
+| POST /api/punto/pedidos/{pedido}/transferencia-entrega | Código, cuenta, importe, referencia y PDF: informa, adjunta y entrega sin acreditar el pago |
 | POST /api/punto/avisos/{aviso}/comprobante | PDF privado ligado al intento de pago. Reutiliza el servicio de comprobantes |
 | POST /api/punto/finanzas/verificar | Operación UUID, cotización y aviso. Verificación de cuenta propia autorizada |
 | GET, POST /api/punto/rendiciones | Consulta del saldo global propio, últimos 25 informes y destinos habilitados. Alta con UUID de operación, cuenta e importe |
