@@ -170,7 +170,7 @@ function Complete-Wizard([int]$Result,[string]$Url) {
         }
         if ($addresses -notcontains $ip) { throw 'La dirección de la vidriera no pertenece a este equipo.' }
     }
-    [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'resultado.ini'),"[resultado]`r`nurl=$Url`r`n",[Text.Encoding]::Unicode)
+    [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'resultado.ini'),"[resultado]`r`nurl=$Url`r`ncomprobante=$script:WizardReceipt`r`n",[Text.Encoding]::Unicode)
 }
 
 function Set-ContentWidth($Panel) {
@@ -352,7 +352,7 @@ function Read-Owner {
         @{Key='confirmar';Label='Repetí la contraseña';Type='password'}
     )
     while ($true) {
-        $values = Show-Page 'Crear la cuenta propietaria' 'Usá tu correo personal. Con esta cuenta vas a ingresar desde la vidriera, configurar tu imprenta y dar de alta al personal. El acceso de soporte queda desactivado.' $fields 'Crear c&uenta'
+        $values = Show-Page 'Crear la cuenta propietaria' 'Usá tu correo personal. Con esta cuenta vas a ingresar desde la vidriera, configurar tu imprenta y dar de alta al personal. Al terminar, se guardará un archivo personal con tu correo y contraseña inicial. Quien pueda leerlo podrá ingresar mientras esa clave siga vigente.' $fields 'Crear c&uenta'
         $problem = if (!$values.nombre.Trim() -or !$values.apellido.Trim()) { 'Completá tu nombre y apellido.' }
             elseif ($values.correo -notmatch '^[^\s@]+@[^\s@]+\.[^\s@]+$' -or $values.correo -eq 'soporteyg@yg-soluciones.com') { 'Ingresá un correo personal válido para el propietario.' }
             elseif ($values.contrasena.Length -lt 12 -or $values.contrasena.Length -gt 128) { 'Elegí una contraseña de entre 12 y 128 caracteres.' }

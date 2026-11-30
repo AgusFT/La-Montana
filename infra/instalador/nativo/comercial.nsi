@@ -27,6 +27,7 @@ Var Lista
 Var Motor
 Var Panel
 Var Direccion
+Var Comprobante
 Var PsExe
 Var TituloFinal
 Var TextoFinal
@@ -81,6 +82,7 @@ Function .onInit
   File "${RECURSOS}/operaciones.ps1"
   File "${RECURSOS}/gestionar.ps1"
   File "${RECURSOS}/mantenimiento.ps1"
+  File "${RECURSOS}/primer-acceso.ps1"
 FunctionEnd
 
 Function ElegirPerfil
@@ -204,7 +206,7 @@ Function AceptarAcuerdo
 FunctionEnd
 
 ; Ejecutar sin bloquear el hilo de la ventana que aloja los formularios. El proceso
-; conserva las credenciales en su propia memoria. Sólo devuelve la URL de entrada.
+; conserva las credenciales en su propia memoria. Devuelve la URL y, si corresponde, el identificador del comprobante.
 Function IniciarMotor
   StrCpy $0 '"$PsExe" -NoLogo -NoProfile -STA -ExecutionPolicy RemoteSigned -File "$PLUGINSDIR\gestionar.ps1" -Asistente $HWNDPARENT -Perfil $Perfil -Operacion $Operacion -Estado $Estado -Version ${VERSION} -Huella ${HUELLA_EULA}'
   ${If} $Aceptado != ""
@@ -324,6 +326,10 @@ Function ComprobarMotor
       StrCpy $TituloFinal "La Montaña está lista"
       StrCpy $TextoFinal "Ya podés volver a la vidriera e ingresar con tu cuenta habitual.$\r$\n$\r$\nDirección en este equipo$\r$\n$Direccion"
     ${EndIf}
+    ReadINIStr $Comprobante "$PLUGINSDIR\resultado.ini" "resultado" "comprobante"
+    ${If} $Comprobante != ""
+      StrCpy $TextoFinal "Al continuar se abrirán la vidriera y el Bloc de notas con tu correo y contraseña inicial.$\r$\n$\r$\nPodés encontrar el archivo de consulta en:$\r$\n%LOCALAPPDATA%\LaMontana\Primer acceso\$Perfil\$Comprobante\Primer acceso.txt"
+    ${EndIf}
     StrCpy $BotonFinal "Abrir La Montaña"
   ${Else}
     StrCpy $Direccion ""
@@ -389,6 +395,23 @@ FunctionEnd
 
 Function AbrirVidriera
   ${If} $Direccion != ""
+    ${If} $Comprobante != ""
+      ; El directorio de plugins contiene un System.dll nativo de NSIS. El
+      ; compilador de Add-Type debe resolver el ensamblado de .NET de Windows.
+      SetOutPath "$SYSDIR"
+      entregar:
+      ClearErrors
+      ExecWait '"$PsExe" -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File "$PLUGINSDIR\gestionar.ps1" -EntregarComprobante -Perfil $Perfil -Huella ${HUELLA_EULA}' $0
+      IfErrors 0 +2
+      StrCpy $0 1
+      ${If} $0 == 0
+        Return
+      ${ElseIf} $0 == 2
+        MessageBox MB_OK|MB_ICONINFORMATION "El comprobante está guardado, pero Windows no pudo abrir ambas ventanas. Encontrás Primer acceso.txt en la carpeta indicada en el asistente."
+      ${Else}
+        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Tu cuenta ya está creada. Windows no pudo entregar el comprobante. Elegí Reintentar o Cancelar para abrir la vidriera ahora. Podés retomar la entrega luego desde este usuario de Windows." IDRETRY entregar
+      ${EndIf}
+    ${EndIf}
     ExecShell "open" "$Direccion"
   ${EndIf}
 FunctionEnd

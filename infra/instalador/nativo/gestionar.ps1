@@ -1,7 +1,7 @@
 ﻿param([ValidateSet('Standard','Desarrollo')][string]$Perfil,
       [ValidateSet('Menu','Desinstalar')][string]$Accion='Menu',
       [string]$Version,[string]$Huella,
-      [switch]$Consultar,[long]$Asistente,[int]$Estado,[string]$Aceptado,
+      [switch]$Consultar,[switch]$EntregarComprobante,[long]$Asistente,[int]$Estado,[string]$Aceptado,
       [ValidateSet('Instalar','Reparar','Respaldar','Restaurar','Configurar','Comprobar','Desinstalar')][string]$Operacion)
 $ErrorActionPreference = 'Stop'
 
@@ -118,20 +118,6 @@ function Register-Menu($Profile,$Program,$Url,$Version) {
     $props = @{DisplayName=$label;DisplayVersion=$Version;DisplayIcon="$Program\montana.ico";Publisher='YG Soluciones';InstallLocation=$Program;
         UninstallString=('"'+$PSHOME+'\powershell.exe" -NoProfile -STA -WindowStyle Hidden -File "'+$Program+'\gestionar.ps1" -Perfil '+$Profile+' -Accion Desinstalar')}
     foreach ($key in $props.Keys) { $null = New-ItemProperty $uninstall -Name $key -Value $props[$key] -Force }
-}
-
-function Confirm-Owner($Config) {
-    while ($true) {
-        $state = Local-Api $Config 'estado'
-        if ($state.cuentasCompletas -and $state.soporteExiste) { return }
-        $owner = Read-Owner
-        try { $null = Local-Api $Config 'cuentas' @{propietario=$owner} }
-        catch {
-            $state = Local-Api $Config 'estado'
-            if ($state.cuentasCompletas -and $state.soporteExiste) { return }
-            Message 'No se pudo guardar la cuenta. Revisá los datos del propietario. Podés cancelar y retomar con este instalador.'
-        } finally { $owner.Clear() }
-    }
 }
 
 function Invoke-Assistant {
@@ -325,7 +311,7 @@ function Invoke-Assistant {
         [IO.File]::Delete("$updated.bak")
         Wait-LocalService $name $data
         Close-InstallationProgress
-        Confirm-Owner $cfg
+        $script:WizardReceipt = Confirm-Owner $cfg $Perfil $homeDir
         $localUrl = Get-LocalEntry $cfg
         if ($localUrl -notmatch '\Ahttp://(?:\d{1,3}\.){3}\d{1,3}:\d{1,5}/\z') { throw 'Revisá la dirección local de la vidriera.' }
         $response = Invoke-WebRequest -UseBasicParsing -Uri $localUrl -TimeoutSec 20 -MaximumRedirection 0
@@ -339,14 +325,20 @@ function Invoke-Assistant {
 $interfaceReady = $false
 $rc = 1
 try {
-    if (!$Consultar) {
+    if (!$Consultar -and !$EntregarComprobante) {
         . "$PSScriptRoot\interfaz.ps1"
         if ($Asistente) { Initialize-Wizard $Asistente }
         $interfaceReady = $true
     }
     . "$PSScriptRoot\mantenimiento.ps1"
     . "$PSScriptRoot\operaciones.ps1"
-    if ($Consultar) {
+    . "$PSScriptRoot\primer-acceso.ps1"
+    if ($EntregarComprobante) {
+        $result = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'resultado.ini'),[Text.Encoding]::Unicode)
+        $match = [regex]::Match($result,'(?m)^comprobante=([0-9a-f-]{36})\r?$')
+        if (!$match.Success) { throw 'Falta el identificador del comprobante.' }
+        $rc = Send-OwnerReceipt $Perfil ([guid]::ParseExact($match.Groups[1].Value,'D'))
+    } elseif ($Consultar) {
         if (!$Perfil -or $Asistente) { throw 'Elegí el perfil que querés consultar.' }
         $rc = (Get-ProfileState $Perfil $Huella).Code
     } else { $rc = Invoke-Assistant }
