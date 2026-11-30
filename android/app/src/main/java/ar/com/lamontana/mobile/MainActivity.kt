@@ -460,7 +460,7 @@ private fun PointOrderDialog(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        Text("Después de informarla, verificá la acreditación antes de entregar el pedido.", color = Color(0xFF685223), fontSize = 12.sp)
+                        Text("Al informarla, volvé a abrir el pedido. Adjuntá una foto del comprobante y el código de retiro para entregarlo; la acreditación quedará pendiente de verificación.", color = Color(0xFF685223), fontSize = 12.sp)
                     } else {
                         Text("Confirmá el cobro sólo cuando tengas el efectivo en el punto.", color = Color(0xFF52677E), fontSize = 12.sp)
                     }
