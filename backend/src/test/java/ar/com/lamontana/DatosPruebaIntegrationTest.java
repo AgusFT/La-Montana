@@ -230,6 +230,60 @@ class DatosPruebaIntegrationTest {
         return cliente.sendAsync(solicitud,HttpResponse.BodyHandlers.ofString());
     }
 
+    @Test void puntoEntregaConComprobanteSinAcreditarLaTransferencia()throws Exception{
+        Path files=Files.createTempDirectory("lamontana-entrega-con-aviso-");
+        try(var pg=postgres();var av=new ClamavDePrueba();var app=iniciar(pg,files,"pruebas",false,av.port())){
+            var jdbc=app.getBean(JdbcTemplate.class);
+            var service=app.getBean(PuntoRetiroService.class);
+            var delivery=app.getBean(EntregaService.class);
+            var payments=app.getBean(PagoService.class);
+            String correo="punto.palermo.retiro@prueba.local";
+            var punto=login("punto.palermo.retiro");var admin=login(ADMIN);
+            var row=service.buscar(new PuntoRetiroController.Buscar("DISPONIBLES","",0),correo).pedidos().stream()
+                .filter(p->new BigDecimal(p.saldo()).signum()>0).findFirst().orElseThrow();
+            var pedido=app.getBean(PedidoService.class).detalle(row.pedido(),ADMIN,true);
+            String codigo=delivery.consultar(row.pedido(),row.correo(),false).codigo().texto();
+            UUID cuenta=UUID.randomUUID();
+            var config=new HashMap<String,Object>();config.put("operacion",cuenta);config.put("punto",service.contexto(correo).punto());
+            config.put("sucursal",pedido.oferta().sucursal().codigoPublico());config.put("uso","COBRO_ORIGEN");
+            config.put("medio","TRANSFERENCIA");config.put("instrucciones","Cuenta de origen de prueba");
+            config.put("habilitada",true);config.put("verificaPunto",false);config.put("verificaAdmin",true);
+            sendPoint(admin,"POST","/api/admin/finanzas-puntos/configuracion",config,204);
+            String base="/api/punto/pedidos/"+row.pedido();
+            sendPoint(punto,"POST",base+"/avisos",Map.of("operacion",UUID.randomUUID(),"version",row.version(),
+                "cuenta",cuenta,"importe",row.saldo(),"referencia","Aviso de entrega "+UUID.randomUUID()),200);
+            UUID aviso=service.ficha(row.pedido(),correo).avisoPendiente();
+            assertThat(aviso).isNotNull();assertThat(service.ficha(row.pedido(),correo).comprobanteValido()).isFalse();
+            var entrega=new PuntoRetiroController.EntregarConAviso(UUID.randomUUID(),row.version(),aviso,codigo,true);
+            sendPoint(punto,"POST",base+"/entrega-con-aviso",entrega,409);
+            byte[] pdf;
+            try(var document=new org.apache.pdfbox.pdmodel.PDDocument();var bytes=new java.io.ByteArrayOutputStream()){
+                var page=new org.apache.pdfbox.pdmodel.PDPage();document.addPage(page);
+                try(var content=new org.apache.pdfbox.pdmodel.PDPageContentStream(document,page)){
+                    content.addRect(50,50,200,100);content.fill();
+                }
+                document.save(bytes);pdf=bytes.toByteArray();
+            }
+            long pagos=count(jdbc,"pago"),entregas=count(jdbc,"entrega");
+            var wrong=new PuntoRetiroController.EntregarConAviso(UUID.randomUUID(),row.version(),aviso,"ZZZZZZZZ".equals(codigo)?"YYYYYYYY":"ZZZZZZZZ",true);
+            var wrongCombined=Map.of("operacion",wrong.operacion(),"version",wrong.version(),"aviso",aviso,
+                "codigo",wrong.codigo(),"confirmado",true,"pdf",pdf);
+            assertThat(sendPoint(punto,"POST",base+"/comprobante-entrega",wrongCombined,200).get("aceptado").asBoolean()).isFalse();
+            assertThat(service.ficha(row.pedido(),correo).comprobanteValido()).isTrue();
+            assertThat(count(jdbc,"entrega")).isEqualTo(entregas);
+            var combined=Map.of("operacion",entrega.operacion(),"version",entrega.version(),"aviso",aviso,
+                "codigo",codigo,"confirmado",true,"pdf",pdf);
+            var done=sendPoint(punto,"POST",base+"/comprobante-entrega",combined,200);
+            assertThat(done.get("vista").get("estadoPedido").asString()).isEqualTo("ENTREGADO");
+            sendPoint(punto,"POST",base+"/comprobante-entrega",combined,200);
+            assertThat(count(jdbc,"entrega_aviso_punto")).isEqualTo(1);
+            assertThat(count(jdbc,"entrega")).isEqualTo(entregas+1);
+            assertThat(count(jdbc,"pago")).isEqualTo(pagos);
+            assertThat(payments.vista(pedido.cotizacion(),ADMIN,true).intentos()).anySatisfy(i->assertThat(i.estado()).isEqualTo("PENDIENTE"));
+            sendPoint(punto,"POST",base+"/entrega-con-aviso",new PuntoRetiroController.EntregarConAviso(UUID.randomUUID(),row.version(),aviso,codigo,true),409);
+        }finally{limpiar(files);}
+    }
+
     @Test void puntoCobraConMedioRealYSeparaElDestinoDeLaTransferencia()throws Exception{
         Path files=Files.createTempDirectory("lamontana-destino-cobro-");
         try(var pg=postgres();var app=iniciar(pg,files,"pruebas")){
@@ -750,7 +804,10 @@ class DatosPruebaIntegrationTest {
     private EmbeddedPostgres postgres() throws Exception {return EmbeddedPostgres.builder().setServerConfig("unix_socket_directories", "").start();}
     private ConfigurableApplicationContext iniciar(EmbeddedPostgres pg,Path files,String perfil) {return iniciar(pg,files,perfil,false);}
     private ConfigurableApplicationContext iniciar(EmbeddedPostgres pg,Path files,String perfil,boolean finanzas) {
-        var app=new SpringApplicationBuilder(LaMontanaApplication.class).run("--server.port=0","--lamontana.pruebas.finanzas="+finanzas,"--spring.profiles.active="+perfil,"--spring.datasource.url="+pg.getJdbcUrl("postgres","postgres"),"--spring.datasource.username=postgres","--spring.datasource.password=","--lamontana.archivos.directorio="+files,"--lamontana.pruebas.clave="+CLAVE);
+        return iniciar(pg,files,perfil,finanzas,3310);
+    }
+    private ConfigurableApplicationContext iniciar(EmbeddedPostgres pg,Path files,String perfil,boolean finanzas,int antivirusPort) {
+        var app=new SpringApplicationBuilder(LaMontanaApplication.class).run("--server.port=0","--lamontana.pruebas.finanzas="+finanzas,"--spring.profiles.active="+perfil,"--spring.datasource.url="+pg.getJdbcUrl("postgres","postgres"),"--spring.datasource.username=postgres","--spring.datasource.password=","--lamontana.archivos.directorio="+files,"--lamontana.pruebas.clave="+CLAVE,"--lamontana.archivos.antivirus.port="+antivirusPort);
         port=Integer.parseInt(app.getEnvironment().getProperty("local.server.port"));return app;
     }
     private long count(JdbcTemplate jdbc,String tabla){return jdbc.queryForObject("SELECT count(*) FROM lamontana."+tabla,Long.class);}

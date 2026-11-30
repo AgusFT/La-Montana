@@ -33,7 +33,7 @@ public class PuntoRetiroService {
  public record Trabajo(String nombre,int paginas,int copias){}
  public record PagoRegistrado(String medio,String importe,String referencia,PagoService.CobroEnPunto destinoCobro){}
  public record Ficha(Fila pedido,List<Trabajo> trabajos,EntregaService.Vista entrega,List<MedioPago> medios,
-  List<MedioPago> mediosSaldo,String sucursalOrigen,List<PagoRegistrado> pagos,List<FinanzasPunto.Cuenta> cuentas,boolean transferenciaPendiente){}
+  List<MedioPago> mediosSaldo,String sucursalOrigen,List<PagoRegistrado> pagos,List<FinanzasPunto.Cuenta> cuentas,boolean transferenciaPendiente,UUID avisoPendiente,boolean comprobanteValido){}
  public record Movimiento(long pedido,String tipo,String importe,String medio,String referencia,String responsable,Instant fecha,boolean enPunto,String destinoCobro,String estado,UUID codigo,UUID cotizacion,String verificador,boolean puedeVerificar){}
  public record Finanzas(String pendiente,String efectivo,String transferencia,long total,List<Movimiento> movimientos,int pagina,String desde,String hasta,String directa,String recibido,String gestionado){}
  record Acceso(long punto,long usuario,UUID publico,String nombre,String responsable,boolean cobros){}
@@ -86,6 +86,17 @@ public class PuntoRetiroService {
   var registrados=pago==null?List.<PagoRegistrado>of():pago.pagos().stream()
     .filter(x->x.destinoCobro()!=null)
     .map(x->new PagoRegistrado(x.medio(),x.importe(),x.referencia(),x.destinoCobro())).toList();
+  var aviso=jdbc.query("""
+    SELECT i.codigo_publico,EXISTS(SELECT 1 FROM lamontana.comprobante_pago cp
+     JOIN lamontana.archivo_almacenado ar USING(id_archivo_almacenado)
+     WHERE cp.id_intento_pago=i.id_intento_pago AND ar.estado='VALIDO')
+    FROM lamontana.aviso_punto ap JOIN lamontana.intento_pago i USING(id_intento_pago)
+    JOIN lamontana.cotizacion c USING(id_cotizacion)
+    JOIN lamontana.instruccion_punto ins ON ins.operacion=ap.instruccion
+    LEFT JOIN lamontana.resolucion_intento_pago r USING(id_intento_pago)
+    WHERE c.codigo_publico=? AND ins.id_punto_entrega=? AND r.id_intento_pago IS NULL
+    ORDER BY ap.fecha DESC LIMIT 1
+    """,(r,n)->new Object[]{r.getObject(1,UUID.class),r.getBoolean(2)},p.cotizacion(),a.punto());
   return new Ficha(row,p.oferta().items().stream().map(i->new Trabajo(i.documento().nombre(),i.trabajo().paginas(),i.trabajo().copias())).toList(),
     d,medios,mediosSaldo,p.oferta().sucursal().nombre(),registrados,cuentas,
     Boolean.TRUE.equals(jdbc.queryForObject("""
@@ -93,7 +104,7 @@ public class PuntoRetiroService {
        LEFT JOIN lamontana.resolucion_intento_pago r USING(id_intento_pago)
        WHERE i.id_cotizacion=(SELECT id_cotizacion FROM lamontana.pedido_actual WHERE codigo_publico=?)
         AND r.id_intento_pago IS NULL)
-      """,Boolean.class,id)));
+      """,Boolean.class,id)),aviso.isEmpty()?null:(UUID)aviso.get(0)[0],!aviso.isEmpty()&&(boolean)aviso.get(0)[1]);
  }
  @Transactional public Bandeja recibir(Recepcion in,String correo){locks();var a=acceso(correo);if(in.pedidos().stream().map(PedidoLote::pedido).distinct().count()!=in.pedidos().size())throw error(HttpStatus.BAD_REQUEST,"No repitas pedidos.");String hash=hash(in.pedidos().stream().sorted(Comparator.comparing(PedidoLote::pedido)).toList());var old=jdbc.query("SELECT id_usuario,huella FROM lamontana.recepcion_lote_punto WHERE id_operacion=?",(r,n)->new Object[]{r.getLong(1),r.getString(2)},in.operacion());if(!old.isEmpty()){if((long)old.get(0)[0]!=a.usuario()||!old.get(0)[1].equals(hash))throw error(HttpStatus.CONFLICT,"La operación ya tiene otros datos.");return buscar(new Buscar("POR_LLEGAR","",0),correo);}
   for(var p:in.pedidos()){
@@ -111,6 +122,10 @@ public class PuntoRetiroService {
   if(!a.cobros())throw error(HttpStatus.FORBIDDEN,"Esta cuenta no tiene habilitados los cobros.");
   CuentaPuntoAcceso.pedido(jdbc,correo,id);
   return entregas.cobrarEntregaPunto(id,in,correo);
+ }
+ @Transactional public EntregaService.Validacion entregaConAviso(UUID id,EntregarConAviso in,String correo){
+  locks();var a=acceso(correo);if(!a.cobros())throw error(HttpStatus.FORBIDDEN,"Cobros deshabilitados.");
+  CuentaPuntoAcceso.pedido(jdbc,correo,id);return entregas.entregarConAviso(id,in,correo);
  }
  @Transactional public Ficha cobrar(UUID id,Cobro in,String correo){locks();var a=acceso(correo);if(!a.cobros())throw error(HttpStatus.FORBIDDEN,"Esta cuenta no tiene habilitados los cobros.");CuentaPuntoAcceso.pedido(jdbc,correo,id);var p=pedidos.detalle(id,correo,true);if(!in.confirmado())throw error(HttpStatus.BAD_REQUEST,"Confirmá el dinero recibido.");UUID operation=UUID.nameUUIDFromBytes((id+":"+in.operacion()).getBytes(StandardCharsets.UTF_8));
   boolean replay=Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.evento_financiero WHERE id_operacion=?)",Boolean.class,operation));
