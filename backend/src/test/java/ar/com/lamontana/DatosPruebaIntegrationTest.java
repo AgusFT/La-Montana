@@ -237,6 +237,13 @@ class DatosPruebaIntegrationTest {
                 assertThat(new BigDecimal(get(punto,"/api/punto/rendiciones",200).get("saldo").get("pendiente").asString()))
                     .isEqualByComparingTo(deuda);
             }
+            var egresos=get(punto,"/api/punto/movimientos?tipo=EGRESOS&periodo=MES",200);
+            boolean devolucionDelPunto=false;
+            for(var egreso:egresos.get("movimientos"))if("DEVOLUCION".equals(egreso.get("tipo").asString())){
+                devolucionDelPunto=true;assertThat(egreso.get("estado").asString()).isEqualTo("DEVUELTO");
+                assertThat(new BigDecimal(egreso.get("importe").asString())).isEqualByComparingTo("1.00");
+            }
+            assertThat(devolucionDelPunto).isTrue();
             var saldo=get(punto,"/api/punto/rendiciones",200).get("saldo");
             var token=get(punto,"/api/auth/csrf",200).get("token").asString();
             var primer=informeConcurrente(punto,token,cuenta,saldo.get("disponible").asString());
@@ -252,6 +259,58 @@ class DatosPruebaIntegrationTest {
             .header("Content-Type","application/json").header("X-CSRF-TOKEN",token)
             .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(datos))).build();
         return cliente.sendAsync(solicitud,HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test void movimientosDelPuntoSeparanIngresosYRendicionesConPeriodosYPaginacion()throws Exception{
+        Path files=Files.createTempDirectory("lamontana-movimientos-punto-");
+        try(var pg=postgres();var app=iniciar(pg,files,"pruebas",true)){
+            var jdbc=app.getBean(JdbcTemplate.class);var punto=login("punto.caballito.retiro");
+            var otro=login("punto.palermo.retiro");var admin=login(ADMIN);
+            String correo="punto.caballito.retiro@prueba.local",base="/api/punto/movimientos";
+            var finanzas=app.getBean(ar.com.lamontana.puntos.FinanzasPunto.class);
+            var resumen=get(punto,"/api/punto/rendiciones",200);
+            UUID cuenta=UUID.fromString(resumen.get("cuentas").get(0).get("cuenta").asString());
+            var disponible=new BigDecimal(resumen.get("saldo").get("disponible").asString());
+            for(int i=0;i<28;i++)finanzas.informar(new ar.com.lamontana.puntos.FinanzasPunto.Informe(
+                UUID.randomUUID(),cuenta,"0.01","HIST-"+UUID.randomUUID(),null,"Detalle de prueba",null),()->correo);
+            var saldo=get(punto,"/api/punto/rendiciones",200).get("saldo");
+            assertThat(new BigDecimal(saldo.get("disponible").asString())).isEqualByComparingTo(disponible.subtract(new BigDecimal("0.28")));
+            var hoy=LocalDate.now(java.time.ZoneId.of("America/Argentina/Buenos_Aires"));
+            var primera=get(punto,base+"?tipo=EGRESOS&periodo=MES&pagina=0",200);
+            var segunda=get(punto,base+"?tipo=EGRESOS&periodo=MES&pagina=1",200);
+            assertThat(primera.get("desde").asString()).isEqualTo(hoy.withDayOfMonth(1).toString());
+            assertThat(primera.get("total").asLong()).isEqualTo(31);
+            assertThat(primera.get("movimientos").size()).isEqualTo(25);
+            assertThat(segunda.get("movimientos").size()).isEqualTo(6);
+            var ids=new HashSet<String>();var estados=new HashSet<String>();
+            for(var pagina:List.of(primera,segunda))for(var mov:pagina.get("movimientos")){
+                assertThat(ids.add(mov.get("codigo").asString())).isTrue();
+                assertThat(mov.get("tipo").asString()).isEqualTo("RENDICION");
+                estados.add(mov.get("estado").asString());
+            }
+            assertThat(estados).containsExactlyInAnyOrder("RENDIDO","REVISAR");
+            String rendida=primera.get("movimientos").get(0).get("codigo").asString();
+            Instant.parse(primera.get("movimientos").get(0).get("fecha").asString());
+            String sucursal=resumen.get("cuentas").get(0).get("sucursal").asString();
+            var bandejaAdmin=get(admin,"/api/operacion/sucursales/"+sucursal+"/rendiciones-puntos",200);
+            assertThat(bandejaAdmin.toString()).contains(rendida,"PENDIENTE");
+            sendPoint(admin,"POST","/api/operacion/sucursales/"+sucursal+"/rendiciones-puntos/"+rendida,
+                Map.of("operacion",UUID.randomUUID(),"estado","CONFIRMADA"),204);
+            assertThat(new BigDecimal(get(punto,"/api/punto/rendiciones",200).get("saldo").get("disponible").asString()))
+                .isEqualByComparingTo(disponible.subtract(new BigDecimal("0.28")));
+            assertThat(get(otro,base+"?tipo=EGRESOS&periodo=MES",200).get("total").asLong()).isZero();
+            assertThat(get(punto,base+"?tipo=EGRESOS&periodo=SEMESTRE",200).get("desde").asString())
+                .isEqualTo(hoy.withDayOfMonth(1).minusMonths(5).toString());
+            assertThat(get(punto,base+"?tipo=EGRESOS&periodo=ANIO",200).get("desde").asString()).isEqualTo(hoy.withDayOfYear(1).toString());
+            var ingresos=get(punto,base+"?tipo=INGRESOS&periodo=HOY",200);
+            assertThat(ingresos.get("total").asLong()).isGreaterThanOrEqualTo(3);
+            for(var mov:ingresos.get("movimientos"))assertThat(mov.get("tipo").asString()).isIn("COBRO","AVISO");
+            assertThat(get(punto,base+"?tipo=INGRESOS&periodo=AYER",200).get("hasta").asString()).isEqualTo(hoy.minusDays(1).toString());
+            get(punto,base+"?tipo=EGRESOS&periodo=HOY",409);
+            get(punto,base+"?tipo=INGRESOS&periodo=MES",409);
+            get(punto,base+"?tipo=EGRESOS&periodo=MES&pagina=-1",409);
+            get(admin,base+"?tipo=EGRESOS&periodo=MES",403);
+        }finally{limpiar(files);}
     }
 
     @Test void puntoValidaCodigoYEntregaTransferenciaConComprobanteEnUnPaso()throws Exception{
@@ -300,6 +359,8 @@ class DatosPruebaIntegrationTest {
                 assertThat(item.entregaDocumentada()).isTrue();
                 assertThat(new BigDecimal(item.saldo())).isPositive();
             });
+            assertThat(service.contexto("punto.palermo.retiro@prueba.local").entregadosHoy())
+                .isEqualTo(service.buscar(new PuntoRetiroController.Buscar("ENTREGADOS","",0,"HOY"),"punto.palermo.retiro@prueba.local").total());
             assertThat(service.buscar(new PuntoRetiroController.Buscar("ENTREGADOS","PED-"+row.numero(),0,"AYER"),"punto.palermo.retiro@prueba.local").pedidos())
                 .noneMatch(item->item.pedido().equals(row.pedido()));
             assertThat(service.buscar(new PuntoRetiroController.Buscar("ENTREGADOS","PED-"+row.numero(),0,"SEMANA"),"punto.palermo.retiro@prueba.local").pedidos())

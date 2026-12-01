@@ -27,7 +27,7 @@ public class PuntoRetiroService {
  public PuntoRetiroService(JdbcTemplate jdbc,PasswordEncoder encoder,CredencialService credenciales,EntregaService entregas,PedidoService pedidos,PagoService pagos,CodigoRetiroService codigos){this.jdbc=jdbc;this.encoder=encoder;this.credenciales=credenciales;this.entregas=entregas;this.pedidos=pedidos;this.pagos=pagos;this.codigos=codigos;}
  public record Cuenta(String usuario,String correo,String responsable,boolean activa,boolean cobros,long version,Instant creadaEn){}
  public record Punto(UUID punto,String codigo,String nombre,Cuenta cuenta){}
- public record Contexto(UUID punto,String nombre,String responsable,boolean cobros,long porLlegar,long disponibles,long entregados){}
+ public record Contexto(UUID punto,String nombre,String responsable,boolean cobros,long porLlegar,long disponibles,long entregados,long entregadosHoy){}
  public record Fila(UUID pedido,long numero,long version,String cliente,String correo,String estado,String recorrido,String saldo,String medio,Instant movimiento,String franja,boolean puedeRecibir,boolean entregaDocumentada){}
  public record Bandeja(List<Fila> pedidos,long total,int pagina){}
  public record Trabajo(String nombre,int paginas,int copias){}
@@ -61,7 +61,11 @@ public class PuntoRetiroService {
  private static final String SIN_PRESENTAR="EXISTS(SELECT 1 FROM lamontana.recorrido_reparto_pedido rp WHERE rp.id_pedido=p.id_pedido AND rp.presentado_en IS NULL)";
  private static final String SELECT="SELECT p.codigo_publico,p.id_pedido,p.version,u.nombre AS cliente,u.correo,p.estado,lamontana.estado_logistico(p.id_pedido) AS recorrido,greatest(p.total-coalesce((SELECT sum(n.neto) FROM lamontana.aplicacion_pago_neta n WHERE n.id_cotizacion=p.id_cotizacion),0),0) AS saldo,c.oferta->>'medioPago' AS medio,coalesce((SELECT max(h.fecha) FROM lamontana.historial_estado_pedido h WHERE h.id_pedido=p.id_pedido),p.confirmada_en) AS movimiento,r.fecha_local||' · '||r.apertura||'–'||r.cierre AS franja,("+TRANSIT+" AND NOT "+SIN_PRESENTAR+") AS puede_recibir,EXISTS(SELECT 1 FROM lamontana.entrega_aviso_punto ep WHERE ep.id_pedido=p.id_pedido) AS entrega_documentada";
  private Fila fila(java.sql.ResultSet r,int n)throws java.sql.SQLException{return new Fila(r.getObject("codigo_publico",UUID.class),r.getLong("id_pedido"),r.getLong("version"),r.getString("cliente"),r.getString("correo"),r.getString("estado"),r.getString("recorrido"),r.getBigDecimal("saldo").toPlainString(),r.getString("medio"),r.getTimestamp("movimiento").toInstant(),r.getString("franja"),r.getBoolean("puede_recibir"),r.getBoolean("entrega_documentada"));}
- @Transactional(readOnly=true) public Contexto contexto(String correo){var a=acceso(correo);return new Contexto(a.publico(),a.nombre(),a.responsable(),a.cobros(),contar(a,TRANSIT),contar(a,READY),contar(a,DONE));}
+ @Transactional(readOnly=true) public Contexto contexto(String correo){
+  var a=acceso(correo);var zona=ZoneId.of("America/Argentina/Buenos_Aires");var hoy=LocalDate.now(zona);
+  long entregadosHoy=jdbc.queryForObject("SELECT count(*)"+FROM+" AND ("+DONE+") AND EXISTS(SELECT 1 FROM lamontana.entrega e WHERE e.id_pedido=p.id_pedido AND e.fecha_entrega>=? AND e.fecha_entrega<?)",Long.class,a.punto(),Timestamp.from(hoy.atStartOfDay(zona).toInstant()),Timestamp.from(hoy.plusDays(1).atStartOfDay(zona).toInstant()));
+  return new Contexto(a.publico(),a.nombre(),a.responsable(),a.cobros(),contar(a,TRANSIT),contar(a,READY),contar(a,DONE),entregadosHoy);
+ }
  private long contar(Acceso a,String condition){return jdbc.queryForObject("SELECT count(*)"+FROM+" AND ("+condition+")",Long.class,a.punto());}
  @Transactional public Bandeja buscar(Buscar in,String correo){locks();var a=acceso(correo);String state=switch(in.estado()){case "POR_LLEGAR"->TRANSIT;case "DISPONIBLES"->READY;case "ENTREGADOS"->DONE;default->throw error(HttpStatus.BAD_REQUEST,"Estado inválido.");};if(in.pagina()>100000)throw error(HttpStatus.BAD_REQUEST,"Página inválida.");String text=in.texto()==null?"":in.texto().strip();var args=new ArrayList<Object>();args.add(a.punto());String filter=" AND ("+state+")";
   if("ENTREGADOS".equals(in.estado())&&in.periodo()!=null){
