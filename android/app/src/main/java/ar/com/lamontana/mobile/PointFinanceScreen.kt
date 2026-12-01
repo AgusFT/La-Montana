@@ -25,6 +25,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import ar.com.lamontana.mobile.data.*
 import ar.com.lamontana.mobile.model.FinanceTab
+import ar.com.lamontana.mobile.model.MovementDirection
 import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
@@ -34,9 +35,13 @@ import java.util.UUID
 private fun localMoment(raw:String)=runCatching {
     DateTimeFormatter.ofPattern("dd/MM HH:mm").withZone(ZoneId.of("America/Argentina/Buenos_Aires")).format(Instant.parse(raw))
 }.getOrDefault(raw)
+private fun localDate(raw:String)=runCatching{
+    java.time.LocalDate.parse(raw).format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+}.getOrDefault(raw)
 
 @Composable
-internal fun PointFinanceScreen(state:AppUiState,load:(FinanceTab,String,Int)->Unit,send:(PointCommand)->Unit){
+internal fun PointFinanceScreen(state:AppUiState,load:(FinanceTab,String,Int)->Unit,send:(PointCommand)->Unit,
+    onDirection:(MovementDirection)->Unit={}){
     val enabled=!state.loading&&!state.pointUncertain
     var form by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<Movement?>(null) }
@@ -46,18 +51,26 @@ internal fun PointFinanceScreen(state:AppUiState,load:(FinanceTab,String,Int)->U
                 onClick={form=false;detail=null;load(tab,state.financePeriod,0)},label={Text(tab.title)})
         }
     }
+    val outgoing=state.financeTab==FinanceTab.MOVEMENTS&&state.movementDirection==MovementDirection.OUTGOING
+    val period=if(outgoing)state.outgoingPeriod else state.financePeriod
+    if(state.financeTab==FinanceTab.MOVEMENTS)Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
+        MovementDirection.entries.forEach{direction->
+            FilterChip(selected=state.movementDirection==direction,enabled=enabled,onClick={detail=null;onDirection(direction)},label={Text(direction.title)})
+        }
+    }
     if(state.financeTab!=FinanceTab.REMITTANCES)Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-        listOf("HOY" to "Hoy","AYER" to "Ayer","SEMANA" to "7 días").forEach{(value,label)->
-            FilterChip(selected=state.financePeriod==value,enabled=enabled,onClick={load(state.financeTab,value,0)},label={Text(label)})
+        (if(outgoing)listOf("MES" to "Este mes","SEMESTRE" to "6 meses","ANIO" to "Este año")
+            else listOf("HOY" to "Hoy","AYER" to "Ayer","SEMANA" to "7 días")).forEach{(value,label)->
+            FilterChip(selected=period==value,enabled=enabled,onClick={load(state.financeTab,value,0)},label={Text(label)})
         }
     }
     val view=state.finance?:return
     if(state.financeTab==FinanceTab.REMITTANCES){
         Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),colors=CardDefaults.cardColors(containerColor=Navy)){
             Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
-                Text("Pendiente de rendición",color=Color.White,fontSize=14.sp)
-                Text(money(view.amounts.first().second),color=Color.White,fontSize=29.sp,fontWeight=FontWeight.Bold)
-                Text("Fondos recibidos por el punto aún no confirmados por la imprenta",color=Color.White,fontSize=12.sp)
+                Text("Disponible para rendir",color=Color.White,fontSize=14.sp)
+                Text(money(view.available),color=Color.White,fontSize=29.sp,fontWeight=FontWeight.Bold)
+                Text("Dinero que todavía tenés que entregar a la imprenta",color=Color.White,fontSize=12.sp)
             }
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
@@ -70,15 +83,13 @@ internal fun PointFinanceScreen(state:AppUiState,load:(FinanceTab,String,Int)->U
                 }
             }
         }
-        Text("Cuando entregues efectivo o hagas una transferencia a la imprenta, informá el importe y el destinatario. La sucursal confirma después que lo recibió.",fontSize=13.sp)
+        Text("Informá la rendición después de entregar el dinero. El importe informado ya se descuenta de lo disponible.",fontSize=13.sp)
         if(view.accounts.isEmpty()) Text("Todavía no hay un destinatario habilitado para rendir. Administración debe acordar y habilitar una sucursal y el medio de entrega para este punto.",color=Color(0xFF76521B),fontSize=13.sp)
         Button(enabled=enabled&&view.accounts.isNotEmpty()&&view.available.toBigDecimalOrNull()?.signum()==1,onClick={form=true}){Text("Informar rendición")}
-        if(view.settlements.isEmpty())Text("Todavía no hay rendiciones informadas.")
-        view.settlements.forEach{r->ListItem(headlineContent={Text("${money(r.amount)} · ${r.state}")},
-            supportingContent={Text("${localMoment(r.date)} · ${r.recipient} · ${r.method}\n${r.note}")})}
+        Text("Consultá las rendiciones realizadas en Movimientos → Egresos.",fontSize=12.sp,color=Color(0xFF60758C))
         if(form&&view.accounts.isNotEmpty())ReportRemittance(view.accounts,view.available,{form=false}){data->
             form=false
-            send(PointCommand("/api/punto/rendiciones",data.toString(),"Rendición informada. Pendiente de confirmación."))
+            send(PointCommand("/api/punto/rendiciones",data.toString(),"Rendición registrada. El dinero ya figura como rendido."))
         }
     }else if(state.financeTab==FinanceTab.COLLECTIONS){
         val amounts=view.amounts.toMap()
@@ -108,12 +119,14 @@ internal fun PointFinanceScreen(state:AppUiState,load:(FinanceTab,String,Int)->U
         }
     }else{
         Text("Movimientos · ${view.total} en el período",fontWeight=FontWeight.Bold,fontSize=17.sp,color=Ink)
-        Text("Cobros e informes registrados por este punto. Tocá una fila para ver la referencia y el detalle.",fontSize=12.sp,color=Color(0xFF60758C))
+        Text(if(outgoing)"Rendiciones a la imprenta y devoluciones a clientes. Tocá una fila para ver el detalle."
+            else "Cobros e informes registrados por este punto. Tocá una fila para ver la referencia y el detalle.",fontSize=12.sp,color=Color(0xFF60758C))
+        if(view.from.isNotBlank())Text("Del ${localDate(view.from)} al ${localDate(view.until)}",fontSize=12.sp,color=Color(0xFF60758C))
         if(view.movements.isEmpty())Text("No hay movimientos en este período.",fontSize=13.sp)
         else Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(14.dp),colors=CardDefaults.cardColors(containerColor=Color.White)){
             Column{
                 Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=10.dp)){
-                    Text("PEDIDO",Modifier.weight(.85f),fontSize=10.sp,fontWeight=FontWeight.Bold,color=Color(0xFF60758C))
+                    Text(if(outgoing)"OPERACIÓN" else "PEDIDO",Modifier.weight(.85f),fontSize=10.sp,fontWeight=FontWeight.Bold,color=Color(0xFF60758C))
                     Text("IMPORTE",Modifier.weight(1.05f),fontSize=10.sp,fontWeight=FontWeight.Bold,color=Color(0xFF60758C))
                     Text("MEDIO",Modifier.weight(1.2f),fontSize=10.sp,fontWeight=FontWeight.Bold,color=Color(0xFF60758C))
                 }
@@ -121,33 +134,37 @@ internal fun PointFinanceScreen(state:AppUiState,load:(FinanceTab,String,Int)->U
                     HorizontalDivider(color=Color(0xFFE4EAF2))
                     Column(Modifier.fillMaxWidth().clickable(enabled=enabled){detail=m}.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
                         Row(Modifier.fillMaxWidth()){
-                            Text("PED-${m.order}",Modifier.weight(.85f),fontWeight=FontWeight.Bold,fontSize=13.sp,color=Ink)
+                            Text(if(m.type=="RENDICION")"Rendición" else "PED-${m.order}",Modifier.weight(.85f),fontWeight=FontWeight.Bold,fontSize=13.sp,color=Ink)
                             Text(money(m.amount),Modifier.weight(1.05f),fontWeight=FontWeight.Bold,fontSize=13.sp,color=Ink)
                             Text(m.method.lowercase().replaceFirstChar(Char::uppercase),Modifier.weight(1.2f),fontSize=12.sp,color=Ink)
                         }
                         Text("Destinatario: ${m.recipient}",fontSize=12.sp,color=Ink)
                         Text("${localMoment(m.date)} · ${when{
+                            m.state=="REVISAR"->"Requiere revisión"
+                            m.type=="RENDICION"->"Rendido"
+                            m.type=="DEVOLUCION"->"Devuelto al cliente"
                             m.documentedDelivery->"Entrega con comprobante registrada"
                             m.type=="COBRO"->"Cobro registrado"
                             m.state=="PENDIENTE"->"Transferencia informada"
                             else->m.state.replace('_',' ').lowercase().replaceFirstChar(Char::uppercase)
-                        }}",fontSize=11.sp,color=if(m.documentedDelivery)Green else Color(0xFF60758C))
+                        }}",fontSize=11.sp,color=if(m.state=="REVISAR")Color(0xFF9B321B) else if(m.documentedDelivery||m.type=="RENDICION")Green else Color(0xFF60758C))
                     }
                 }
             }
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-            if(state.financePage>0)TextButton(enabled=enabled,onClick={load(FinanceTab.MOVEMENTS,state.financePeriod,state.financePage-1)}){Text("Anteriores")}
+            if(state.financePage>0)TextButton(enabled=enabled,onClick={load(FinanceTab.MOVEMENTS,period,state.financePage-1)}){Text("Anteriores")}
             else Spacer(Modifier.width(1.dp))
-            if((state.financePage+1)*25<view.total)TextButton(enabled=enabled,onClick={load(FinanceTab.MOVEMENTS,state.financePeriod,state.financePage+1)}){Text("Siguientes")}
+            if((state.financePage+1)*25<view.total)TextButton(enabled=enabled,onClick={load(FinanceTab.MOVEMENTS,period,state.financePage+1)}){Text("Siguientes")}
         }
     }
-    detail?.let{m->AlertDialog(onDismissRequest={detail=null},title={Text("PED-${m.order} · ${money(m.amount)}")},
+    detail?.let{m->AlertDialog(onDismissRequest={detail=null},title={Text("${if(m.type=="RENDICION")"Rendición" else "PED-${m.order}"} · ${money(m.amount)}")},
         text={Column{
-            Text("${localMoment(m.date)}\n${m.method} · ${m.recipient}\n${if(m.documentedDelivery) "Entrega documentada por el punto" else m.state}\n${m.reference}")
+            Text("${localMoment(m.date)}\n${m.method} · ${m.recipient}\n${when{m.state=="REVISAR"->"Requiere revisión";m.type=="RENDICION"->"Rendido";m.documentedDelivery->"Entrega documentada por el punto";m.state=="PENDIENTE"->"Transferencia informada";else->m.state}}\n${m.reference}")
+            if(m.note.isNotBlank())Text(m.note,fontSize=12.sp)
             if(m.documentedDelivery) Text("Comprobante y referencia enviados a la imprenta. La acreditación se concilia en Caja.", fontSize=12.sp)
             var fileError by remember{mutableStateOf("")}
-            if(m.state=="PENDIENTE"&&!m.documentedDelivery)ProofPicker("Adjuntar comprobante PDF","application/pdf",{file->
+            if(m.type=="AVISO"&&m.state=="PENDIENTE"&&!m.documentedDelivery)ProofPicker("Adjuntar comprobante PDF","application/pdf",{file->
                 detail=null
                 send(PointCommand("/api/punto/avisos/${m.id}/comprobante",JSONObject().put("operacion",UUID.randomUUID().toString()).put("pdf",file).toString(),"Comprobante guardado."))
             },{fileError=it})
@@ -198,21 +215,29 @@ private fun ReportRemittance(accounts:List<FinanceAccount>,available:String,clos
                     }
                     HorizontalDivider(color=Color(0xFFE2E8F0))
                     Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-                        Text("2. ¿A quién y cómo entregaste el dinero?",fontWeight=FontWeight.Bold,color=Ink,fontSize=15.sp)
-                        accounts.forEach{a->
-                            val selected=account.id==a.id
-                            Card(Modifier.fillMaxWidth().clickable{account=a;reference=""},
+                        Text("2. Destinatario autorizado y medio",fontWeight=FontWeight.Bold,color=Ink,fontSize=15.sp)
+                        val recipients=accounts.groupBy{it.branch.ifBlank{it.name}}
+                        Text("¿A quién le rendís?",fontSize=12.sp,color=Color(0xFF52677E))
+                        recipients.forEach{(id,options)->
+                            val selected=account.branch.ifBlank{account.name}==id
+                            Card(Modifier.fillMaxWidth().clickable{if(!selected){account=options.first();reference="";attachment=null}},
                                 colors=CardDefaults.cardColors(containerColor=if(selected)Color(0xFFE8F0FF) else Color.White),
                                 shape=RoundedCornerShape(12.dp),border=androidx.compose.foundation.BorderStroke(1.dp,
                                     if(selected)Color(0xFF075BFF) else Color(0xFFD7E0EC))){
                                 Row(Modifier.fillMaxWidth().padding(10.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                                     RadioButton(selected=selected,onClick=null)
                                     Column(Modifier.padding(start=6.dp)){
-                                        Text(a.name,fontWeight=FontWeight.SemiBold,color=Ink,fontSize=13.sp)
-                                        Text(if(a.method=="EFECTIVO")"Efectivo · entrega en persona" else "Transferencia bancaria",
-                                            color=Color(0xFF52677E),fontSize=12.sp)
+                                        Text(options.first().name,fontWeight=FontWeight.SemiBold,color=Ink,fontSize=13.sp)
+                                        Text("Autorizado por la imprenta",color=Color(0xFF52677E),fontSize=12.sp)
                                     }
                                 }
+                            }
+                        }
+                        Text("¿Cómo entregaste el dinero?",fontSize=12.sp,color=Color(0xFF52677E))
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                            recipients[account.branch.ifBlank{account.name}].orEmpty().forEach{option->
+                                FilterChip(selected=account.id==option.id,onClick={if(account.id!=option.id){account=option;reference="";attachment=null}},
+                                    label={Text(if(option.method=="EFECTIVO")"Efectivo" else "Transferencia")})
                             }
                         }
                         if(account.instructions.isNotBlank()&&!account.instructions.equals(account.method,ignoreCase=true))
@@ -230,7 +255,7 @@ private fun ReportRemittance(accounts:List<FinanceAccount>,available:String,clos
                             {attachment=it;error=""},{error=it})
                         if(attachment!=null)Text("Comprobante listo para enviar",color=Green,fontSize=12.sp,fontWeight=FontWeight.SemiBold)
                         if(error.isNotEmpty())Text(error,color=Color(0xFFB3261E),fontSize=12.sp)
-                        Text("La sucursal confirmará después que recibió el dinero.",fontSize=12.sp,color=Color(0xFF60758C))
+                        Text("Al informar, el importe quedará registrado como rendido en tus movimientos.",fontSize=12.sp,color=Color(0xFF60758C))
                     }
                 }
                 HorizontalDivider(color=Color(0xFFE2E8F0))

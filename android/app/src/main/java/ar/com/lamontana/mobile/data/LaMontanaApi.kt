@@ -63,7 +63,7 @@ class LaMontanaApi(private val baseUrl: String = BuildConfig.API_BASE_URL.trimEn
             cobros = json.getBoolean("cobros"),
             porLlegar = json.getInt("porLlegar"),
             disponibles = json.getInt("disponibles"),
-            entregados = json.getInt("entregados"),
+            entregados = json.getInt("entregadosHoy"),
         )
     }
 

@@ -59,6 +59,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,6 +90,7 @@ import ar.com.lamontana.mobile.model.PointPayment
 import ar.com.lamontana.mobile.model.PointPage
 import ar.com.lamontana.mobile.model.PointSection
 import ar.com.lamontana.mobile.model.FinanceTab
+import ar.com.lamontana.mobile.model.MovementDirection
 import ar.com.lamontana.mobile.ui.Blue
 import ar.com.lamontana.mobile.ui.Canvas
 import ar.com.lamontana.mobile.ui.Green
@@ -121,6 +123,7 @@ fun LaMontanaApp(vm: AppViewModel = viewModel()) {
             vm::closePointOrder, vm::receivePointOrders, vm::deliverPointOrder, vm::logout, vm::loadFinance,vm::sendPoint,vm::retryPoint,vm::releasePointOrderWithNotice,
             vm::validatePointCode,vm::transferAndDeliverPointOrder,
             vm::selectDeliveredPeriod,
+            vm::selectMovementDirection,
         )
         MobileDestination.RIDER -> RiderDesk(state, vm::refreshRider, vm::presentRiderOrders, vm::riderAction, vm::logout)
         MobileDestination.BRANCH -> BranchDeskScreen(
@@ -212,11 +215,21 @@ private fun PointDeskScreen(
     onValidateCode:(String)->Unit = {},
     onTransfer:(String,PointPayment,String)->Unit = {_,_,_->},
     onDeliveredPeriod:(String)->Unit = {},
+    onMovementDirection:(MovementDirection)->Unit = {},
 ) {
     val section = state.pointSection
     val point = state.point
     val loading = state.loading || state.pointUncertain
     val page = state.pointPage
+    LaunchedEffect(point?.punto) {
+        if(point!=null)while(true){
+            val zone=java.time.ZoneId.of("America/Argentina/Buenos_Aires")
+            val now=java.time.ZonedDateTime.now(zone)
+            val midnight=now.toLocalDate().plusDays(1).atStartOfDay(zone)
+            kotlinx.coroutines.delay(java.time.Duration.between(now,midnight).toMillis().coerceAtLeast(1000L))
+            onRefresh()
+        }
+    }
     Scaffold(
         topBar = { MobileHeader("RETIRO DE PEDIDOS", onRefresh, onLogout, loading) },
         bottomBar = {
@@ -243,14 +256,14 @@ private fun PointDeskScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Counter("Por llegar", point?.porLlegar, Orange, Modifier.weight(1f))
                 Counter("Para retirar", point?.disponibles, Green, Modifier.weight(1f))
-                Counter("Entregados", point?.entregados, Blue, Modifier.weight(1f))
+                Counter("Entregados hoy", point?.entregados, Blue, Modifier.weight(1f))
             }
             if (state.pointDetail == null) state.error?.let { Notice(it, Color(0xFFFFE9E7), Color(0xFF9B1C1C)) }
             state.message?.let { Notice(it, Color(0xFFE5F5EA), Green) }
             if(state.pointUncertain) Button(enabled=!state.loading,onClick=onRetry){Text("Recuperar registro")}
             if (state.loading) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).padding(24.dp))
             if (section == PointSection.FINANCE) {
-                PointFinanceScreen(state,onFinance,onCommand)
+                PointFinanceScreen(state,onFinance,onCommand,onMovementDirection)
             } else {
                 OrdersSection(section, page, state.pointQuery, state.deliveredPeriod, loading, onLoadOrders, onOpenOrder, onReceive, onDeliveredPeriod)
             }
@@ -293,7 +306,7 @@ private fun OrdersSection(
                     onClick = { onDeliveredPeriod(value) }, label = { Text(label) })
             }
         }
-        Text("${page.total} entregas en este período · el contador superior muestra el total histórico",
+        Text("${page.total} entregas en este período · el contador superior muestra las de hoy",
             fontSize = 12.sp, color = Color(0xFF60758C))
     }
     if (page.orders.isEmpty() && !loading) EmptySection("Sin pedidos", if (section == PointSection.DELIVERED) "No hubo entregas en este período." else "No hay pedidos para esta búsqueda.")

@@ -40,6 +40,8 @@ data class AppUiState(
     val finance: FinanceView? = null,
     val financeTab: FinanceTab = FinanceTab.COLLECTIONS,
     val financePeriod: String = "HOY",
+    val movementDirection: MovementDirection = MovementDirection.INCOME,
+    val outgoingPeriod: String = "MES",
     val financePage: Int = 0,
     val pointUncertain: Boolean = false,
     val pointDetail: PointOrderDetail? = null,
@@ -257,10 +259,24 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
     fun loadFinance(tab:FinanceTab,period:String,page:Int){
         val s=state.value
         if(s.loading||s.pointUncertain||s.pointSection!=PointSection.FINANCE)return
-        mutableState.value=s.copy(finance=null,financeTab=tab,financePeriod=period,financePage=page)
-        request({if(tab==FinanceTab.REMITTANCES)api.finance.remittances() else api.finance.collections(period,page)}){
-            mutableState.value=state.value.copy(finance=it)
+        val outgoing=tab==FinanceTab.MOVEMENTS&&s.movementDirection==MovementDirection.OUTGOING
+        val selected=if(outgoing){if(period in setOf("MES","SEMESTRE","ANIO"))period else s.outgoingPeriod}
+            else if(period in setOf("HOY","AYER","SEMANA"))period else s.financePeriod
+        mutableState.value=s.copy(finance=null,financeTab=tab,financePeriod=if(outgoing)s.financePeriod else selected,
+            outgoingPeriod=if(outgoing)selected else s.outgoingPeriod,financePage=page)
+        request({api.pointContext() to when(tab){
+            FinanceTab.REMITTANCES->api.finance.remittances()
+            FinanceTab.COLLECTIONS->api.finance.collections(selected,page)
+            FinanceTab.MOVEMENTS->api.finance.movements(outgoing,selected,page)
+        }}){(point,finance)->
+            mutableState.value=state.value.copy(point=point,finance=finance)
         }
+    }
+    fun selectMovementDirection(direction:MovementDirection){
+        val s=state.value
+        if(s.loading||s.pointUncertain)return
+        mutableState.value=s.copy(movementDirection=direction)
+        loadFinance(FinanceTab.MOVEMENTS,if(direction==MovementDirection.OUTGOING)s.outgoingPeriod else s.financePeriod,0)
     }
     fun sendPoint(command:PointCommand){
         if(state.value.loading||pendingPoint!=null)return
