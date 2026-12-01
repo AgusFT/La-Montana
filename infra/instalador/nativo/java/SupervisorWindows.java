@@ -35,6 +35,10 @@ import static java.nio.file.StandardOpenOption.WRITE;
 public final class SupervisorWindows {
     private static final String LOCAL = "127.0.0.1";
     private static final String ROL_POSTGRES = "lamontana";
+    private static final boolean WINDOWS = System.getProperty("os.name").startsWith("Windows");
+    private static Path bin(Path base, String nombre) {
+        return base.resolve(WINDOWS ? nombre : nombre.replaceFirst("\\.exe$", ""));
+    }
     private static final Pattern DOMINIO = Pattern.compile(
         "(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?");
     private static final Pattern PROPIETARIO = Pattern.compile("\"cuentasCompletas\"\\s*:\\s*true\\b");
@@ -126,11 +130,11 @@ public final class SupervisorWindows {
     private void ejecutarServicios() throws Exception {
         comprobar();
         rutas = RutasNativas.abrir(programa, datos);
-        recuperar("frontend", programa.resolve("node/node.exe"));
-        recuperar("backend", programa.resolve("java/bin/java.exe"));
-        recuperar("antivirus", rutas.programa.resolve("clamav/clamd.exe"));
-        recuperar("correo", programa.resolve("correo/mailpit.exe"));
-        recuperar("caddy", programa.resolve("caddy/caddy.exe"));
+        recuperar("frontend", bin(programa, "node/node.exe"));
+        recuperar("backend", bin(programa, "java/bin/java.exe"));
+        recuperar("antivirus", bin(rutas.programa, "clamav/clamd.exe"));
+        recuperar("correo", bin(programa, "correo/mailpit.exe"));
+        recuperar("caddy", bin(programa, "caddy/caddy.exe"));
         recuperarPostgres();
         comprobar();
 
@@ -149,7 +153,7 @@ public final class SupervisorWindows {
         servicio("frontend", programa.resolve("web"), Map.of(
             "PORT", Integer.toString(config.web()), "HOSTNAME", config.webBind(),
             "BACKEND_INTERNAL_URL", "http://" + LOCAL + ":" + config.control(), "NEXT_TELEMETRY_DISABLED", "1"),
-            programa.resolve("node/node.exe").toString(), "server.js");
+            bin(programa, "node/node.exe").toString(), "server.js");
         esperar("frontend", 90, () -> httpBien(config.webBind(), config.web(), "/health"));
         estado = "SALUDABLE";
         detalle = "Servicios locales disponibles.";
@@ -178,8 +182,8 @@ public final class SupervisorWindows {
                 Files.writeString(provisional.resolve("clave"), config.dbPassword() + "\n");
                 Path temporal = rutas.datos.resolve(provisional.getFileName());
                 comando("initdb", rutas.datos, 180, true,
-                    rutas.programa.resolve("pg/bin/initdb.exe").toString(), "-D", temporal.resolve("cluster").toString(),
-                    "-L", rutas.programa.resolve("pg/share").toString(), "-U", ROL_POSTGRES,
+                    bin(rutas.programa, "pg/bin/initdb.exe").toString(), "-D", temporal.resolve("cluster").toString(),
+                    "-L", rutas.programa.resolve(WINDOWS ? "pg/share" : "pg/share/postgresql").toString(), "-U", ROL_POSTGRES,
                     "--pwfile=" + temporal.resolve("clave"), "-A", "scram-sha-256", "--encoding=UTF8", "--locale=C");
                 Files.move(provisional.resolve("cluster"), cluster, ATOMIC_MOVE);
             } finally {
@@ -192,7 +196,8 @@ public final class SupervisorWindows {
         postgresArrancado = true;
         comando("postgres", rutas.datos, 95, true, pgCtl(), "start", "-w", "-t", "80", "-D", clusterPg(),
             "-l", rutas.datos.resolve("registros/servidor-pg.log").toString(),
-            "-o", "-h " + LOCAL + " -p " + config.pg());
+            "-o", "-h " + LOCAL + " -p " + config.pg()
+                + (WINDOWS ? "" : " -k \"" + datos + "\""));
         postgres = procesoPostgres().orElseThrow(() -> new IOException("No se pudo identificar el servidor PostgreSQL iniciado."));
     }
 
@@ -202,7 +207,7 @@ public final class SupervisorWindows {
         Files.writeString(conf, "DatabaseDirectory \"" + firmas + "\"\nTCPAddr " + LOCAL + "\nTCPSocket " + config.clam()
             + "\nForeground yes\nStreamMaxLength 10M\nMaxFileSize 10M\nMaxScanSize 128M\nMaxScanTime 15000\n"
             + "MaxThreads 2\nAlertExceedsMax yes\nAlertEncrypted yes\nConcurrentDatabaseReload no\nSelfCheck 60\n");
-        servicio("antivirus", rutas.datos, Map.of(), rutas.programa.resolve("clamav/clamd.exe").toString(), "--config-file=" + conf);
+        servicio("antivirus", rutas.datos, WINDOWS ? Map.of() : Map.of("LD_LIBRARY_PATH", rutas.programa.resolve("clamav/lib").toString()), bin(rutas.programa, "clamav/clamd.exe").toString(), "--config-file=" + conf);
         esperar("antivirus", 240, () -> {
             try (Socket socket = new Socket()) {
                 socket.connect(new InetSocketAddress(LOCAL, config.clam()), 500);
@@ -216,7 +221,7 @@ public final class SupervisorWindows {
     private void arrancarCorreo() throws Exception {
         servicio("correo", datos, Map.of("MP_SMTP_BIND_ADDR", LOCAL + ":" + config.smtpPrueba(),
             "MP_UI_BIND_ADDR", LOCAL + ":" + config.buzon(), "MP_DATABASE", datos.resolve("correo.db").toString()),
-            programa.resolve("correo/mailpit.exe").toString());
+            bin(programa, "correo/mailpit.exe").toString());
         esperar("correo", 30, () -> httpBien(LOCAL, config.buzon(), "/") && abierto(LOCAL, config.smtpPrueba()));
         smtp = "LOCAL";
     }
@@ -238,6 +243,8 @@ public final class SupervisorWindows {
         env.put("WEB_SOURCE_HOST", env.get("WEB_SOURCE_DIR"));
         env.put("WEB_LIBRARY_DIR", Files.createDirectories(datos.resolve("imagenes-web")).toString());
         env.put("PDF_INSPECTOR_JAR", programa.resolve("backend.jar").toString());
+        env.put("PRINT_HELPER", bin(programa, "impresion/impresion-local.exe").toString());
+        env.put("PRINT_WORK_DIR", Files.createDirectories(datos.resolve("impresion")).toString());
         env.put("SMTP_HOST", config.smtpHost());
         env.put("SMTP_PORT", Integer.toString(config.smtpPuerto()));
         env.put("SMTP_FROM", config.smtpFrom());
@@ -247,7 +254,7 @@ public final class SupervisorWindows {
         env.put("SMTP_STARTTLS", Boolean.toString(config.smtpTls()));
         env.put("SMTP_SSL", Boolean.toString(config.smtpSsl()));
         env.put("LM_YG_URL", config.urlYg());
-        servicio("backend", datos, env, programa.resolve("java/bin/java.exe").toString(),
+        servicio("backend", datos, env, bin(programa, "java/bin/java.exe").toString(),
             "-Dfile.encoding=UTF-8", "-jar", programa.resolve("backend.jar").toString());
         esperar("backend", 240, () -> httpBien(LOCAL, config.control(), "/actuator/health/readiness"));
         if (config.standard()) smtp = config.smtpConfigurado() ? "PENDIENTE_VERIFICACION" : "SIN_CONFIGURAR";
@@ -280,7 +287,7 @@ public final class SupervisorWindows {
             Files.writeString(archivo, "{\n  admin off\n  skip_install_trust\n  storage file_system \"" + ruta
                 + "\"\n}\n" + config.dominio() + " {\n  @privado path /api/instalador /api/instalador/* /api/setup /api/setup/*\n"
                 + "  respond @privado 404\n  reverse_proxy " + LOCAL + ":" + config.web() + "\n}\n");
-            servicio("caddy", directorio, Map.of(), programa.resolve("caddy/caddy.exe").toString(),
+            servicio("caddy", directorio, Map.of(), bin(programa, "caddy/caddy.exe").toString(),
                 "run", "--config", archivo.toString(), "--adapter", "caddyfile");
             esperar("caddy", 20, () -> abierto(LOCAL, 443));
             caddy = "EN_EJECUCION";
@@ -467,7 +474,7 @@ public final class SupervisorWindows {
     }
 
     private String pgCtl() {
-        return rutas.programa.resolve("pg/bin/pg_ctl.exe").toString();
+        return bin(rutas.programa, "pg/bin/pg_ctl.exe").toString();
     }
 
     private String clusterPg() {
@@ -491,7 +498,7 @@ public final class SupervisorWindows {
             // El postmaster registra la hora de arranque con precisión de segundos.
             if (inicio.getEpochSecond() > epoca) return Optional.empty();
             if (epoca - inicio.getEpochSecond() > 30 || !Files.isSameFile(Path.of(lineas.get(1)), cluster)
-                || !esEjecutable(info, rutas.programa.resolve("pg/bin/postgres.exe"))) throw sinIdentidad("PostgreSQL");
+                || !esEjecutable(info, bin(rutas.programa, "pg/bin/postgres.exe"))) throw sinIdentidad("PostgreSQL");
             return presente;
         } catch (java.nio.file.NoSuchFileException desaparecido) {
             if (!Files.exists(candado)) return Optional.empty();

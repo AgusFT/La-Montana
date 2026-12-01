@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "garantia": "La compatibilidad declarada por el proveedor debe comprobarse con el modelo, conexión y opciones concretos. No equivale a impresión física probada.",
+  "windows": [
+    {"familia":"IPP/Mopria multimarca","paquete":"Microsoft IPP Class Driver","distribucion":"Incluido por Microsoft en Windows 11; reutilizado desde el sistema","origen":"https://learn.microsoft.com/en-us/windows-hardware/drivers/print/end-of-servicing-plan-for-third-party-printer-drivers-on-windows","licencia":"Licencia de Windows; no se redistribuyen sus binarios por separado"},
+    {"familia":"PCL/PostScript y USB","paquete":"Controlador de Windows o paquete firmado del fabricante","distribucion":"Los disponibles se reutilizan; los adicionales se instalan con el asistente de Windows","origen":"https://learn.microsoft.com/en-us/windows-hardware/drivers/print/","licencia":"Depende del paquete/modelo; sin aceptación automática ni redistribución presumida"}
+  ],
+  "ubuntu": [
+    {"familia":"IPP Everywhere / AirPrint / Mopria","paquetes":["cups","cups-filters"],"distribucion":"Base incluida","origen":"https://openprinting.github.io/cups/"},
+    {"familia":"IPP sobre USB","paquetes":["ipp-usb"],"distribucion":"Opcional incluido; comprobar convivencia con el backend USB","origen":"https://github.com/OpenPrinting/ipp-usb"},
+    {"familia":"HP","paquetes":["printer-driver-hpcups"],"distribucion":"Opcional incluido; algunos modelos necesitan complemento propietario no incluido","origen":"https://developers.hp.com/hp-linux-imaging-and-printing"},
+    {"familia":"Brother láser","paquetes":["printer-driver-brlaser"],"distribucion":"Opcional incluido; sólo modelos cubiertos por brlaser","origen":"https://github.com/Owl-Maintain/brlaser"},
+    {"familia":"Epson ESC/P-R","paquetes":["printer-driver-escpr"],"distribucion":"Opcional incluido","origen":"https://download.ebz.epson.net/dsc/search/01/search/?OSC=LX"},
+    {"familia":"Samsung/Xerox SPL","paquetes":["printer-driver-splix"],"distribucion":"Opcional incluido; sólo modelos cubiertos por SpliX","origen":"https://www.openprinting.org/driver/splix"},
+    {"familia":"Gutenprint multimarca","paquetes":["printer-driver-gutenprint"],"distribucion":"Opcional incluido","origen":"https://gimp-print.sourceforge.io/"}
+  ]
+}

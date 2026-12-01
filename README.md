@@ -1,6 +1,6 @@
 # La Montaña · piloto v0.1
 
-Aplicación local con Spring Boot, Next.js y PostgreSQL para una imprenta con varias sucursales. El administrador configura el sistema desde cero; los clientes particulares cotizan PDF y el personal completa revisión, producción manual, calidad, entrega y cierre. No hay cuentas, sucursales, precios, reglas comerciales ni pedidos de muestra precargados. La implementación de Supabase quedó sustituida y permanece solamente en el historial Git.
+Aplicación local con Spring Boot, Next.js y PostgreSQL para una imprenta con varias sucursales. El administrador configura el sistema desde cero; los clientes particulares cotizan PDF y el personal completa revisión, producción manual o envío a impresoras locales, calidad, entrega y cierre. No hay cuentas, sucursales, precios, reglas comerciales ni pedidos de muestra precargados. La implementación de Supabase quedó sustituida y permanece solamente en el historial Git.
 
 ## Estado actual · demo v0.1 y plan v6 completos
 
@@ -26,11 +26,17 @@ Ejecutá el EXE comercial de La Montaña y elegí **Standard** para usar el sist
 4. En **Asistencia de YG Soluciones**, el propietario puede definir la contraseña de `SoporteYG@yg-soluciones.com` y autorizar una intervención temporal. La cuenta técnica comienza desactivada.
 5. Usá el menú Inicio de Windows para respaldar, restaurar o comprobar correo y publicación. Para reparar o actualizar, abrí el EXE. La desinstalación conserva la carpeta de datos y las copias de seguridad.
 
-Las instrucciones de compilación y la ubicación de los datos están en [Instalador comercial de Windows](infra/instalador/nativo/README.md).
+Las instrucciones de compilación y la ubicación de los datos están en [Instaladores nativos de Windows y Ubuntu](infra/instalador/nativo/README.md).
 
-### Ubuntu 26.04
+### Ubuntu 26.04 x64
 
-Instalá el paquete `.deb` y abrí **LaMontanaInstalador**. El asistente verifica las dependencias locales, prepara Docker Engine y guía la selección de carpeta y perfil. Creá el propietario y abrí la vidriera cuando el servicio esté disponible. El perfil Standard requiere comprobar el dominio HTTPS y el SMTP real. El lanzador `infra/iniciar-local.sh` abre el asistente instalado.
+Conservá completa la carpeta de entrega y ejecutá `./instalar.sh` desde tu usuario de escritorio. Se verifican sus sumas y se instalan las dependencias incluidas sin descargarlas. El asistente prepara servicios systemd por perfil, con PostgreSQL, Java, Node y ClamAV propios; no requiere Docker. Elegí Standard o Desarrollo y creá al propietario. El mantenimiento incluye respaldos, restauración, controladores, reparación y desinstalación con conservación o borrado de datos.
+
+### Impresión local
+
+Desde el mantenimiento prepará el controlador y la cola del equipo. Después asociá la impresora de su sucursal en **Impresoras y papel**. Producción permite enviar el PDF confirmado y consultar su seguimiento. El fin informado por la cola completa la impresión, pero la calidad sigue siendo humana; un resultado desconocido nunca se reenvía automáticamente. Consultá la [guía de impresión local](docs/impresion-local.md), la [compatibilidad](docs/compatibilidad-impresoras.md) y los [diagramas](docs/diagramas/README.md). La conexión remota desde la nube mediante Raspberry todavía no está implementada.
+
+El lanzador `infra/iniciar-local.sh` abre el asistente nativo instalado en Ubuntu. El empaquetado anterior de `infra/instalador/empaquetar-ubuntu.sh` se conserva como referencia histórica de la instalación con Compose; no se usa para las entregas nativas 0.4.0.
 
 ### Desarrollo con el código fuente
 

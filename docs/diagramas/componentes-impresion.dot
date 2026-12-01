@@ -1,0 +1,37 @@
+digraph componentes {
+ graph [rankdir=TB, bgcolor=white, pad="0.25", nodesep="0.35", ranksep="0.55", fontname="DejaVu Sans", label="La Montaña · Componentes de impresión local", labelloc=t, fontsize=20];
+ node [shape=box, style="rounded,filled", fillcolor="#edf5fb", color="#28627d", fontname="DejaVu Sans", fontsize=12, margin="0.14,0.10"];
+ edge [fontname="DejaVu Sans", fontsize=10, color="#526575"];
+ ui [label="Interfaz de producción\nLocalPrintItem / OrderProduction\nConfirma destino, PDF y opciones"];
+ conexion [label="LocalPrinterConnections\nAsociación por impresora y sucursal"];
+ api [label="API / seguridad existente\nProduccionController\nImpresionLocalController"];
+ negocio [label="ProduccionService\nPermisos · sucursal · estado · pago\nPDF íntegro · papel previsto una vez"];
+ persistencia [label="ImpresionLocalService\nAsociación versionada / idempotencia\nIntento durable / eventos inmutables"];
+ db [shape=cylinder, label="PostgreSQL\nConexión + intento + historial\nUn trabajo activo por ítem"];
+ worker [label="ImpresionLocalWorker\nDos colas en paralelo, orden por cola\nRevalida antes del efecto externo"];
+ bridge [label="ColaLocal\nIdentidad de instalación / bloqueo por intento\nSubprocesos con límites / recibo durable"];
+ windows [label="Windows\nPdfImpresionMain (PDFBox → BMP)\nwindows.c → GDI / Winspool", fillcolor="#e5f4e7"];
+ linux [label="Ubuntu\ncups.c → libcups\nCUPS local y filtros PDF", fillcolor="#e5f4e7"];
+ os [label="Colas / drivers / impresoras\nIdentificador nativo + UUID del intento", fillcolor="#e5f4e7"];
+ resultado [label="Observación del resultado\nEn cola / imprimiendo / atención\nFin de cola / cancelado / desconocido"];
+ calidad [label="Control de calidad humano\nPermisos y circuito de entrega existentes", fillcolor="#fff1d7"];
+ ui -> api [label="operación UUID + versión"];
+ conexion -> api [label="GESTIONAR_IMPRESORAS"];
+ api -> negocio [label="GESTIONAR_PRODUCCION"];
+ api -> persistencia;
+ negocio -> persistencia [label="registra antes de despachar"];
+ persistencia -> db;
+ db -> worker [label="pendientes"];
+ worker -> negocio [label="revalida / finaliza fase"];
+ worker -> bridge [label="preparar / enviar / reconciliar"];
+ bridge -> windows;
+ bridge -> linux;
+ windows -> os;
+ linux -> os;
+ os -> resultado [label="evidencia del SO"];
+ resultado -> persistencia [label="transición y auditoría"];
+ resultado -> ui [label="consulta de estado", constraint=false];
+ negocio -> calidad [label="impresión terminada\nno aprueba calidad"];
+ nota [shape=note, fillcolor="#fff7db", color="#a4863d", label="Sin recibo completo o sin identidad verificable:\nDESCONOCIDO · nunca reenviar automáticamente.\nRestaurar renueva la identidad y exige revisar asociaciones."];
+ bridge -> nota [style=dotted, arrowhead=none];
+}

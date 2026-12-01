@@ -260,7 +260,10 @@
     "intro": "Centro necesita imprimir A4. Su láser compatible está pausada y falta papel disponible.",
     "facts": [
       "Consultá la planta, el estado, los formatos y el papel disponible antes de elegir equipo.",
-      "Quien tiene Gestión de impresoras registra los cambios diarios. Producción trabaja con los equipos habilitados de la planta asignada."
+      "Quien tiene Gestión de impresoras registra los cambios diarios. Producción trabaja con los equipos habilitados de la planta asignada.",
+      "Para enviar desde La Montaña, el equipo necesita una cola asociada y habilitada en esta instalación. Confirmá PDF, destino, papel, copias, color y caras antes de pulsar Enviar a imprimir. Las opciones no admitidas bloquean el envío.",
+      "Aceptado por la cola todavía no significa impreso. Finalizado según la cola permite pasar a calidad; verificá físicamente las hojas. Un resultado desconocido requiere revisar la cola y registrar una verificación manual: no vuelvas a enviar a ciegas.",
+      "Cancelar solicita detener las páginas pendientes; algunas pueden haber salido. El papel previsto se imputa una sola vez y no se devuelve automáticamente. La práctica del tutorial nunca envía trabajos reales."
     ],
     "fields": [
       {
@@ -301,7 +304,10 @@
     "intro": "El responsable repone papel A4 y revisa el estado del equipo de Centro.",
     "facts": [
       "El stock y la disponibilidad deben reflejar el estado físico. Revisá la unidad y la cantidad que pide el formulario.",
-      "Pausar un equipo evita asignarle nuevos trabajos; resolver una falla no equivale a registrar una impresión terminada."
+      "Pausar un equipo evita asignarle nuevos trabajos; resolver una falla no equivale a registrar una impresión terminada.",
+      "Desde el instalador, prepará la impresora con el controlador del sistema o su familia compatible. Después, en Envío a impresoras de esta instalación, asociá cada equipo con una cola distinta. Esta acción requiere Gestión de impresoras y conserva el alcance de sucursal.",
+      "Las capacidades del controlador complementan las declaradas en el configurador. Una cola instalada no certifica que la impresora esté encendida ni que todas las hojas hayan salido.",
+      "Tras restaurar un respaldo, revisá los trabajos pendientes y volvé a habilitar las asociaciones. Los envíos históricos no se reanudan solos. Se conservan las colas compartidas al desinstalar el programa."
     ],
     "fields": [
       {
@@ -1022,7 +1028,8 @@
     "intro": "El detalle muestra el estado real, mensajes, pagos, destino y las acciones disponibles.",
     "facts": [
       "Una corrección requiere responder al mensaje y revisar el nuevo precio o fecha si cambian. Aceptá una propuesta de fecha sólo después de comprobarla.",
-      "Cancelar aparece mientras el estado lo permite. No supone una devolución automática. Cuando esté listo, consultá el código para retirar y compartilo sólo con quien autorizás."
+      "Cancelar aparece mientras el estado lo permite. No supone una devolución automática. Cuando esté listo, consultá el código para retirar y compartilo sólo con quien autorizás.",
+      "El seguimiento de impresión no reemplaza calidad ni entrega: aunque termine la cola, la imprenta debe revisar las hojas y completar los pasos del pedido."
     ],
     "fields": [
       {
@@ -1389,7 +1396,8 @@
     "intro": "La incidencia informa que Centro no puede producir un PDF. Primero se revisan los datos y estados pertinentes.",
     "facts": [
       "Comprobá la planta asignada, el calendario, compatibilidad, disponibilidad y permisos que muestre la aplicación.",
-      "No crees pedidos o pagos para experimentar en la instalación. Pedí al propietario la evidencia necesaria por los canales de asistencia y resguardá los datos personales."
+      "No crees pedidos o pagos para experimentar en la instalación. Pedí al propietario la evidencia necesaria por los canales de asistencia y resguardá los datos personales.",
+      "Para una incidencia de impresión, pedí el estado informado y el identificador de cola. Diferenciá aceptación, fin de cola y comprobación física. Soporte no adquiere permiso de producción ni envía pruebas físicas desde el tutorial."
     ],
     "fields": [
       {

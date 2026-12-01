@@ -12,7 +12,7 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
-VERSION = '0.3.5'
+VERSION = '0.4.0'
 
 
 def digest(path):
@@ -32,7 +32,7 @@ def unzip(path, dest, include, skip_root=True):
                 shutil.copyfileobj(src, dst)
 
 
-def frontend(app, deps):
+def frontend(app, deps, windows=True):
     project = REPO / 'frontend'
     built = project / '.next/standalone'
     web = app / 'web'
@@ -58,7 +58,7 @@ def frontend(app, deps):
         for package in folder.iterdir():
             candidates = package.iterdir() if package.name.startswith('@') else [package]
             for p in candidates:
-                if p.is_symlink() or not p.is_dir() or 'linux-' in p.name:
+                if p.is_symlink() or not p.is_dir() or windows and 'linux-' in p.name:
                     continue
                 target = modules / p.relative_to(folder)
                 shutil.copytree(p, target)
@@ -71,12 +71,13 @@ def frontend(app, deps):
                             installed = target / notice.relative_to(source)
                             installed.parent.mkdir(parents=True, exist_ok=True)
                             shutil.copyfile(notice, installed)
-    with tarfile.open(deps / 'sharp-win32-x64-0.35.4.tgz') as archive:
-        archive.extractall(modules / '@img/sharp-win32-x64', filter='data')
-    sharp = modules / '@img/sharp-win32-x64/package'
-    for p in sharp.iterdir():
-        p.rename(sharp.parent / p.name)
-    sharp.rmdir()
+    if windows:
+        with tarfile.open(deps / 'sharp-win32-x64-0.35.4.tgz') as archive:
+            archive.extractall(modules / '@img/sharp-win32-x64', filter='data')
+        sharp = modules / '@img/sharp-win32-x64/package'
+        for p in sharp.iterdir():
+            p.rename(sharp.parent / p.name)
+        sharp.rmdir()
 
 
 def build(deps, dest, tmp):
@@ -98,6 +99,11 @@ def build(deps, dest, tmp):
     compiler = os.environ.get('MINGW_CC', 'x86_64-w64-mingw32-gcc')
     subprocess.run([compiler, '-Wall', '-Werror', '-municode', '-Os', '-s',
                     HERE/'servicio.c', '-ladvapi32', '-o', app/'servicio.exe'], check=True)
+    (app/'impresion').mkdir()
+    subprocess.run([compiler, '-Wall', '-Werror', '-municode', '-Os', '-s',
+                    HERE/'impresion/windows.c', '-lwinspool', '-lgdi32', '-o', app/'impresion/impresion-local.exe'], check=True)
+    for source in ('preparar-windows.ps1', 'controladores.json'):
+        shutil.copyfile(HERE/'impresion'/source, app/'impresion'/source)
     unzip(deps/'caddy_2.10.2_windows_amd64.zip', app/'caddy', lambda s: s in {'caddy.exe', 'LICENSE'}, False)
     shutil.copyfile(REPO/'backend/target/lamontana.jar',app/'backend.jar')
     frontend(app,deps)
@@ -121,6 +127,9 @@ def build(deps, dest, tmp):
     for resource in ('montana.ico', 'EULA.txt', 'AVISOS-TERCEROS.txt', 'interfaz.ps1',
                      'operaciones.ps1', 'mantenimiento.ps1', 'borrar-perfil.ps1', 'primer-acceso.ps1', 'gestionar.ps1'):
         shutil.copyfile(HERE/resource, app/resource)
+    (app/'docs').mkdir()
+    for name in ('impresion-local.md', 'compatibilidad-impresoras.md'):
+        shutil.copyfile(REPO/'docs'/name, app/'docs'/name)
     with zipfile.ZipFile(app/'backend.jar') as jar:
         libs = sorted(n for n in jar.namelist() if n.startswith('BOOT-INF/lib/') and n.endswith('.jar'))
         (notices/'bibliotecas-backend.txt').write_text(''.join(n.rsplit('/', 1)[1]+'\n' for n in libs), encoding='utf-8')

@@ -31,6 +31,8 @@ final class RutasNativas {
 
     static RutasNativas abrir(Path programa, Path datos) throws Exception {
         var propias = new ArrayList<Unidad>();
+        if (!System.getProperty("os.name").startsWith("Windows"))
+            return new RutasNativas(programa, datos, propias);
         try {
             Path pg = compatible(programa, datos.resolve("unidad-postgres-programa.txt"), propias);
             Path db = compatible(datos, datos.resolve("unidad-postgres-datos.txt"), propias);

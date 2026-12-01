@@ -11,6 +11,7 @@ datos-pruebas/
 .DS_Store
 .idea/
 *.iml
+**/__pycache__/
 
 # PDF.js worker generated from the pinned dependency.
 frontend/public/pdfjs/

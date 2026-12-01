@@ -1,0 +1,41 @@
+digraph arquitectura {
+ graph [rankdir=TB, bgcolor="white", pad="0.25", nodesep="0.35", ranksep="0.65", fontname="DejaVu Sans", label="La Montaña · Despliegue nativo e impresión local", labelloc=t, fontsize=20];
+ node [shape=box, style="rounded,filled", fillcolor="#edf5fb", color="#28627d", fontname="DejaVu Sans", fontsize=12, margin="0.14,0.10"];
+ edge [fontname="DejaVu Sans", fontsize=10, color="#526575"];
+ persona [label="Operador autorizado\nNavegador · sucursal y permisos"];
+ subgraph cluster_host {
+  label="Equipo anfitrión de la imprenta · Windows 11 o Ubuntu 26.04 x64"; color="#869ba7"; style=rounded; fontname="DejaVu Sans";
+  instalador [label="Asistente local elevado\nInstalación / mantenimiento\nPrepara drivers y colas", fillcolor="#fff1d7"];
+  supervisor [label="Servicio nativo por perfil\nSCM / systemd · sin sesión gráfica\nCuenta de servicio sin administración"];
+  web [label="Frontend Next.js\nProducción y estado"];
+  api [label="Backend Spring\nAutorización · pedido · impresión\nTrabajador interno, máximo 2 colas"];
+  db [label="PostgreSQL propio\nPedidos / intentos / auditoría", shape=cylinder];
+  archivos [label="Almacenamiento privado\nPDF confirmado · SHA-256\nRecibo nativo durable", shape=folder];
+  antivirus [label="ClamAV\nValidación de archivos"];
+  adaptador [label="Auxiliar nativo local\nWindows: PDFBox + GDI / Winspool\nUbuntu: libcups / CUPS local", fillcolor="#e5f4e7"];
+  colas [label="Colas y controladores del SO\nDestino explícito · capacidades\nIdentidad y estado de cada trabajo", fillcolor="#e5f4e7"];
+  instalador -> supervisor [label="prepara y mantiene"];
+  instalador -> colas [label="prepara con elevación"];
+  supervisor -> api [label="inicia y supervisa"];
+  supervisor -> web;
+  supervisor -> db;
+  supervisor -> antivirus;
+  web -> api [label="HTTP local"];
+  api -> db [label="solicitud antes de enviar"];
+  api -> archivos [label="verifica / prepara"];
+  api -> adaptador [label="proceso limitado", dir=both];
+  adaptador -> colas [label="envía / consulta / cancela", dir=both];
+ }
+ persona -> web [label="HTTP local o LAN\nHTTPS si se configura dominio"];
+ impresoras [label="Una o varias impresoras\nUSB o LAN accesible desde el host\nPrueba física por modelo pendiente", fillcolor="#e5f4e7"];
+ colas -> impresoras [label="controlador / protocolo del equipo", dir=both];
+ subgraph cluster_futuro {
+  label="En desarrollo — no implementado"; color="#a3a3a3"; style="rounded,dashed"; fontname="DejaVu Sans";
+  nube [label="Instancia en la nube\nEj. Firebase", style="rounded,dashed", fillcolor=white];
+  agente [label="Agente remoto\nRaspberry + CUPS\nCanal autenticado por desarrollar", style="rounded,dashed", fillcolor=white];
+  nube -> agente [style=dashed, label="futuro"];
+ }
+ agente -> impresoras [style=dashed, label="futuro"];
+ nota [shape=note, fillcolor="#fff7db", color="#a4863d", label="Fin informado por la cola ≠ salida física certificada.\nLa inspección de calidad sigue siendo humana.\nEl CUPS local de Ubuntu sí forma parte de esta versión."];
+ api -> nota [style=dotted, arrowhead=none];
+}

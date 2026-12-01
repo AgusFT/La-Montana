@@ -35,7 +35,7 @@ La consulta de acciones APROBAR ya no exige una operación REVISAR previa: la re
 
 Los textos de auditoría de acciones normales sin observaciones los genera el servidor como descripción del hecho. No se inventa una nota redactada por el empleado. Los permisos, restricciones de pago, integridad de archivos y guardas de producción se comprueban en el servidor.
 
-Esta versión registra trabajo manual. No envía instrucciones a CUPS ni muestra impresoras como Online.
+Producción admite el registro manual y el envío local mediante las colas de Windows o CUPS de Ubuntu. El instalador prepara el auxiliar nativo; Gestión de impresoras asocia las colas de cada sucursal. El operador confirma el PDF, el destino y las opciones antes de enviar. «Finalizado según la cola» requiere inspección humana; un resultado desconocido nunca provoca un reenvío automático. Calidad continúa siendo un paso manual. Consultá [Impresión local](impresion-local.md) para preparación, recuperación y límites.
 
 La operación diaria de impresoras, recargas y puntos se describe en [Operación diaria de impresoras y puntos](operacion-diaria-impresoras-y-puntos.md). Usa la migración V53 y no modifica capacidades ni configuraciones históricas.
 

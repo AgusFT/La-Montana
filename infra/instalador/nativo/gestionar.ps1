@@ -2,7 +2,7 @@
       [ValidateSet('Menu','Desinstalar')][string]$Accion='Menu',
       [string]$Version,[string]$Huella,
       [switch]$Consultar,[switch]$EntregarComprobante,[long]$Asistente,[int]$Estado,[string]$Aceptado,
-      [ValidateSet('Instalar','Reparar','Respaldar','Restaurar','Configurar','Comprobar','Desinstalar','BorrarTodo')][string]$Operacion)
+      [ValidateSet('Instalar','Reparar','Respaldar','Restaurar','Configurar','Comprobar','Impresoras','Desinstalar','BorrarTodo')][string]$Operacion)
 $ErrorActionPreference = 'Stop'
 
 function Get-AgreementVersion($Path) {
@@ -157,7 +157,7 @@ function Invoke-Assistant {
         elseif ($Accion -eq 'Desinstalar') { $op = 'Desinstalar' }
         else {
             $actions = [ordered]@{'Respaldar'='Respaldar';'Restaurar'='Restaurar';'Configurar red y correo'='Configurar';
-                'Comprobar publicación y correo'='Comprobar';'Desinstalar y conservar datos'='Desinstalar';'Desinstalar y borrar todos los datos'='BorrarTodo'}
+                'Comprobar publicación y correo'='Comprobar';'Preparar impresoras y controladores'='Impresoras';'Desinstalar y conservar datos'='Desinstalar';'Desinstalar y borrar todos los datos'='BorrarTodo'}
             $label = (Show-Page "Mantenimiento · $Perfil" 'Usá el instalador comercial para reparar o actualizar La Montaña.' @(
                 @{Key='op';Label='Operación';Type='choice';Values=@($actions.Keys)})).op
             $op = $actions[$label]
@@ -237,6 +237,11 @@ function Invoke-Assistant {
             Register-Menu $Perfil $program $entry $prior.version
             Close-InstallationProgress
             Message "La vidriera está disponible en $entry. Podés comprobar HTTPS y el correo desde Mantenimiento."
+            return 0
+        }
+        if ($op -eq 'Impresoras') {
+            . (Join-Path $PSScriptRoot 'impresion\preparar-windows.ps1')
+            Prepare-LocalPrinters
             return 0
         }
         if ($op -eq 'Comprobar') {

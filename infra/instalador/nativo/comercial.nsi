@@ -84,6 +84,9 @@ Function .onInit
   File "${RECURSOS}/mantenimiento.ps1"
   File "${RECURSOS}/borrar-perfil.ps1"
   File "${RECURSOS}/primer-acceso.ps1"
+  SetOutPath "$PLUGINSDIR\impresion"
+  File "${RECURSOS}/impresion/preparar-windows.ps1"
+  SetOutPath "$PLUGINSDIR"
 FunctionEnd
 
 Function ElegirPerfil
@@ -134,6 +137,7 @@ FunctionEnd
 !define OP_RESPALDAR "Crear un respaldo de la imprenta"
 !define OP_RESTAURAR "Restaurar un respaldo de este perfil"
 !define OP_CONFIGURAR "Configurar la red y el correo"
+!define OP_IMPRESORAS "Preparar impresoras y controladores"
 !define OP_COMPROBAR "Comprobar la publicación y el correo"
 !define OP_DESINSTALAR "Desinstalar el programa y conservar los datos"
 !define OP_BORRAR "Desinstalar el programa y borrar todos los datos"
@@ -159,6 +163,7 @@ Function ElegirOperacion
   ${NSD_LB_AddString} $Lista "${OP_RESTAURAR}"
   ${NSD_LB_AddString} $Lista "${OP_CONFIGURAR}"
   ${NSD_LB_AddString} $Lista "${OP_COMPROBAR}"
+  ${NSD_LB_AddString} $Lista "${OP_IMPRESORAS}"
   ${NSD_LB_AddString} $Lista "${OP_DESINSTALAR}"
   ${EndIf}
   ${NSD_LB_AddString} $Lista "${OP_BORRAR}"
@@ -180,6 +185,8 @@ Function LeerOperacion
       StrCpy $Operacion "Restaurar"
     ${Case} "${OP_CONFIGURAR}"
       StrCpy $Operacion "Configurar"
+    ${Case} "${OP_IMPRESORAS}"
+      StrCpy $Operacion "Impresoras"
     ${Case} "${OP_COMPROBAR}"
       StrCpy $Operacion "Comprobar"
     ${Case} "${OP_DESINSTALAR}"

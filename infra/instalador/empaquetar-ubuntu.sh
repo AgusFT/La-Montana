@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Empaquetado histórico con Compose. Las entregas nativas desde 0.4.0 se generan
+# con nativo/ubuntu/crear.py; consultar nativo/README.md.
 set -euo pipefail
 # Acotar la compresión evita picos de RAM en equipos de construcción modestos.
 export DPKG_DEB_THREADS_MAX=1

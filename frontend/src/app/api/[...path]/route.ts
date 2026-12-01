@@ -49,7 +49,8 @@ const allowed: Record<string, readonly string[]> = {
   "admin/finanzas-puntos/revisiones":["POST"],"admin/finanzas-puntos/historial":["GET"],"admin/finanzas-puntos/configuracion":["GET","POST"],
   "punto/contexto":["GET"],"punto/finanzas":["GET"],"punto/pedidos/buscar":["POST"],"punto/recibir":["POST"],"admin/puntos-entrega/cuentas":["GET"],
   "operacion/contexto": ["GET"], "auth/contrasena": ["POST"],
-  "operacion/impresoras": ["GET"], "operacion/puntos-entrega/disponibilidad": ["GET"],
+  "operacion/impresoras": ["GET"],
+  "operacion/impresoras/conexiones-locales": ["GET"], "operacion/puntos-entrega/disponibilidad": ["GET"],
   "operacion/entregas/lotes": ["POST"],
   "operacion/repartidores": ["GET"],
   "rider/recorridos": ["GET"], "rider/recorridos/activo": ["GET"], "admin/reparto/propio": ["POST"],
@@ -124,7 +125,7 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   const fulfillmentRoute=["cliente","operacion"].includes(path[0])&&path[1]==="pedidos"&&uuidPattern.test(path[2]??"")&&path[3]==="entrega";
   const fulfillmentMethods=fulfillmentRoute?(path.length===4?["GET"]:path.length===5&&(path[0]==="cliente"&&path[4]==="codigo"||path[0]==="operacion"&&["movimientos","validar","confirmar","recibir","cobrar-efectivo","cerrar"].includes(path[4]))?["POST"]:null):null;
   const productionRoute=path[0]==="operacion"&&path[1]==="pedidos"&&uuidPattern.test(path[2]??"")&&path[3]==="produccion";
-  const productionMethods=productionRoute?(path.length===4?["GET"]:path.length===5&&["iniciar","reasignar"].includes(path[4])?["POST"]:path.length===7&&path[4]==="trabajos"&&uuidPattern.test(path[5])&&["estado","calidad","finalizar-calidad","verificar"].includes(path[6])?["POST"]:null):null;
+  const productionMethods=productionRoute?(path.length===4?["GET"]:path.length===5&&["iniciar","reasignar","enviar-local"].includes(path[4])?["POST"]:path.length===7&&path[4]==="trabajos"&&uuidPattern.test(path[5])&&["estado","calidad","finalizar-calidad","verificar","confirmar-resultado-local"].includes(path[6])?["POST"]:null):null;
   const correctionRoute=["cliente","operacion"].includes(path[0])&&path[1]==="pedidos"&&uuidPattern.test(path[2]??"")&&path[3]==="correcciones";
   const correctionQuote=correctionRoute&&path[0]==="cliente"&&path.length===6&&uuidPattern.test(path[4])&&path[5]==="cotizaciones";
   const correctionMethods=correctionRoute?(path.length===4?(path[0]==="operacion"?["GET","POST"]:["GET"]):path[0]==="cliente"&&path.length===5&&path[4]==="respuesta"?["GET","POST"]:correctionQuote?["POST"]:null):null;
@@ -163,7 +164,7 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
     : supportRoute && path.length===3 && ["activar","credencial","validar","consultas"].includes(path[2]) ? ["POST"]
     : supportDownload || supportRoute && path.length===4 && path[2]==="tickets" && supportId(path[3]) ? ["GET"]
     : supportRoute && path[2]==="tickets" && supportId(path[3]) && (path.length===5 && ["messages","decision","receipts","attachments"].includes(path[4]) || path.length===7 && path[4]==="messages" && supportId(path[5]) && path[6]==="ack") ? ["POST"] : null;
-  const dailyPrinter=path[0]==="operacion"&&path[1]==="impresoras"&&uuidPattern.test(path[2]??"")?(path.length===3?["POST"]:path.length===4&&path[3]==="historial"?["GET"]:null):null;
+  const dailyPrinter=path[0]==="operacion"&&path[1]==="impresoras"&&uuidPattern.test(path[2]??"")?(path.length===3?["POST"]:path.length===4&&path[3]==="historial"?["GET"]:path.length===4&&path[3]==="conexion-local"?["POST"]:null):null;
   const dailyPoint=["admin","operacion"].includes(path[0])&&path[1]==="puntos-entrega"&&path[2]==="disponibilidad"&&uuidPattern.test(path[3]??"")?(path.length===4?["PUT"]:path.length===5&&path[4]==="historial"?["GET"]:null):null;
   const accountPoint=path.length===4&&path[0]==="admin"&&path[1]==="puntos-entrega"&&path[2]==="cuentas"&&uuidPattern.test(path[3])?["POST","PUT"]:null;
   const counterOrder=path[0]==="punto"&&path[1]==="pedidos"&&uuidPattern.test(path[2]??"")?(path.length===3?["GET"]:path.length===4&&["avisos","entregar","efectivo-entrega","cobrar","cobro-entrega"].includes(path[3])?["POST"]:null):null;

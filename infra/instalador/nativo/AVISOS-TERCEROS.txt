@@ -1,4 +1,4 @@
-Componentes redistribuidos en La Montaña para Windows x64
+Componentes redistribuidos en La Montaña para Windows y Ubuntu x64
 
 La licencia comercial de La Montaña se aplica a los materiales propios de YG Soluciones. Las obras de terceros conservan sus licencias y atribuciones.
 
@@ -7,3 +7,5 @@ El entorno Java procede de Eclipse Temurin (OpenJDK 17, GPLv2 con Classpath Exce
 PostgreSQL se distribuye bajo la PostgreSQL License y contiene bibliotecas de terceros. ClamAV y las firmas iniciales incluyen los avisos GPL en clamav y avisos. Mailpit se distribuye bajo licencia MIT. Caddy se distribuye bajo Apache License 2.0. Los archivos originales acompañan al programa. El servicio propio usa las bibliotecas de ejecución de Windows.
 
 En avisos se identifica el contenido del JAR de la aplicación y los paquetes Node presentes en esta compilación. componentes.sha256 identifica los archivos de origen exactos utilizados.
+
+En Ubuntu se entrega un conjunto opcional de controladores de la distribución. Cada paquete conserva su archivo copyright y su versión/origen/SHA-256 en el manifiesto. Los complementos propietarios HPLIP y paquetes del fabricante que requieran aceptación no están incluidos. En Windows se reutilizan los controladores incluidos por Microsoft o instalados oficialmente en el sistema; no se redistribuyen como controladores propios de La Montaña.

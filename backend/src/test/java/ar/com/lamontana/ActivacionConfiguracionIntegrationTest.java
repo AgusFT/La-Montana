@@ -681,6 +681,61 @@ class ActivacionConfiguracionIntegrationTest {
     private String ultimoTrabajo(JsonNode v){var t=v.get("items").get(0).get("trabajos");return t.get(t.size()-1).get("codigoPublico").asString();}
     private JsonNode registrarProduccion(String path,Object in)throws Exception{var r=post(admin,path,in);status(r,200);return JSON.readTree(r.body());}
 
+
+    @Test void impresionLocalPersistenteConservaPermisosPapelCalidadYAuditoria()throws Exception{
+        preparar();
+        var equipo=comando();equipo.putAll(Map.of("sucursal",a,"nombre","Equipo local QA","formatos",List.of(formato),"admiteColor",false,"admiteDobleFaz",true,"capacidadHojas",500,"estado","OPERATIVA"));
+        aceptar(post(admin,base()+"/impresoras",equipo));activar();
+        UUID printer=jdbc.queryForObject("SELECT codigo_publico FROM lamontana.impresora JOIN lamontana.configuracion_impresora USING(id_impresora) WHERE nombre='Equipo local QA'",UUID.class);
+        var bridge=org.mockito.Mockito.mock(ar.com.lamontana.produccion.ColaLocal.class);
+        var real=new ar.com.lamontana.produccion.ColaLocal("/bin/true",archivos.resolve("cola-qa").toString(),"");UUID installation=real.instalacion();
+        var caps=new ar.com.lamontana.produccion.ColaLocal.Capacidades("QA", "virtual:qa",false,true,99,List.of(new ar.com.lamontana.produccion.ColaLocal.Papel("a4",21000,29700)));
+        org.mockito.Mockito.when(bridge.instalacion()).thenReturn(installation);
+        org.mockito.Mockito.when(bridge.capacidades("QA")).thenReturn(caps);
+        org.mockito.Mockito.when(bridge.colas()).thenReturn(List.of(new ar.com.lamontana.produccion.ColaLocal.Cola("QA","Cola aislada QA")));
+        org.mockito.Mockito.when(bridge.bloquear(org.mockito.ArgumentMatchers.any())).thenAnswer(i->real.bloquear(i.getArgument(0)));
+        org.mockito.Mockito.when(bridge.enviar(org.mockito.ArgumentMatchers.eq("QA"),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any())).thenAnswer(i->new ar.com.lamontana.produccion.ColaLocal.Recibo(7,i.getArgument(1),"ENVIADO"));
+        org.mockito.Mockito.when(bridge.estado(org.mockito.ArgumentMatchers.eq("QA"),org.mockito.ArgumentMatchers.eq(7),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyBoolean())).thenReturn("EN_COLA");
+        org.mockito.Mockito.when(bridge.recibo(org.mockito.ArgumentMatchers.any())).thenAnswer(i->Optional.of(new ar.com.lamontana.produccion.ColaLocal.Recibo(7,i.getArgument(0),"ENVIADO")));
+        var local=app.getBean(ar.com.lamontana.produccion.ImpresionLocalService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(local,"local",bridge);
+        var binding=Map.of("operacion",UUID.randomUUID(),"version",0,"cola","QA","habilitada",true);
+        String bindPath="/api/operacion/impresoras/"+printer+"/conexion-local";
+        status(post(admin,bindPath,binding),200);status(post(admin,bindPath,binding),200);
+        assertThat(contar("evento_conexion_impresora_local")).isOne();
+        var client=particularCotizacion("local-print");var p=pedidoRevision(client);String path=produccion(p);
+        var blocked=new HashMap<>(iniciarProduccion(p));blocked.put("impresora",printer);blocked.put("confirmacionEnvio",true);
+        status(post(admin,path+"/enviar-local",blocked),409);assertThat(contar("envio_impresion_local")).isZero();
+        cubrirProduccion(p);p=pedidoActual(p);
+        status(post(admin,"/api/operacion/impresoras/"+printer,Map.of("operacion",UUID.randomUUID(),"version",0,"accion","CONTAR","hojas",100,"observaciones","Saldo aislado QA")),200);
+        var input=new HashMap<>(iniciarProduccion(p));input.put("impresora",printer);input.put("confirmacionEnvio",true);
+        var wrongBranch=empleadoArchivos("local-otra-sucursal",b);permisoEmpleado("local-otra-sucursal@example.test","GESTIONAR_PRODUCCION");
+        status(post(wrongBranch,path+"/enviar-local",input),403);status(post(client,path+"/enviar-local",input),403);
+        var v=registrarProduccion(path+"/enviar-local",input);status(post(admin,path+"/enviar-local",input),200);
+        UUID job=UUID.fromString(ultimoTrabajo(v));long idJob=jdbc.queryForObject("SELECT id_trabajo_impresion FROM lamontana.trabajo_impresion WHERE codigo_publico=?",Long.class,job);
+        assertThat(contar("envio_impresion_local")).isOne();assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.evento_operacion_impresora WHERE accion='ASIGNAR_TRABAJO'",Integer.class)).isOne();
+        status(post(admin,path+"/trabajos/"+job+"/estado",estadoTrabajo(v,"COMPLETAR")),409);
+        status(post(admin,path+"/trabajos/"+job+"/calidad",inspeccionTrabajo(v,"APROBADO",true)),409);
+        var worker=new ar.com.lamontana.produccion.ImpresionLocalWorker(bridge,local,app.getBean(ar.com.lamontana.produccion.ProduccionService.class));
+        try{
+            Object pending=org.springframework.test.util.ReflectionTestUtils.invokeMethod(local,"actual",idJob);
+            org.springframework.test.util.ReflectionTestUtils.invokeMethod(worker,"procesar",pending);
+            assertThat(jdbc.queryForObject("SELECT estado FROM lamontana.envio_impresion_local",String.class)).isEqualTo("EN_COLA");
+            org.mockito.Mockito.when(bridge.estado("QA",7,job,false)).thenReturn("DESCONOCIDO");
+            org.springframework.test.util.ReflectionTestUtils.invokeMethod(worker,"procesar",pending);
+            assertThat(jdbc.queryForObject("SELECT estado FROM lamontana.trabajo_impresion",String.class)).isEqualTo("IMPRIMIENDO");
+            org.mockito.Mockito.when(bridge.estado("QA",7,job,false)).thenReturn("FINALIZADO_COLA");
+            org.springframework.test.util.ReflectionTestUtils.invokeMethod(worker,"procesar",pending);
+            org.springframework.test.util.ReflectionTestUtils.invokeMethod(worker,"procesar",pending);
+        }finally{worker.cerrar();}
+        org.mockito.Mockito.verify(bridge,org.mockito.Mockito.times(1)).enviar(org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.eq(job),org.mockito.ArgumentMatchers.any());
+        v=produccionVista(p);assertThat(v.get("items").get(0).get("trabajos").get(0).get("envio").get("evidencia").asString()).isEqualTo("COLA");
+        assertThat(v.get("estado").asString()).isEqualTo("EN_PRODUCCION");assertThat(contar("control_calidad")).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.historial_trabajo_impresion WHERE origen_registro='SISTEMA_IMPRESION' AND actor_nombre='Sistema de impresión'",Integer.class)).isOne();
+        assertThatThrownBy(()->jdbc.update("DELETE FROM lamontana.evento_envio_impresion_local")).isInstanceOf(DataAccessException.class);
+        v=registrarProduccion(path+"/trabajos/"+job+"/calidad",inspeccionTrabajo(v,"APROBADO",true));assertThat(v.get("estado").asString()).isEqualTo("LISTO_PARA_ENTREGA");
+    }
+
     @Test void produccionD1DineroCalidadReimpresionYReinicio()throws Exception{
         preparar();activar();var c=particularCotizacion("produccion-d1");var p=pedidoRevision(c);String path=produccion(p);
         assertThat(p.get("estado").asString()).isEqualTo("PENDIENTE_REVISION");assertThat(p.get("condiciones").get("revisionHumana").asBoolean()).isFalse();var inicio=iniciarProduccion(p);status(post(admin,path+"/iniciar",inicio),409);

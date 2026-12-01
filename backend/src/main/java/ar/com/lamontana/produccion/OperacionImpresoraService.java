@@ -71,7 +71,7 @@ public class OperacionImpresoraService {
   if(hojas<1)throw error(HttpStatus.BAD_REQUEST,"El trabajo necesita una cantidad positiva de hojas.");
   if(!old.habilitada()||resource.retirada())throw conflicto("La impresora fue deshabilitada o retirada. Elegí otro equipo.");
   if(old.hojas()!=null&&old.hojas()<hojas)throw conflicto("El papel registrado no alcanza. Registrá una recarga o corregí el conteo.");
-  guardar(resource.id(),old,old.habilitada(),old.hojas()==null?null:old.hojas()-hojas,actor,op,hash,"ASIGNAR_TRABAJO",hojas,trabajo,"Hojas previstas asignadas al iniciar el trabajo manual. Saldo estimado; no es una lectura física.");
+  guardar(resource.id(),old,old.habilitada(),old.hojas()==null?null:old.hojas()-hojas,actor,op,hash,"ASIGNAR_TRABAJO",hojas,trabajo,"Hojas previstas asignadas al iniciar el trabajo. Saldo estimado; no es una lectura física.");
  }
  @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
  public Historial historial(UUID codigo,int pagina,String correo){

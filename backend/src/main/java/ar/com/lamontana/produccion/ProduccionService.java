@@ -90,6 +90,8 @@ public class ProduccionService {
  private final JdbcTemplate jdbc;private final PedidoService pedidos;private final OrganizacionService organizacion;
  private final ArchivosPrivados archivos;private final CoberturaPagos cobertura;private final RecursosRepositorio recursos;private final OperacionImpresoraService operacionImpresoras;private final ar.com.lamontana.entregas.CodigoRetiroService codigos;
  private final JsonMapper json=JsonMapper.builder().build();
+ private ImpresionLocalService impresionLocal;
+ @org.springframework.beans.factory.annotation.Autowired public void impresionLocal(ImpresionLocalService service){this.impresionLocal=service;}
  public ProduccionService(JdbcTemplate jdbc,PedidoService pedidos,OrganizacionService organizacion,ArchivosPrivados archivos,CoberturaPagos cobertura,RecursosRepositorio recursos,OperacionImpresoraService operacionImpresoras,ar.com.lamontana.entregas.CodigoRetiroService codigos){this.jdbc=jdbc;this.pedidos=pedidos;this.organizacion=organizacion;this.archivos=archivos;this.cobertura=cobertura;this.recursos=recursos;this.operacionImpresoras=operacionImpresoras;this.codigos=codigos;}
  public record Cobertura(String condiciones,String requerido,String aplicado,String pendiente){}
  public record Impresora(UUID codigoPublico,String nombre,List<OperacionImpresoraService.Formato> formatos,boolean color,boolean dobleFaz,int capacidadHojas,String estadoConfigurado,OperacionImpresoraService.Estado operacion,boolean compatible,boolean recomendada,List<String> motivos){}
@@ -97,7 +99,7 @@ public class ProduccionService {
  public record Requisitos(String archivo,String formato,String papel,int paginas,int copias,int hojasPorCopia,int hojasTotales,String impresion,String caras,List<Adicional> adicionales){}
  public record Calidad(Resultado resultado,Checklist checklist,String observaciones,String inspector,Instant fecha,String modalidadConfirmacion,Requisitos requisitos){}
  public record Evento(String accion,String estadoOrigen,String estadoDestino,String actor,String motivo,Instant fecha){}
- public record Trabajo(UUID codigoPublico,long numero,UUID origen,String tipo,String estado,UUID archivo,String impresora,String motivoExcepcion,String operador,Instant inicio,Instant fin,Calidad calidad,List<Evento> historial){}
+ public record Trabajo(UUID codigoPublico,long numero,UUID origen,String tipo,String estado,UUID archivo,String impresora,String motivoExcepcion,String operador,Instant inicio,Instant fin,Calidad calidad,List<Evento> historial,String modo,ImpresionLocalService.Estado envio){}
  public record Item(UUID codigoPublico,UUID archivo,String nombre,List<Impresora> impresoras,boolean puedeIniciar,String bloqueo,List<Trabajo> trabajos){}
  public record SucursalProductiva(UUID codigoPublico,String nombre){}
  public record Vista(long version,String estado,boolean puedeProducir,boolean puedeControlarCalidad,boolean puedeReasignar,SucursalProductiva sucursalProductiva,List<SucursalProductiva> destinosProductivos,List<Cobertura> cobertura,List<String> bloqueos,List<Item> items){}
@@ -140,10 +142,16 @@ public class ProduccionService {
   jdbc.update("UPDATE lamontana.reserva_entrega SET origen_publico=? WHERE id_pedido=? AND estado='ACTIVA'",nueva.codigoPublico(),p.numero());
   return vista(pedidos.detalle(pedido,correo,true),correo);
  }
- @Transactional public Vista iniciar(UUID pedido,Inicio in,String correo){
-  bloquear();var p=pedidos.detalle(pedido,correo,true);organizacion.exigirPermiso(correo,"GESTIONAR_PRODUCCION");var actor=actor(correo);var hash=huella(List.of(pedido,"INICIAR",in));
+ @Transactional public Vista iniciar(UUID pedido,Inicio in,String correo){return iniciar(pedido,in,correo,false);}
+ @Transactional public Vista enviar(UUID pedido,Envio in,String correo){
+  if(!in.confirmacionEnvio())throw error(HttpStatus.BAD_REQUEST,"Confirmá el envío a la impresora seleccionada.");
+  return iniciar(pedido,new Inicio(in.operacion(),in.version(),in.item(),in.impresora(),in.motivo(),true),correo,true);
+ }
+ private Vista iniciar(UUID pedido,Inicio in,String correo,boolean local){
+  bloquear();var p=pedidos.detalle(pedido,correo,true);organizacion.exigirPermiso(correo,"GESTIONAR_PRODUCCION");var actor=actor(correo);var hash=huella(List.of(pedido,local?"ENVIAR_LOCAL":"INICIAR",in));
   if(recuperar(in.operacion(),hash,p,actor))return vista(p,correo);
-  String motivo=motivo(in.motivo(),"Inicio manual de producción confirmado por el operador.",in.impresora()==null);
+  String motivo=motivo(in.motivo(),local?"Envío local autorizado por el operador; pendiente de aceptación de la cola.":"Inicio manual de producción confirmado por el operador.",in.impresora()==null);
+  if(local&&in.impresora()==null)throw conflicto("Seleccioná una impresora vinculada a una cola local.");
   version(p,in.version());confirmar(in.confirmacionManual());var bloqueos=bloqueos(p,true);if(!bloqueos.isEmpty())throw conflicto(String.join(" ",bloqueos));
   var item=p.oferta().items().stream().filter(i->i.codigoPublico().equals(in.item())).findFirst().orElseThrow(()->error(HttpStatus.NOT_FOUND,"El ítem no pertenece al trabajo efectivo de este pedido."));
   var anteriores=trabajos(p.numero(),in.item());var anterior=anteriores.isEmpty()?null:anteriores.get(anteriores.size()-1);String bloqueo=bloqueoItem(anterior==null?null:anterior.vista());if(bloqueo!=null)throw conflicto(bloqueo);
@@ -153,21 +161,30 @@ public class ProduccionService {
   if(in.impresora()!=null)impresora=impresoras(p).stream().filter(i->i.codigoPublico().equals(in.impresora())&&motivos(i,item,operacionImpresoras.estado(i.codigoPublico())).isEmpty()).findFirst().orElseThrow(()->conflicto("La impresora no admite este trabajo o cambió su disponibilidad o papel. Actualizá la selección."));
   Instant ahora=Instant.now();UUID codigo=UUID.randomUUID();String tipo=anterior!=null&&anterior.vista().calidad()!=null?"REIMPRESION_CALIDAD":"NORMAL";
   long id=jdbc.queryForObject("""
-   INSERT INTO lamontana.trabajo_impresion(codigo_publico,id_pedido,id_cotizacion_item,id_archivo_almacenado,id_aceptacion_vista_previa,id_trabajo_origen,id_impresora,id_configuracion_version,impresora_nombre,id_operador,operador_nombre,tipo,estado,motivo_excepcion,fecha_inicio)
-   SELECT ?,i.id_pedido,i.id_cotizacion_item,i.id_archivo_almacenado,i.id_aceptacion_vista_previa,?,(SELECT id_impresora FROM lamontana.impresora WHERE codigo_publico=?),p.id_configuracion_version,?,?,?,?,'IMPRIMIENDO',?,?
+   INSERT INTO lamontana.trabajo_impresion(codigo_publico,id_pedido,id_cotizacion_item,id_archivo_almacenado,id_aceptacion_vista_previa,id_trabajo_origen,id_impresora,id_configuracion_version,impresora_nombre,id_operador,operador_nombre,tipo,estado,motivo_excepcion,fecha_inicio,modo)
+   SELECT ?,i.id_pedido,i.id_cotizacion_item,i.id_archivo_almacenado,i.id_aceptacion_vista_previa,?,(SELECT id_impresora FROM lamontana.impresora WHERE codigo_publico=?),p.id_configuracion_version,?,?,?,?,'IMPRIMIENDO',?,?,?
    FROM lamontana.pedido_archivo_actual i JOIN lamontana.pedido_actual p USING(id_pedido) JOIN lamontana.cotizacion_item ci USING(id_cotizacion_item)
    WHERE i.id_pedido=? AND ci.codigo_publico=? RETURNING id_trabajo_impresion
-   """,Long.class,codigo,anterior==null?null:anterior.id(),in.impresora(),impresora==null?null:impresora.nombre(),actor.id(),actor.nombre(),tipo,impresora==null?motivo:null,Timestamp.from(ahora),p.numero(),in.item());
+   """,Long.class,codigo,anterior==null?null:anterior.id(),in.impresora(),impresora==null?null:impresora.nombre(),actor.id(),actor.nombre(),tipo,impresora==null?motivo:null,Timestamp.from(ahora),local?"LOCAL":"MANUAL",p.numero(),in.item());
+  if(local)impresionLocal.encolar(id,in.impresora(),item,correo);
   if(in.impresora()!=null)operacionImpresoras.asignar(in.impresora(),item.precio().hojas(),id,in.operacion(),correo);
-  evento(p,actor,in.operacion(),hash,id,"INICIAR_TRABAJO",null,"IMPRIMIENDO","EN_PRODUCCION",motivo,"La imprenta inició manualmente "+(tipo.equals("NORMAL")?"un trabajo de impresión.":"una reimpresión para completar el control de calidad."),ahora);
+  evento(p,actor,in.operacion(),hash,id,"INICIAR_TRABAJO",null,"IMPRIMIENDO","EN_PRODUCCION",motivo,(local?"La imprenta autorizó el envío local de ":"La imprenta inició manualmente ")+(tipo.equals("NORMAL")?"un trabajo de impresión.":"una reimpresión para completar el control de calidad."),ahora);
   return vista(pedidos.detalle(pedido,correo,true),correo);
  }
- @Transactional public Vista cambiar(UUID pedido,UUID trabajo,Cambio in,String correo){
-  bloquear();var p=pedidos.detalle(pedido,correo,true);organizacion.exigirPermiso(correo,"GESTIONAR_PRODUCCION");var actor=actor(correo);var hash=huella(List.of(pedido,trabajo,"ESTADO",in));
+ @Transactional public Vista cambiar(UUID pedido,UUID trabajo,Cambio in,String correo){return cambiar(pedido,trabajo,in,correo,false);}
+ @Transactional public Vista confirmarResultadoLocal(UUID pedido,UUID trabajo,Cambio in,String correo){return cambiar(pedido,trabajo,in,correo,true);}
+ private Vista cambiar(UUID pedido,UUID trabajo,Cambio in,String correo,boolean verificado){
+  bloquear();var p=pedidos.detalle(pedido,correo,true);organizacion.exigirPermiso(correo,"GESTIONAR_PRODUCCION");var actor=actor(correo);var hash=huella(List.of(pedido,trabajo,verificado?"RESULTADO_LOCAL":"ESTADO",in));
   if(recuperar(in.operacion(),hash,p,actor))return vista(p,correo);
+  if(impresionLocal!=null&&impresionLocal.recuperarCancelacion(in.operacion(),trabajo,hash,correo))return vista(p,correo);
   String motivo=motivo(in.motivo(),switch(in.accion()){case COMPLETAR->"Trabajo terminado por el operador.";case ERROR->"Error de impresión registrado por el operador.";case CANCELAR->"Trabajo de impresión cancelado por el operador.";},false);
   version(p,in.version());confirmar(in.confirmacionManual());var t=trabajo(p,trabajo);
-  if(!p.estado().equals("EN_PRODUCCION")||!t.vista().estado().equals("IMPRIMIENDO"))throw conflicto("Sólo un trabajo manual en curso admite completar, registrar un error o cancelar.");
+  if(!p.estado().equals("EN_PRODUCCION")||!t.vista().estado().equals("IMPRIMIENDO"))throw conflicto("Sólo un trabajo en curso admite completar, registrar un error o cancelar.");
+  if("LOCAL".equals(t.vista().modo())){
+   if(verificado){texto(in.motivo());impresionLocal.verificarManual(t.id(),correo);}
+   else if(in.accion()==Accion.CANCELAR){impresionLocal.cancelar(t.id(),in.operacion(),hash,correo);return vista(pedidos.detalle(pedido,correo,true),correo);}
+   else throw conflicto("Este trabajo se sigue automáticamente. Usá la verificación de resultado cuando el estado no pueda confirmarse.");
+  }else if(verificado)throw conflicto("La verificación local sólo corresponde a un envío automático.");
   String estado=switch(in.accion()){case COMPLETAR->"COMPLETADO";case ERROR->"ERROR";case CANCELAR->"CANCELADO";};Instant ahora=Instant.now();
   jdbc.update("UPDATE lamontana.trabajo_impresion SET estado=?,fecha_fin=? WHERE id_trabajo_impresion=?",estado,Timestamp.from(ahora),t.id());
   String publico=in.accion()==Accion.COMPLETAR?"La imprenta registró un trabajo terminado; falta controlar su calidad.":"La imprenta registró una incidencia de producción. El pedido sigue pendiente de completar el trabajo.";
@@ -233,9 +250,60 @@ public class ProduccionService {
   long q=jdbc.queryForObject("SELECT id_cotizacion FROM lamontana.pedido_actual WHERE id_pedido=?",Long.class,p.numero());var cot=p.condiciones().cotizadas();var fin=p.condiciones().actuales();
   return List.of(cobertura("Cotización aceptada",cot.pagoPrevioRequerido(),cot.senaRequerida(),cobertura.acreditado(q,cot.mediosAcreditacion())),cobertura("Confirmación del trabajo",fin.pagoPrevioRequerido(),fin.senaRequerida(),cobertura.acreditado(q,fin.mediosAcreditacion())));
  }
+ public record DocumentoLocal(java.nio.file.Path archivo,String sha256){}
+ @Transactional public DocumentoLocal validarEnvioLocal(long trabajo,ColaLocal.Capacidades capacidades,ColaLocal.Opciones opciones)throws java.io.IOException{
+  bloquear();
+  var rows=jdbc.query("""
+   SELECT p.codigo_publico AS pedido,u.correo,ci.codigo_publico AS item,i.codigo_publico AS impresora,a.codigo_publico AS archivo
+   FROM lamontana.trabajo_impresion t JOIN lamontana.pedido p USING(id_pedido)
+   JOIN lamontana.usuario u ON u.id_usuario=t.id_operador JOIN lamontana.cotizacion_item ci USING(id_cotizacion_item)
+   JOIN lamontana.impresora i USING(id_impresora) JOIN lamontana.archivo_almacenado a ON a.id_archivo_almacenado=t.id_archivo_almacenado
+   WHERE t.id_trabajo_impresion=? AND t.modo='LOCAL' AND t.estado='IMPRIMIENDO'
+   """,(r,n)->new Object[]{r.getObject("pedido",UUID.class),r.getString("correo"),r.getObject("item",UUID.class),r.getObject("impresora",UUID.class),r.getObject("archivo",UUID.class)},trabajo);
+  if(rows.isEmpty())throw conflicto("El trabajo ya no admite despacho.");
+  var row=rows.get(0);String correo=(String)row[1];
+  organizacion.exigirPermiso(correo,"GESTIONAR_PRODUCCION");
+  var p=pedidos.detalle((UUID)row[0],correo,true);var blocks=bloqueos(p,true);
+  if(!blocks.isEmpty())throw conflicto(String.join(" ",blocks));
+  var item=p.oferta().items().stream().filter(i->i.codigoPublico().equals(row[2])).findFirst().orElseThrow(()->conflicto("Cambió el ítem efectivo."));
+  var printer=impresoras(p).stream().filter(i->i.codigoPublico().equals(row[3])).findFirst().orElseThrow(()->conflicto("Cambió la sucursal o la impresora asignada."));
+  // Las hojas de este intento ya fueron imputadas al encolar; no se exigen ni descuentan otra vez.
+  var reasons=motivos(printer,item,operacionImpresoras.estado(printer.codigoPublico()),false);
+  if(!reasons.isEmpty())throw conflicto(String.join(" ",reasons));
+  if(!opciones.equals(impresionLocal.opciones(capacidades,item)))throw conflicto("Cambiaron las capacidades o las opciones de la cola.");
+  var pdf=p.archivos().stream().filter(f->f.item().equals(row[2])&&f.archivo().equals(row[4])).findFirst().orElseThrow(()->conflicto("Cambió el PDF confirmado del trabajo."));
+  return new DocumentoLocal(archivos.original(pdf.archivo(),pdf.sha256(),pdf.bytes()),pdf.sha256());
+ }
+ @Transactional public void finalizarEnvioLocal(long trabajo,String fase,Integer nativo,String detalle){
+  if(!Set.of("FINALIZADO_COLA","FINALIZADO_IMPRESORA","CANCELADO","ERROR").contains(fase))throw new IllegalArgumentException("Resultado no terminal.");
+  bloquear();
+  var rows=jdbc.queryForList("""
+   SELECT t.id_pedido,t.id_operador,p.estado,p.version,h.actor_tipo,e.estado AS envio_estado
+   FROM lamontana.trabajo_impresion t JOIN lamontana.pedido p USING(id_pedido)
+   JOIN lamontana.envio_impresion_local e USING(id_trabajo_impresion)
+   JOIN lamontana.historial_trabajo_impresion th ON th.id_trabajo_impresion=t.id_trabajo_impresion AND th.accion='INICIAR_TRABAJO'
+   JOIN lamontana.historial_estado_pedido h ON h.id_evento=th.id_evento_pedido
+   WHERE t.id_trabajo_impresion=? AND t.modo='LOCAL' AND t.estado='IMPRIMIENDO' FOR UPDATE OF t,p,e
+   """,trabajo);
+  if(rows.isEmpty())return;var row=rows.get(0);
+  if(ImpresionLocalService.TERMINALES.contains(row.get("envio_estado")))return;
+  String estado=fase.startsWith("FINALIZADO_")?"COMPLETADO":fase;
+  String accion=estado.equals("COMPLETADO")?"COMPLETAR_TRABAJO":estado.equals("ERROR")?"ERROR_TRABAJO":"CANCELAR_TRABAJO";
+  String evidencia=fase.equals("FINALIZADO_COLA")?"COLA":fase.equals("FINALIZADO_IMPRESORA")?"IMPRESORA":null;
+  Instant ahora=Instant.now();Timestamp fecha=Timestamp.from(ahora);UUID op=UUID.randomUUID();
+  jdbc.update("UPDATE lamontana.envio_impresion_local SET estado=?,id_nativo=COALESCE(?,id_nativo),evidencia=?,detalle=?,version=version+1,origen_registro='SISTEMA_IMPRESION',id_actor=NULL,actualizada_en=? WHERE id_trabajo_impresion=?",fase,nativo,evidencia,detalle,fecha,trabajo);
+  jdbc.update("UPDATE lamontana.trabajo_impresion SET estado=?,fecha_fin=? WHERE id_trabajo_impresion=?",estado,fecha,trabajo);
+  jdbc.update("UPDATE lamontana.pedido SET version=version+1 WHERE id_pedido=?",row.get("id_pedido"));
+  String mensaje=estado.equals("COMPLETADO")?"La cola local informó el fin del trabajo. Falta controlar su calidad.":"La imprenta debe revisar una incidencia de impresión; el pedido sigue en producción.";
+  long event=jdbc.queryForObject("""
+   INSERT INTO lamontana.historial_estado_pedido(id_pedido,id_actor,id_operacion,huella,estado_destino,motivo,fecha,estado_origen,version_pedido,accion,mensaje_cliente,actor_nombre,actor_tipo,origen_registro)
+   VALUES(?,?,?,?,?,?,?,?,?,?,?,'Sistema de impresión',?,'SISTEMA_IMPRESION') RETURNING id_evento
+   """,Long.class,row.get("id_pedido"),row.get("id_operador"),op,huella(List.of(trabajo,fase,op)),row.get("estado"),detalle,fecha,row.get("estado"),((Number)row.get("version")).longValue()+1,accion,mensaje,row.get("actor_tipo"));
+  jdbc.update("INSERT INTO lamontana.historial_trabajo_impresion(id_trabajo_impresion,id_evento_pedido,accion,estado_origen,estado_destino,id_actor,actor_nombre,motivo,fecha,origen_registro) VALUES(?,?,?,'IMPRIMIENDO',?,?,'Sistema de impresión',?,?,'SISTEMA_IMPRESION')",trabajo,event,accion,estado,row.get("id_operador"),detalle,fecha);
+ }
  private Cobertura cobertura(String nombre,String previo,String sena,BigDecimal aplicado){var requerido=new BigDecimal(previo).add(new BigDecimal(sena));return new Cobertura(nombre,requerido.toPlainString(),aplicado.toPlainString(),requerido.subtract(aplicado).max(BigDecimal.ZERO).toPlainString());}
  private List<String> bloqueos(PedidoService.Detalle p,boolean permiso){
-  var out=new ArrayList<String>();if(!permiso)out.add("Se requiere el permiso para registrar producción manual.");
+  var out=new ArrayList<String>();if(!permiso)out.add("Se requiere el permiso para gestionar producción.");
   if(!Set.of("APROBADO","EN_PRODUCCION").contains(p.estado()))out.add("Sólo se inicia producción después de la aprobación y antes de superar calidad.");
   if(!jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.sucursal WHERE codigo_publico=? AND estado='ACTIVA')",Boolean.class,p.oferta().sucursal().codigoPublico()))out.add("La sucursal está desactivada: no admite nuevos trabajos.");
   if(cobertura(p).stream().anyMatch(c->new BigDecimal(c.pendiente()).signum()>0))out.add("Falta anticipo acreditado y aplicado por los medios admitidos en las condiciones aceptadas. Un comprobante o dinero sin aplicar no habilita producción.");
@@ -252,7 +320,8 @@ public class ProduccionService {
  private SucursalProductiva sucursalProductiva(long pedido){return jdbc.queryForObject("SELECT s.codigo_publico,s.nombre FROM lamontana.pedido_actual p JOIN lamontana.sucursal s USING(id_sucursal) WHERE p.id_pedido=?",(r,n)->new SucursalProductiva(r.getObject(1,UUID.class),r.getString(2)),pedido);}
  private List<SucursalProductiva> destinosProductivos(PedidoService.Detalle p){long version=jdbc.queryForObject("SELECT id_configuracion_version FROM lamontana.pedido_actual WHERE id_pedido=?",Long.class,p.numero());var ubicaciones=recursos.leer(version).impresoras().stream().filter(i->i.sucursal()!=null&&i.estado().equals("OPERATIVA")&&i.retiradaEn()==null).map(RecursosRepositorio.Impresora::sucursal).collect(java.util.stream.Collectors.toSet());return jdbc.query("SELECT codigo_publico,nombre FROM lamontana.sucursal WHERE estado='ACTIVA' ORDER BY nombre",(r,n)->new SucursalProductiva(r.getObject(1,UUID.class),r.getString(2))).stream().filter(s->ubicaciones.contains(s.codigoPublico())).toList();}
  private boolean esAdministrador(String correo){return "ADMIN_ADMIN".equals(jdbc.queryForObject("SELECT r.codigo FROM lamontana.usuario u JOIN lamontana.rol r USING(id_rol) WHERE u.correo=?",String.class,correo));}
- private List<String> motivos(RecursosRepositorio.Impresora i,CotizacionService.ItemCotizado item,OperacionImpresoraService.Estado estado){
+ private List<String> motivos(RecursosRepositorio.Impresora i,CotizacionService.ItemCotizado item,OperacionImpresoraService.Estado estado){return motivos(i,item,estado,true);}
+ private List<String> motivos(RecursosRepositorio.Impresora i,CotizacionService.ItemCotizado item,OperacionImpresoraService.Estado estado,boolean comprobarPapel){
   var razones=new ArrayList<String>();var t=item.trabajo();
   if(i.retiradaEn()!=null)razones.add("Equipo retirado en esta configuración.");else if(!i.estado().equals("OPERATIVA"))razones.add("El motor no lo declara operativo.");
   if(!estado.habilitada())razones.add("Deshabilitada para nuevos trabajos.");
@@ -260,7 +329,7 @@ public class ProduccionService {
   if(t.color().name().equals("COLOR")&&!i.admiteColor())razones.add("Este trabajo requiere color.");
   if(t.dobleFaz()&&!i.admiteDobleFaz())razones.add("Este trabajo requiere doble faz.");
   if(item.precio().hojas()>i.capacidadHojas())razones.add("El trabajo supera la capacidad declarada.");
-  if(estado.hojas()!=null&&estado.hojas()<item.precio().hojas())razones.add("No alcanza el saldo de papel registrado: recargá o corregí el conteo.");
+  if(comprobarPapel&&estado.hojas()!=null&&estado.hojas()<item.precio().hojas())razones.add("No alcanza el saldo de papel registrado: recargá o corregí el conteo.");
   return List.copyOf(razones);
  }
  private List<Registro> trabajos(long pedido,UUID item){return jdbc.query("""
@@ -270,7 +339,7 @@ public class ProduccionService {
   WHERE t.id_pedido=? AND ci.codigo_publico=? ORDER BY t.id_trabajo_impresion
   """,(r,n)->{long id=r.getLong("id_trabajo_impresion");var c=jdbc.query("SELECT * FROM lamontana.control_calidad WHERE id_trabajo_impresion=?",(s,x)->new Calidad(Resultado.valueOf(s.getString("resultado")),new Checklist(s.getBoolean("impresion_completa"),s.getBoolean("calidad_correcta"),s.getBoolean("alineacion_correcta"),s.getBoolean("orden_correcto"),s.getBoolean("terminaciones_correctas")),s.getString("observaciones"),s.getString("inspector_nombre"),s.getTimestamp("fecha").toInstant(),s.getString("modalidad_confirmacion"),s.getString("requisitos")==null?null:json.readValue(s.getString("requisitos"),Requisitos.class)),id);
    var history=jdbc.query("SELECT accion,estado_origen,estado_destino,actor_nombre,motivo,fecha FROM lamontana.historial_trabajo_impresion WHERE id_trabajo_impresion=? ORDER BY id_historial_trabajo",(s,x)->new Evento(s.getString(1),s.getString(2),s.getString(3),s.getString(4),s.getString(5),s.getTimestamp(6).toInstant()),id);
-   return new Registro(id,new Trabajo(r.getObject("codigo_publico",UUID.class),id,r.getObject("origen",UUID.class),r.getString("tipo"),r.getString("estado"),r.getObject("archivo",UUID.class),r.getString("impresora_nombre"),r.getString("motivo_excepcion"),r.getString("operador_nombre"),r.getTimestamp("fecha_inicio").toInstant(),r.getTimestamp("fecha_fin")==null?null:r.getTimestamp("fecha_fin").toInstant(),c.isEmpty()?null:c.get(0),history));
+   return new Registro(id,new Trabajo(r.getObject("codigo_publico",UUID.class),id,r.getObject("origen",UUID.class),r.getString("tipo"),r.getString("estado"),r.getObject("archivo",UUID.class),r.getString("impresora_nombre"),r.getString("motivo_excepcion"),r.getString("operador_nombre"),r.getTimestamp("fecha_inicio").toInstant(),r.getTimestamp("fecha_fin")==null?null:r.getTimestamp("fecha_fin").toInstant(),c.isEmpty()?null:c.get(0),history,r.getString("modo"),impresionLocal==null?null:impresionLocal.estado(id)));
   },pedido,item);}
  private Registro trabajo(PedidoService.Detalle p,UUID id){return p.oferta().items().stream().flatMap(i->trabajos(p.numero(),i.codigoPublico()).stream()).filter(t->t.vista().codigoPublico().equals(id)).findFirst().orElseThrow(()->error(HttpStatus.NOT_FOUND,"El trabajo no pertenece a este pedido."));}
  private void evento(PedidoService.Detalle p,Actor a,UUID op,String hash,long trabajo,String accion,String origenTrabajo,String destinoTrabajo,String estado,String motivo,String publico,Instant fecha){

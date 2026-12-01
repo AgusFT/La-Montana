@@ -138,12 +138,12 @@ const workSteps: Record<string, WorkStep> = {
   produccion: {
     path:"Operación → Pedido PED-024 → Producción",title:"Prepará la tirada del afiche",
     intro:"En este pedido de práctica, la imprenta ya aprobó el PDF corregido. La orden ya está disponible para preparar la tirada del afiche.",
-    orientation:"Fijate en **Producción** y en el estado del archivo. La aprobación habilita la impresión. La orden indica con qué papel y en qué cantidad se prepara.",
+    orientation:"Fijate en **Producción** y en el estado del archivo. La aprobación y la cobertura de pago habilitan el trabajo. Con una cola asociada, **Enviar a imprimir** usa el PDF confirmado y las opciones del pedido. **Finalizado según la cola** exige revisar las hojas antes de aprobar calidad. Si el resultado es desconocido, verificá la cola y las hojas antes de registrar el resultado; no reenvíes a ciegas. Esta práctica no envía trabajos físicos.",
     facts:[["Archivo","Afiche-corregido.pdf", "La orden identifica **Afiche-corregido.pdf**. Usá la versión aprobada al elegir qué imprimir."],["Orden","3 copias · B/N · A4 de 80 g/m² · Simple faz", "El trabajo requiere **A4 de 80 g/m²**, blanco y negro y simple faz. El equipo debe admitir esa combinación y estar disponible en Centro, la planta asignada."]],
     fields:[
       {key:"equipo",label:"Impresora de la planta Centro",options:[["etiquetas","Etiquetadora de Centro · rollo de 62 mm"],["a4","Láser de Centro disponible · A4 de 80 g/m²"]],correct:"a4",feedback:"El afiche requiere hojas A4. El ancho de la etiquetadora admite únicamente etiquetas."},
       {key:"tirada",label:"Tirada para esta orden",options:[["una","1 copia A4"],["tres","3 copias A4"]],correct:"tres",feedback:"El pedido pide tres copias del mismo archivo, cada una de una carilla."},
-    ],permission:"GESTIONAR_PRODUCCION",action:"Imprimir y registrar la tirada de muestra",result:"La tirada ficticia terminó con 3 copias. El trabajo pasó a control de calidad.",
+    ],permission:"GESTIONAR_PRODUCCION",action:"Simular la tirada de muestra",result:"La tirada ficticia terminó con 3 copias. El trabajo pasó a control de calidad.",
     readResult:"Fijate en **3 copias** y en el destino de la tirada. Ahora control de calidad debe compararla con lo que pidió Mara.",
     receiver:"Personal de producción",other:"Cliente del pedido",handoff:"La **orden aprobada** identifica el archivo, el papel y la cantidad. ¿Qué equipo necesita esos datos para imprimir?",
   },

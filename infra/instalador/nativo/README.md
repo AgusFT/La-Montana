@@ -1,4 +1,6 @@
-# Instalador comercial de Windows 11 x64
+# Instaladores nativos de Windows 11 y Ubuntu 26.04 x64
+
+La versión 0.4.0 incorpora envío a colas locales y un instalador nativo de Ubuntu. Ambos ejecutan la aplicación como servicio, sin requerir Docker. Consultá el [flujo de impresión](../../../docs/impresion-local.md) y la [matriz de controladores](../../../docs/compatibilidad-impresoras.md).
 
 El EXE instala un servicio de Windows por perfil. El propietario se crea durante el asistente. La imprenta comienza con su vidriera genérica en la ruta `/`. Para configurar el acceso técnico se necesita la cuenta propietaria en **Asistencia de YG Soluciones**.
 
@@ -29,3 +31,27 @@ Si interrumpís el alta del propietario, volvé a abrir el EXE y seleccioná el 
 Si un componente falla, consultá `datos\estado-runtime.properties`. El campo `detalle` indica qué revisar. El inicio del supervisor se registra en `datos\supervisor.log` y cada componente escribe en `datos\registros`. Después de corregir la causa, abrí **Servicios** de Windows e iniciá el servicio del perfil. Standard arranca al encender el equipo, incluso antes del ingreso al escritorio.
 
 Para empezar nuevamente desde cero, elegí **Desinstalar el programa y borrar todos los datos** en el mantenimiento del perfil. El asistente muestra las carpetas registradas y pide escribir **BORRAR**. La eliminación incluye el programa, las cuentas, los clientes, los pedidos, los archivos, la configuración, los registros, los respaldos locales, las constancias y el comprobante original de primer acceso de esa instalación. Las copias exportadas a otras ubicaciones se administran desde esas ubicaciones. La opción también permite completar una limpieza interrumpida o borrar los datos conservados por una desinstalación anterior. Al terminar, podés instalar nuevamente ese perfil y crear al propietario.
+
+## Ubuntu 26.04 x64
+
+La entrega contiene el DEB, `instalar.sh`, las dependencias locales y `SHA256SUMS`. Conservá la carpeta completa. Desde el usuario del escritorio ejecutá `./instalar.sh`: verifica las sumas y pide administración local para instalar los paquetes sin descargar dependencias. Después abre **La Montaña — Instalación y mantenimiento**. También se puede abrir con `lamontana-instalar`. No ejecutes la interfaz gráfica como root.
+
+El programa compartido queda en `/opt/lamontana`. Cada perfil usa `/var/lib/lamontana/<perfil>` y su cuenta de sistema sin inicio de sesión: `lamontana-standard` o `lamontana-desarrollo`. Sus unidades systemd arrancan antes del ingreso al escritorio. PostgreSQL tiene su propio clúster; no se usa el servidor PostgreSQL global. Standard usa la configuración de correo elegida; Desarrollo incluye un buzón local de prueba. La instalación no crea clientes, pedidos ni impresoras de ejemplo.
+
+El asistente ofrece creación del propietario, apertura, configuración, comprobación de correo, respaldo/restauración, reparación y las dos desinstalaciones. El comprobante personal contiene correo y contraseña inicial en `~/.local/share/LaMontana/Primer acceso`, con permisos privados. Editarlo no modifica la cuenta. Las copias personales/exportadas y los comprobantes de altas que no llegaron a confirmarse deben administrarse desde su ubicación.
+
+Una actualización del DEB respalda y detiene los perfiles existentes antes de sustituir los componentes compartidos. Al terminar, abrí el asistente y elegí **Instalar, retomar, reparar o actualizar** en cada perfil que uses. Reparar verifica la integridad del programa, conserva la identidad y los secretos y vuelve a preparar el servicio. Si la preparación se interrumpe, los datos y respaldos permanecen en la carpeta del perfil; no intentes iniciar procesos manuales contra el mismo clúster.
+
+Los respaldos están en la carpeta privada `respaldos` del perfil y se verifican con SHA-256 antes de restaurar. La restauración conserva una copia previa y renueva la identidad de impresión. El borrado completo requiere escribir **BORRAR** y elimina los datos y respaldos del perfil seleccionado. Conserva el asistente compartido y los controladores/colas del sistema. Una instalación histórica registrada con Compose requiere revisar sus recursos por separado; el instalador nativo no retira Docker ni sus datos.
+
+Los puertos predeterminados son 3000/18080/15432/13310 para web/control/base/antivirus Standard; Desarrollo utiliza esos valores más 100. El asistente permite cambiar el puerto web; la configuración del perfil valida que sus componentes no repitan puertos. Para un dominio, Caddy usa 80/443 y el servicio recibe únicamente la capacidad de abrir esos puertos. La impresión diaria no recibe administración de CUPS.
+
+### Compilar la entrega Ubuntu
+
+Prepará el mismo JAR/frontend de producción y un directorio de insumos con `componentes.json`: plataforma `ubuntu-26.04-x64`, `paquetesRequeridos` y cada archivo con `archivo`, `sha256`, `origen` y `licencia`. Debe contener `java`, `node`, `pg`, `clamav`, `correo`, `caddy`, `firmas`, `avisos`, `paquetes` y el ejecutable `impresion-local`, compilado desde `impresion/cups.c` contra libcups. `paquetes/grupos.json` separa base y familias opcionales, con sus dependencias resueltas. La compilación rechaza insumos faltantes, alterados o fuera del inventario.
+
+```sh
+python3 infra/instalador/nativo/ubuntu/crear.py /ruta/a/insumos /ruta/a/entrega-nueva
+```
+
+Usá JDK 17, Python 3.12 o posterior y `dpkg-deb`. Los insumos se obtienen de fuentes oficiales con sus avisos; no se reutilizan bases, pedidos, cuentas o configuraciones de una instalación de prueba. Conservá los manifiestos y el código fuente correspondiente a las dependencias redistribuidas antes de una publicación.

@@ -43,9 +43,9 @@ class MigracionesDeInstalacionTest {
                 assertThat(jdbc.queryForList("""
                     SELECT version::integer FROM lamontana.flyway_schema_history
                     WHERE version IS NOT NULL AND success ORDER BY installed_rank
-                    """, Integer.class)).containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1, 73).boxed().toList());
+                    """, Integer.class)).containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1, 75).boxed().toList());
                 for (String tabla : java.util.List.of("sucursal","usuario","impresora","punto_entrega","cuenta_punto",
-                        "configuracion_version","cotizacion","pedido","pago","caja_movimiento","caja_arqueo","rendicion_punto")) {
+                        "configuracion_version","cotizacion","pedido","pago","caja_movimiento","caja_arqueo","rendicion_punto","conexion_impresora_local","envio_impresion_local","evento_envio_impresion_local")) {
                     assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana." + tabla, Integer.class)).as(tabla).isZero();
                 }
             }
@@ -131,7 +131,7 @@ class MigracionesDeInstalacionTest {
             String consulta = """
                     SELECT to_jsonb(i) AS impresora, to_jsonb(p) AS pedido, (to_jsonb(g)-'destino_cobro_punto'-'nombre_destino_cobro'-'id_sucursal_receptora') AS pago,
                            (to_jsonb(c)-'id_preparacion_interna') AS cotizacion, (to_jsonb(r)-'id_version_red_punto') AS reserva,
-                           to_jsonb(h) AS historial, to_jsonb(f) AS evento_financiero
+                           (to_jsonb(h)-'origen_registro') AS historial, to_jsonb(f) AS evento_financiero
                     FROM lamontana.pedido p JOIN lamontana.cotizacion c USING(id_cotizacion)
                     JOIN lamontana.pago g USING(id_cotizacion) JOIN lamontana.reserva_entrega r USING(id_pedido)
                     JOIN lamontana.historial_estado_pedido h USING(id_pedido)
@@ -142,6 +142,7 @@ class MigracionesDeInstalacionTest {
             var historialRemoto = negocio.queryForList(HISTORIAL);
             arrancar(remoto);
             assertThat(negocio.queryForMap(consulta)).isEqualTo(operacion);
+            assertThat(negocio.queryForObject("SELECT count(*) FROM lamontana.historial_estado_pedido WHERE origen_registro<>'OPERADOR'", Integer.class)).isZero();
             assertThat(negocio.queryForList(HISTORIAL).subList(0, historialRemoto.size())).isEqualTo(historialRemoto);
             assertThat(negocio.queryForObject("SELECT modo FROM lamontana.entorno_instalacion", String.class)).isEqualTo("DESARROLLO");
             assertThat(negocio.queryForObject("SELECT count(*) FROM lamontana.usuario WHERE es_soporte", Integer.class)).isZero();
