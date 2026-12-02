@@ -5,6 +5,7 @@ import {money, quoteRead} from "@/lib/quote-types";
 import {MutationError, secureMutation} from "@/lib/secure-mutation";
 import {useNavigationGuard} from "./navigation-boundary";
 import "@/app/branch-cash.css";
+import {BranchCashLedger} from "./branch-cash-ledger";
 
 const labels = {
   PAGO_PUNTO_ENTREGA:"Pago por servicios de un punto", RECEPCION_PUNTO:"Recepción de rendición de punto",
@@ -171,7 +172,7 @@ export function BranchCash({branch,admin=false}:{branch:string;admin?:boolean}) 
         </div>
       </form>}
       <div className="cash-period">
-        <h3>{admin?"Movimientos e historial":"Movimientos del día"}</h3>
+        <h3>Ingresos, egresos y validaciones</h3>
         {admin&&<form className="client-form cash-actions" key={view.desde+view.hasta} onSubmit={e=>{
           e.preventDefault();const fields=new FormData(e.currentTarget);
           void load({desde:String(fields.get("desde")),hasta:String(fields.get("hasta"))});
@@ -182,17 +183,8 @@ export function BranchCash({branch,admin=false}:{branch:string;admin?:boolean}) 
           <button type="button" className="admin-button secondary" disabled={disabled||!!mode} onClick={()=>void load({desde:view.hoy.slice(0,7)+"-01",hasta:view.hoy})}>Este mes</button>
         </form>}
         <dl className="cash-totals">{totals.map(([key,label])=><div key={key}><dt>{label}</dt><dd>{money(view.resumen[key])}</dd></div>)}</dl>
-        <div className="client-table-wrap"><table className="client-table cash-table">
-          <thead><tr><th>Fecha y hora</th><th>Movimiento</th><th>Importe</th><th>Concepto</th><th>Registró</th><th>Detalle</th></tr></thead>
-          <tbody>{view.movimientos.map(row=><tr key={row.tipo+row.codigo}>
-            <td>{moment(row.fecha)}</td><td>{labels[row.tipo]}<small>{row.medio==="EFECTIVO"?"Efectivo":"Transferencia"}</small></td>
-            <td className={row.importe.startsWith("-")?"cash-negative":"cash-positive"}>{money(row.importe)}</td>
-            <td>{row.concepto}{row.destinatario&&<small>{row.destinatario}</small>}</td><td>{row.actor}</td>
-            <td>{row.adjunto?<a href={`${base}/egresos/${row.codigo}/comprobante`} download>Descargar comprobante</a>:
-              admin&&row.cotizacion?<a href={`/operacion/cotizaciones/${row.cotizacion}/pagos`}>Ver cobros</a>:"—"}</td>
-          </tr>)}</tbody>
-        </table>{!view.movimientos.length&&<p className="admin-empty">No hay movimientos en este período.</p>}</div>
-        <Pages page={view.pagina} total={view.total} disabled={disabled} onPage={page=>void load(view,page,view.paginaArqueos)}/>
+        <BranchCashLedger key={branch} branch={branch} desde={view.desde} hasta={view.hasta} blocked={disabled||!!mode}
+          onSaved={()=>void load(view,0,view.paginaArqueos)}/>
       </div>
       <div className="cash-period">
         <h3>Arqueos registrados</h3>

@@ -30,6 +30,7 @@ public class CajaService {
     private final JsonMapper json = JsonMapper.builder().build();
 
     public CajaService(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    void autorizar(UUID sucursal,String correo){acceso(sucursal,correo);}
 
     public enum Tipo { PAGO_EMPLEADO, PAGO_PROVEEDOR, PAGO_PUNTO_ENTREGA, RENDICION }
     private record EgresoAnterior(UUID operacion,Tipo tipo,Medio medio,String importe,String destinatario,String concepto,byte[] comprobante) {}

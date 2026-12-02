@@ -22,6 +22,6 @@ test('el menú operativo y la pantalla usan la caja asignada por el servidor',()
  assert.match(operation,/getOperationContext\(\)/);
  assert.match(operation,/s\.codigoPublico===context\.cajaSucursal/);
  assert.match(operation,/<BranchCash branch=\{branch\.codigoPublico\}\/>/);
- assert.match(operation,/context\.sucursales\.map\(s=><RemittanceInbox/);
+ assert.match(operation,/context\.sucursales\.filter\(s=>s\.codigoPublico!==branch\?\.codigoPublico\)\.map\(s=><RemittanceInbox/);
  assert.doesNotMatch(operation,/searchParams/);
 });

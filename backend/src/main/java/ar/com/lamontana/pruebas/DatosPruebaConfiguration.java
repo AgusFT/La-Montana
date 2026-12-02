@@ -40,6 +40,7 @@ public class DatosPruebaConfiguration {
                 if(version<3){cuentasPuntos(jdbc,hash,comienzo);new PedidosPrueba(jdbc,operativa,precios,finanzas,archivos,encoder).jornadaPuntos();jdbc.update("UPDATE lamontana.entorno_prueba SET version_escenario=3 WHERE unica");comprobarRestricciones(jdbc);}
                 if(version<4){new RecorridosPrueba(jdbc).cargar(hash,comienzo);jdbc.update("UPDATE lamontana.entorno_prueba SET version_escenario=4 WHERE unica");comprobarRestricciones(jdbc);}
                 if(version<5){cuentasEncargados(jdbc,hash,comienzo);new ConfiguracionesPrueba(jdbc).ampliarActiva(Instant.now());cuentasPuntos(jdbc,hash,comienzo);jdbc.update("UPDATE lamontana.entorno_prueba SET version_escenario=5 WHERE unica");comprobarRestricciones(jdbc);}
+                if(version<6){recepcionDePrueba(jdbc);jdbc.update("UPDATE lamontana.entorno_prueba SET version_escenario=6 WHERE unica");comprobarRestricciones(jdbc);}
                 return;
             }
             if(Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.usuario)",Boolean.class)))
@@ -67,9 +68,23 @@ public class DatosPruebaConfiguration {
             }
             pedidos.jornada(hoy);pedidos.jornadaPuntos();
             new RecorridosPrueba(jdbc).cargar(encoder.encode(clave),inicio);
-            jdbc.update("INSERT INTO lamontana.entorno_prueba(unica,version_escenario) VALUES (true,5)");
+            recepcionDePrueba(jdbc);
+            jdbc.update("INSERT INTO lamontana.entorno_prueba(unica,version_escenario) VALUES (true,6)");
             comprobarRestricciones(jdbc);
         });
+    }
+
+    // Sólo las tres cuentas ficticias de mostrador. No modifica permisos de una instalación normal.
+    private void recepcionDePrueba(JdbcTemplate jdbc){
+        jdbc.update("""
+            INSERT INTO lamontana.usuario_permiso(id_usuario,id_permiso,id_usuario_otorgante,fecha_otorgamiento)
+            SELECT u.id_usuario,p.id_permiso,a.id_usuario,clock_timestamp()
+            FROM lamontana.usuario u JOIN lamontana.sucursal_responsable sr ON sr.id_usuario=u.id_usuario
+            CROSS JOIN lamontana.permiso p CROSS JOIN lamontana.usuario a
+            WHERE u.correo IN ('sucursal.floresta@prueba.local','sucursal.medicina@prueba.local','sucursal.la.plata@prueba.local')
+              AND a.correo=? AND p.codigo='CONFIRMAR_RENDICION_PUNTO'
+              AND NOT EXISTS(SELECT 1 FROM lamontana.usuario_permiso up WHERE up.id_usuario=u.id_usuario AND up.id_permiso=p.id_permiso AND up.fecha_revocacion IS NULL)
+            """,ADMIN);
     }
 
     private void cuentasPuntos(JdbcTemplate jdbc,String hash,Instant inicio){

@@ -129,7 +129,10 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   const cashRoute=path[0]==="operacion"&&path[1]==="sucursales"&&uuidPattern.test(path[2]??"")&&path[3]==="caja";
   const cashExpense=cashRoute&&path.length===5&&path[4]==="egresos";
   const cashReceipt=cashRoute&&path.length===7&&path[4]==="egresos"&&uuidPattern.test(path[5])&&path[6]==="comprobante";
-  const cashMethods=cashRoute&&(path.length===4||cashReceipt)?["GET"]:
+  const cashLedger=cashRoute&&path.length===5&&path[4]==="movimientos";
+  const cashValidation=cashRoute&&path[4]==="validaciones"&&["RENDICION","TRANSFERENCIA","REGISTRO"].includes(path[5])&&uuidPattern.test(path[6]??"");
+  const cashMethods=cashValidation&&path.length===7&&path[5]!=="REGISTRO"?["POST"]:
+    cashValidation&&path.length===8&&path[7]==="comprobante"?["GET"]:cashRoute&&(path.length===4||cashReceipt||cashLedger)?["GET"]:
     cashExpense||cashRoute&&path.length===5&&path[4]==="arqueos"?["POST"]:null;
   const pointNetwork=path.length===3&&path[0]==="admin"&&path[1]==="red-puntos"&&uuidPattern.test(path[2])?["PUT"]:null;
   const remittance=path[0]==="operacion"&&path[1]==="sucursales"&&uuidPattern.test(path[2]??"")&&path[3]==="rendiciones-puntos";
@@ -188,7 +191,7 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
     }
     const maxBytes = cashExpense||pointProof||remittance||route==="punto/rendiciones"?2_810_000:route==="admin/pagina-web/borrador"?1048576:(route === "admin/catalogo/revisiones" || pointNetwork || route==="admin/red-puntos" || pointMethods || quoteMethods || correctionQuote || preparedMethods) ? 131072 : 16384;
     if (typeof body==="string" && new TextEncoder().encode(body).length > maxBytes) return error(413, "Los datos enviados son demasiado extensos.");
-    const query = cashRoute&&path.length===4 || branchPickupMethods || route==="punto/finanzas" || route==="punto/movimientos" || route==="admin/finanzas-puntos/historial" || route==="admin/caja/resumen" || route==="admin/pedidos" || websiteMethods || rescheduleMethods || orderMethods || orderQueue || historyMethods || quoteMethods || receivedMethods || paymentQueue || proofRoute ? new URL(request.url).search : "";
+    const query = cashRoute&&path.length===4 || cashLedger || branchPickupMethods || route==="punto/finanzas" || route==="punto/movimientos" || route==="admin/finanzas-puntos/historial" || route==="admin/caja/resumen" || route==="admin/pedidos" || websiteMethods || rescheduleMethods || orderMethods || orderQueue || historyMethods || quoteMethods || receivedMethods || paymentQueue || proofRoute ? new URL(request.url).search : "";
     const response = await fetch(`${base.replace(/\/+$/, "")}/api/${route}${query}`, {
       method: request.method, headers, body, redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(binaryUpload?90000:binaryDownload||websiteMethods?30000:8000),
     });

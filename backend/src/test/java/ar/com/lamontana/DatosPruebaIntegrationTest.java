@@ -34,6 +34,101 @@ class DatosPruebaIntegrationTest {
     private static final JsonMapper JSON=JsonMapper.builder().build();
     private int port;
 
+    @Test void cajaUnificadaIdentificaRendicionesYValidaSinDuplicarIngresos() throws Exception {
+        Path files=Files.createTempDirectory("lamontana-validaciones-caja-");
+        try(var pg=postgres();var app=iniciar(pg,files,"pruebas",true)){
+            var jdbc=app.getBean(JdbcTemplate.class);var admin=login(ADMIN);
+            var punto=login("punto.caballito.retiro");var encargado=login("sucursal.floresta");
+            var account=get(punto,"/api/punto/rendiciones",200).get("cuentas").get(0);
+            String branch=account.get("sucursal").asString(),base="/api/operacion/sucursales/"+branch+"/caja";
+            var before=get(admin,base,200).get("resumen");
+            UUID report=UUID.randomUUID();
+            byte[] proof;
+            try(var document=new org.apache.pdfbox.pdmodel.PDDocument();var bytes=new java.io.ByteArrayOutputStream()){
+                document.addPage(new org.apache.pdfbox.pdmodel.PDPage());document.save(bytes);proof=bytes.toByteArray();
+            }
+            sendPoint(punto,"POST","/api/punto/rendiciones",Map.of("operacion",report,"cuenta",account.get("cuenta").asString(),
+                "importe","0.03","referencia","MP-VALIDACION-1","receptor","Recepción","comprobante",proof),204);
+            var ledger=get(admin,base+"/movimientos?vista=VALIDACIONES",200);
+            JsonNode reported=null;
+            for(var entry:ledger.get("movimientos"))if(entry.get("codigo").asString().equals(report.toString()))reported=entry;
+            assertThat(reported).isNotNull();
+            assertThat(reported.get("origen").asString()).contains("Caballito");
+            assertThat(reported.get("tipo").asString()).isEqualTo("RENDICION_PUNTO");
+            assertThat(reported.get("estado").asString()).isEqualTo("PENDIENTE");
+            assertThat(reported.get("puedeValidar").asBoolean()).isTrue();
+            assertThat(reported.get("responsable").asString()).isNotBlank();
+            assertThat(get(admin,base,200).get("resumen")).isEqualTo(before);
+            String route=base+"/validaciones/RENDICION/"+report;
+            assertThat(Base64.getDecoder().decode(get(admin,route+"/comprobante",200).get("archivo").asString())).isEqualTo(proof);
+            get(punto,base+"/movimientos?vista=VALIDACIONES",403);
+            UUID other=jdbc.queryForObject("SELECT codigo_publico FROM lamontana.sucursal WHERE codigo_publico<>? LIMIT 1",UUID.class,UUID.fromString(branch));
+            get(admin,"/api/operacion/sucursales/"+other+"/caja/validaciones/RENDICION/"+report+"/comprobante",404);
+            var decision=Map.of("operacion",UUID.randomUUID(),"corroborado",true,"accion","CONFIRMAR");
+            sendPoint(admin,"POST",route,Map.of("operacion",UUID.randomUUID(),"corroborado",false,"accion","CONFIRMAR"),400);
+            sendPoint(login("produccion@prueba.local"),"POST",route,decision,403);
+            sendPoint(encargado,"POST",route,decision,204);sendPoint(encargado,"POST",route,decision,204);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.caja_movimiento WHERE codigo=?",Long.class,decision.get("operacion"))).isEqualTo(1);
+            var confirmed=get(admin,base+"/movimientos?vista=INGRESOS",200);boolean found=false;
+            for(var entry:confirmed.get("movimientos"))if(entry.get("codigo").asString().equals(report.toString())){
+                found=true;
+                assertThat(entry.get("estado").asString()).isEqualTo("CONFIRMADO");
+                assertThat(entry.get("verificador").asString()).contains("Florencia");
+                assertThat(entry.get("adjunto").asBoolean()).isTrue();
+                assertThat(entry.get("puedeValidar").asBoolean()).isFalse();
+            }
+            assertThat(found).isTrue();
+            assertThat(get(admin,route+"/comprobante",200).get("tipo").asString()).isEqualTo("application/pdf");
+            assertThat(get(admin,base+"/movimientos?vista=VALIDACIONES",200).toString()).doesNotContain(report.toString());
+            sendPoint(admin,"POST",route,Map.of("operacion",UUID.randomUUID(),"corroborado",true,"accion","RECHAZAR","motivo","Cambio de decisión"),409);
+            UUID rejected=UUID.randomUUID();
+            sendPoint(punto,"POST","/api/punto/rendiciones",Map.of("operacion",rejected,"cuenta",account.get("cuenta").asString(),"importe","0.01","referencia","MP-VALIDACION-2","receptor","Recepción"),204);
+            String rejectRoute=base+"/validaciones/RENDICION/"+rejected;
+            sendPoint(admin,"POST",rejectRoute,Map.of("operacion",UUID.randomUUID(),"corroborado",true,"accion","RECHAZAR"),400);
+            var reject=Map.of("operacion",UUID.randomUUID(),"corroborado",true,"accion","RECHAZAR","motivo","No figura en la cuenta receptora");
+            sendPoint(admin,"POST",rejectRoute,reject,204);sendPoint(admin,"POST",rejectRoute,reject,204);
+            assertThat(get(admin,base+"/movimientos?vista=INGRESOS",200).toString()).contains(rejected.toString(),"RECHAZADO","No figura en la cuenta receptora");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.caja_movimiento WHERE codigo=?",Long.class,reject.get("operacion"))).isZero();
+            String deliveries="/api/operacion/sucursales/"+branch+"/retiros?bandeja=ENTREGADOS";
+            var historical=get(admin,deliveries,200);assertThat(historical.get("total").asLong()).isPositive();
+            var day=get(admin,deliveries+"&periodo=HOY",200);
+            var week=get(admin,deliveries+"&periodo=SEMANA",200);var month=get(admin,deliveries+"&periodo=MES",200);
+            assertThat(week.get("total").asLong()).isBetween(day.get("total").asLong(),historical.get("total").asLong());
+            assertThat(month.get("total").asLong()).isBetween(day.get("total").asLong(),historical.get("total").asLong());
+            long oldOrder=historical.get("pedidos").get(historical.get("pedidos").size()-1).get("numero").asLong();
+            assertThat(get(admin,deliveries+"&periodo=HOY&texto=PED-"+oldOrder,200).get("total").asLong()).isZero();
+            get(admin,"/api/operacion/sucursales/"+branch+"/retiros?bandeja=ENTREGADOS&periodo=TODO",400);
+            get(admin,base+"/movimientos?vista=INVALIDA",400);
+            UUID own=UUID.randomUUID();String point=get(punto,"/api/punto/contexto",200).get("punto").asString();
+            sendPoint(admin,"POST","/api/operacion/sucursales/"+branch+"/rendiciones-puntos/informes/"+point,
+                Map.of("operacion",own,"cuenta",account.get("cuenta").asString(),"importe","0.01","referencia","MP-AUTOR","receptor","Recepción"),204);
+            sendPoint(admin,"POST",base+"/validaciones/RENDICION/"+own,Map.of("operacion",UUID.randomUUID(),"corroborado",true,"accion","CONFIRMAR"),403);
+            sendPoint(encargado,"POST",base+"/validaciones/RENDICION/"+own,Map.of("operacion",UUID.randomUUID(),"corroborado",true,"accion","CONFIRMAR"),204);
+        }finally{limpiar(files);}
+    }
+
+    @Test void actualizarCajaDePruebaConservaDatosYNoDuplicaPermisos() throws Exception {
+        Path files=Files.createTempDirectory("lamontana-caja-preservada-");
+        try(var pg=postgres()){
+            long users,orders,payments,remittances,permissions;String history;
+            try(var app=iniciar(pg,files,"pruebas",true)){
+                var jdbc=app.getBean(JdbcTemplate.class);
+                users=count(jdbc,"usuario");orders=count(jdbc,"pedido");payments=count(jdbc,"pago");
+                remittances=count(jdbc,"rendicion_punto");permissions=count(jdbc,"usuario_permiso");
+                history=jdbc.queryForObject("SELECT jsonb_agg(to_jsonb(r) ORDER BY r.operacion)::text FROM lamontana.rendicion_punto r",String.class);
+                jdbc.update("UPDATE lamontana.entorno_prueba SET version_escenario=5 WHERE unica");
+            }
+            for(int restart=0;restart<2;restart++)try(var app=iniciar(pg,files,"pruebas",true)){
+                var jdbc=app.getBean(JdbcTemplate.class);
+                assertThat(count(jdbc,"usuario")).isEqualTo(users);assertThat(count(jdbc,"pedido")).isEqualTo(orders);
+                assertThat(count(jdbc,"pago")).isEqualTo(payments);assertThat(count(jdbc,"rendicion_punto")).isEqualTo(remittances);
+                assertThat(count(jdbc,"usuario_permiso")).isEqualTo(permissions);
+                assertThat(jdbc.queryForObject("SELECT jsonb_agg(to_jsonb(r) ORDER BY r.operacion)::text FROM lamontana.rendicion_punto r",String.class)).isEqualTo(history);
+                assertThat(jdbc.queryForObject("SELECT version_escenario FROM lamontana.entorno_prueba WHERE unica",Integer.class)).isEqualTo(6);
+            }
+        }finally{limpiar(files);}
+    }
+
     @Test void cajaGeneralConsolidaSucursalesYPuntosSinDuplicarRendiciones() throws Exception {
         Path files=Files.createTempDirectory("lamontana-caja-global-");
         try(var pg=postgres();var app=iniciar(pg,files,"pruebas")){
@@ -96,6 +191,10 @@ class DatosPruebaIntegrationTest {
             assertThat(descarga.statusCode()).isEqualTo(200);
             assertThat(descarga.headers().firstValue("Content-Disposition")).hasValueSatisfying(v->assertThat(v).startsWith("attachment"));
             assertThat(descarga.body()).isEqualTo(comprobante);
+            var ledger=get(encargado,caja+"/movimientos?vista=EGRESOS",200);
+            assertThat(ledger.get("movimientos").get(0).get("codigo").asString()).isEqualTo(op.toString());
+            assertThat(ledger.get("movimientos").get(0).get("importe").asString()).isEqualTo("-120.50");
+            assertThat(get(encargado,caja+"/validaciones/REGISTRO/"+op+"/comprobante",200).get("tipo").asString()).isEqualTo("image/png");
             get(encargado,otra+"/egresos/"+op+"/comprobante",403);
             get(admin,otra+"/egresos/"+op+"/comprobante",404);
             var arqueo=new ar.com.lamontana.caja.CajaController.NuevoArqueo(UUID.randomUUID(),"0",esperado.toPlainString(),"Conteo de prueba");
@@ -385,7 +484,15 @@ class DatosPruebaIntegrationTest {
             var recibir=new ar.com.lamontana.pagos.PagoController.Recibir(UUID.randomUUID(),aviso.codigoPublico(),
                 ar.com.lamontana.configuracion.ConfiguracionController.MedioPago.TRANSFERENCIA,row.saldo(),aviso.referencia(),
                 null,true,"Verificación posterior al retiro de la cuenta",true);
-            sendPoint(admin,"POST","/api/operacion/cotizaciones/"+order.cotizacion()+"/pagos/recibir",recibir,200);
+            String cash="/api/operacion/sucursales/"+order.oferta().sucursal().codigoPublico()+"/caja";
+            var validations=get(admin,cash+"/movimientos?vista=VALIDACIONES",200);
+            assertThat(validations.toString()).contains(aviso.codigoPublico().toString(),"Punto Palermo","TRANSFERENCIA_INFORMADA");
+            String validation=cash+"/validaciones/TRANSFERENCIA/"+aviso.codigoPublico();
+            assertThat(get(admin,validation+"/comprobante",200).get("tipo").asString()).isEqualTo("application/pdf");
+            var cashDecision=Map.of("operacion",recibir.operacion(),"corroborado",true,"accion","CONFIRMAR");
+            sendPoint(admin,"POST",validation,cashDecision,204);sendPoint(admin,"POST",validation,cashDecision,204);
+            assertThat(get(admin,cash+"/movimientos?vista=VALIDACIONES",200).toString()).doesNotContain(aviso.codigoPublico().toString());
+            assertThat(get(admin,cash+"/movimientos?vista=INGRESOS",200).toString()).contains(aviso.codigoPublico().toString(),"CONFIRMADO");
             assertThat(app.getBean(PagoService.class).vista(order.cotizacion(),ADMIN,true).intentos())
                 .filteredOn(i->i.codigoPublico().equals(aviso.codigoPublico())).singleElement()
                 .satisfies(i->assertThat(i.estado()).isEqualTo("ACREDITADO"));
@@ -830,7 +937,7 @@ class DatosPruebaIntegrationTest {
                 app.close();app=iniciar(pg,files,"pruebas");jdbc=app.getBean(JdbcTemplate.class);
                 assertThat(count(jdbc,"pedido")).isEqualTo(orders+6);
                 assertThat(count(jdbc,"pago")).isEqualTo(payments);
-                assertThat(jdbc.queryForObject("SELECT version_escenario FROM lamontana.entorno_prueba",Integer.class)).isEqualTo(4);
+                assertThat(jdbc.queryForObject("SELECT version_escenario FROM lamontana.entorno_prueba",Integer.class)).isEqualTo(6);
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.cuenta_repartidor WHERE activa",Long.class)).isEqualTo(2L);assertThat(count(jdbc,"recorrido_reparto")).isPositive();
             }finally{app.close();}
         }finally{limpiar(files);}

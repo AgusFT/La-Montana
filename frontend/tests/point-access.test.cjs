@@ -5,6 +5,21 @@ const id='00000000-0000-4000-8000-000000000001';
 function invoke(api,path,method='GET',query=''){return api[method](new Request('https://imprenta.test/api/'+path+query,{method,headers:{Cookie:'SESSION=example','X-CSRF-TOKEN':'csrf'},...(method==='POST'?{body:'{"operacion":"same-operation"}'}:{})}),{params:Promise.resolve({path:path.split('/')})});}
 test('finanzas conserva período y página hasta el backend y nunca se cachea',async()=>{const {api,calls}=proxy(),r=await invoke(api,'punto/finanzas','GET','?desde=2026-05-02&hasta=2026-11-02&pagina=2');assert.equal(r.status,200);assert.equal(calls[0].url,'http://internal.test/api/punto/finanzas?desde=2026-05-02&hasta=2026-11-02&pagina=2');assert.equal(calls[0].options.cache,'no-store');assert.equal(r.headers.get('cache-control'),'no-store');});
 test('movimientos conserva dirección, período amplio y página',async()=>{const {api,calls}=proxy(),r=await invoke(api,'punto/movimientos','GET','?tipo=EGRESOS&periodo=SEMESTRE&pagina=2');assert.equal(r.status,200);assert.equal(calls[0].url,'http://internal.test/api/punto/movimientos?tipo=EGRESOS&periodo=SEMESTRE&pagina=2');assert.equal(calls[0].options.cache,'no-store');});
+test('Caja conserva filtros y permite validar con sesión, CSRF y la misma operación',async()=>{
+ const base=`operacion/sucursales/${id}/caja`,{api,calls}=proxy();
+ const query='?vista=VALIDACIONES&desde=2026-12-01&hasta=2026-12-02&pagina=2';
+ assert.equal((await invoke(api,base+'/movimientos','GET',query)).status,200);
+ assert.equal(calls[0].url,'http://internal.test/api/'+base+'/movimientos'+query);
+ for(const kind of ['RENDICION','TRANSFERENCIA']){
+  const route=`${base}/validaciones/${kind}/${id}`;
+  assert.equal((await invoke(api,route,'POST')).status,200);
+  const call=calls.at(-1);assert.equal(call.options.headers.get('Cookie'),'SESSION=example');assert.equal(call.options.headers.get('X-CSRF-TOKEN'),'csrf');assert.equal(call.options.body,'{"operacion":"same-operation"}');
+  assert.equal((await invoke(api,route+'/comprobante')).status,200);
+ }
+ for(const [path,method] of [[base+'/movimientos','POST'],[base+'/validaciones/REGISTRO/'+id,'POST'],[base+'/validaciones/OTRO/'+id,'POST'],[base+'/validaciones/RENDICION/no-es-uuid','POST'],[base+'/validaciones/RENDICION/'+id+'/comprobante','POST']]){
+  const p=proxy();assert.notEqual((await invoke(p.api,path,method)).status,200);assert.equal(p.calls.length,0);
+ }
+});
 test('recepción, cobro y entrega conservan sesión, CSRF y operación',async()=>{for(const path of ['punto/recibir',`punto/pedidos/${id}/entregar`,`punto/pedidos/${id}/efectivo-entrega`,`punto/pedidos/${id}/cobrar`,`punto/pedidos/${id}/cobro-entrega`,`admin/puntos-entrega/cuentas/${id}`,`operacion/pedidos/${id}/entrega/cobrar-efectivo`]){const {api,calls}=proxy();assert.equal((await invoke(api,path,'POST')).status,200,path);assert.equal(calls[0].options.headers.get('Cookie'),'SESSION=example');assert.equal(calls[0].options.headers.get('X-CSRF-TOKEN'),'csrf');assert.equal(calls[0].options.body,'{"operacion":"same-operation"}');}});
 test('no se amplían métodos ni rutas del mostrador',async()=>{for(const [path,method,status] of [['punto/contexto','POST',405],['punto/pedidos/'+id+'/eliminar','POST',404],['punto/pedidos/no-es-uuid','GET',404],['punto/finanzas','POST',405]]){const {api,calls}=proxy();assert.equal((await invoke(api,path,method)).status,status);assert.equal(calls.length,0);}});
 test('la presentación del lote conserva sesión y sólo admite POST en un recorrido válido',async()=>{

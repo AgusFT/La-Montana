@@ -24,7 +24,7 @@ export default async function OperationCashPage() {
   return <AdminShell title={branch?`Caja · ${branch.nombre}`:"Caja"} description="Efectivo acumulado, movimientos del día y arqueos de tu sucursal."
     administration={false} userRole={branch?"Encargado de sucursal":"Empleado"} active="caja" name={`${profile.nombre} ${profile.apellido}`}>
     {context?.permisos.includes("INFORMAR_RENDICION_PUNTO")&&context.sucursales.map(s=><ReportForPoint key={s.codigoPublico} branch={s.codigoPublico}/>)}
-    {context?.permisos.includes("CONFIRMAR_RENDICION_PUNTO")&&context.sucursales.map(s=><RemittanceInbox key={s.codigoPublico} branch={s.codigoPublico}/>)}
+    {context?.permisos.includes("CONFIRMAR_RENDICION_PUNTO")&&context.sucursales.filter(s=>s.codigoPublico!==branch?.codigoPublico).map(s=><RemittanceInbox key={s.codigoPublico} branch={s.codigoPublico}/>)}
     {branch?<BranchCash branch={branch.codigoPublico}/>:<p className="admin-warning" role="alert">
       {context?"Caja está disponible para el encargado de la sucursal.":"No pudimos consultar tu sucursal. Volvé a cargar la página."}
     </p>}
