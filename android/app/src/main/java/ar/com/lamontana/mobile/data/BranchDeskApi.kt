@@ -14,10 +14,12 @@ class BranchDeskApi(private val read: (String) -> String, private val post: (Str
         }, json.getJSONArray("permisos").strings().toSet(), json.textOrNull("cajaSucursal"))
     }
 
-    fun orders(branch: String, section: BranchSection, text: String, page: Int): BranchPage {
+    fun orders(branch: String, section: BranchSection, text: String, page: Int, period: String = "HOY"): BranchPage {
         require(section != BranchSection.CASH && page >= 0)
+        require(period in setOf("HOY", "SEMANA", "MES"))
         val query = java.net.URLEncoder.encode(text.trim().take(160), java.nio.charset.StandardCharsets.UTF_8)
-        val json = JSONObject(read("${base(branch)}?bandeja=${section.query}&texto=$query&pagina=$page"))
+        val window = if (section == BranchSection.DELIVERED) "&periodo=$period" else ""
+        val json = JSONObject(read("${base(branch)}?bandeja=${section.query}&texto=$query&pagina=$page$window"))
         return BranchPage(json.getJSONArray("pedidos").objects().map {
             BranchOrder(it.getString("pedido"), it.getLong("numero"), it.getString("cliente"),
                 it.getBoolean("invitado"), it.getString("estado"), it.getString("saldo"), it.getString("medio"))
@@ -112,10 +114,45 @@ class BranchDeskApi(private val read: (String) -> String, private val post: (Str
             json.getJSONArray("movimientos").objects().map {
                 BranchCashMovement(it.getString("tipo"), it.getString("medio"), it.getString("importe"),
                     it.getString("fecha"), it.getString("actor"), it.optString("concepto"))
-            }, json.getInt("total"), json.getInt("pagina"), summary.getString("efectivoFinal"))
+            }, json.getInt("total"), json.getInt("pagina"), summary.getString("efectivoFinal"), summary.optString("transferenciasEgresos", "0.00"))
     }
 
     private fun base(branch: String) = "/api/operacion/sucursales/${uuid(branch)}/retiros"
+
+    fun ledger(branch: String, tab: CashTab, period: String, page: Int, today: String): CashLedger {
+        require(page >= 0 && period in setOf("HOY", "AYER", "SEMANA"))
+        val date = java.time.LocalDate.parse(today)
+        val from = when (period) { "AYER" -> date.minusDays(1); "SEMANA" -> date.minusDays(6); else -> date }
+        val to = if (period == "AYER") from else date
+        val json = JSONObject(read("/api/operacion/sucursales/${uuid(branch)}/caja/movimientos?vista=${tab.query}&desde=$from&hasta=$to&pagina=$page"))
+        return CashLedger(json.getJSONArray("movimientos").objects().map {
+            CashEntry(it.getString("codigo"), it.getString("clase"), it.getString("tipo"), it.getString("medio"),
+                it.getString("importe"), it.getString("estado"), it.getString("fecha"), it.getString("origen"),
+                it.optString("referencia"), it.getString("responsable"), it.textOrNull("verificador"),
+                if (it.isNull("pedido")) null else it.getLong("pedido"), it.getBoolean("adjunto"),
+                it.getBoolean("puedeValidar"), it.optString("detalle"))
+        }, json.getInt("total"), json.getInt("pagina"), json.getInt("pendientes"))
+    }
+
+    fun validation(branch: String, entry: CashEntry, operation: String, confirm: Boolean, checked: Boolean, reason: String): CashCommand {
+        require(entry.canValidate && entry.status == "PENDIENTE" && checked)
+        require(entry.kind in setOf("RENDICION", "TRANSFERENCIA") && (confirm || reason.isNotBlank()) && reason.length <= 300)
+        return CashCommand(cashEntryPath(branch, entry), JSONObject().put("operacion", uuid(operation))
+            .put("corroborado", checked).put("accion", if (confirm) "CONFIRMAR" else "RECHAZAR")
+            .put("motivo", reason.trim().ifBlank { null }).toString())
+    }
+    fun executeValidation(command: CashCommand) { post(command.path, command.body) }
+    fun evidence(branch: String, entry: CashEntry): CashEvidence {
+        require(entry.attachment)
+        val json = JSONObject(read("${cashEntryPath(branch, entry)}/comprobante"))
+        val type = json.getString("tipo")
+        require(type in setOf("application/pdf", "image/jpeg", "image/png"))
+        return CashEvidence(type, json.getString("archivo"))
+    }
+    private fun cashEntryPath(branch: String, entry: CashEntry): String {
+        require(entry.kind in setOf("RENDICION", "TRANSFERENCIA", "REGISTRO"))
+        return "/api/operacion/sucursales/${uuid(branch)}/caja/validaciones/${entry.kind}/${uuid(entry.id)}"
+    }
     private fun uuid(value: String): String = java.util.UUID.fromString(value).toString()
     private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
     private fun JSONArray.strings() = List(length()) { getString(it) }

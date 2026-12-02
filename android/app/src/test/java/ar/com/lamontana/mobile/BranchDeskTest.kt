@@ -21,6 +21,42 @@ class BranchDeskTest {
             listOf("EFECTIVO", "TRANSFERENCIA"), false, emptyList(), emptyList()))
     private fun api() = BranchDeskApi(read = { error("No se esperaba consultar $it") }, post = { _, _ -> error("No se esperaba escribir") })
 
+    @Test fun deliveredSearchPreservesPeriodAndPage() {
+        val paths=mutableListOf<String>()
+        val api=BranchDeskApi(read={ paths+=it; """{"pedidos":[],"total":0,"pagina":2}""" },post={_,_->error("read only")})
+        listOf("HOY","SEMANA","MES").forEach { period ->
+            api.orders(branch,BranchSection.DELIVERED,"PED-148",2,period)
+            assertTrue(paths.last().endsWith("pagina=2&periodo=$period"))
+            assertTrue(paths.last().contains("texto=PED-148"))
+        }
+        assertThrows(IllegalArgumentException::class.java){api.orders(branch,BranchSection.DELIVERED,"",0,"TODO")}
+    }
+    private fun cashEntry()=CashEntry(attempt,"RENDICION","RENDICION_PUNTO","TRANSFERENCIA","1000.00","PENDIENTE",
+        "2026-12-02T18:56:00Z","Punto Palermo","1235452","Responsable Palermo",null,null,true,true,"")
+
+    @Test fun cashValidationRequiresCheckingAndUsesTheSameCommandOnRecovery() {
+        val bodies=mutableListOf<String>()
+        val api=BranchDeskApi(read={error("mutation")},post={path,body->
+            assertEquals("/api/operacion/sucursales/$branch/caja/validaciones/RENDICION/$attempt",path);bodies+=body;""
+        })
+        assertThrows(IllegalArgumentException::class.java){api.validation(branch,cashEntry(),operation,true,false,"")}
+        assertThrows(IllegalArgumentException::class.java){api.validation(branch,cashEntry().copy(canValidate=false),operation,true,true,"")}
+        assertThrows(IllegalArgumentException::class.java){api.validation(branch,cashEntry(),operation,false,true,"")}
+        val command=api.validation(branch,cashEntry(),operation,true,true,"")
+        api.executeValidation(command);api.executeValidation(command)
+        assertEquals(bodies[0],bodies[1]);assertEquals(operation,JSONObject(bodies[0]).getString("operacion"))
+        assertEquals("CONFIRMAR",JSONObject(bodies[0]).getString("accion"));assertFalse(command.toString().contains("1000"))
+    }
+    @Test fun ledgerKeepsOriginReferenceStatusAndVerifierSeparate() {
+        val api=BranchDeskApi(read={path->
+            assertTrue(path.contains("vista=VALIDACIONES"));assertTrue(path.contains("desde=2026-11-26&hasta=2026-12-02"))
+            """{"movimientos":[{"codigo":"$attempt","clase":"RENDICION","tipo":"RENDICION_PUNTO","medio":"TRANSFERENCIA","importe":"1000.00","estado":"PENDIENTE","fecha":"2026-12-02T18:56:00Z","origen":"Punto Palermo","referencia":"1235452","responsable":"Responsable Palermo","verificador":null,"pedido":null,"adjunto":true,"puedeValidar":true,"detalle":""}],"total":1,"pagina":0,"pendientes":1}"""
+        },post={_,_->error("read only")})
+        val entry=api.ledger(branch,CashTab.VALIDATIONS,"SEMANA",0,"2026-12-02").entries.single()
+        assertEquals("Punto Palermo",entry.source);assertEquals("1235452",entry.reference);assertNull(entry.verifier)
+        assertEquals("PENDIENTE",entry.status);assertEquals("Rendición de Punto Palermo",cashTitle(entry))
+    }
+
     @Test fun localGuestDoesNotNeedAnInventedCodeButTransferredGuestDoes() {
         assertFalse(detail(guest = true).needsCode)
         assertTrue(detail(guest = true).validCode(""))

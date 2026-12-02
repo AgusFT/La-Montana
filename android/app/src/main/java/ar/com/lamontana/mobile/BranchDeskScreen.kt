@@ -32,6 +32,9 @@ internal fun BranchDeskScreen(
     onClose: () -> Unit, onAction: (BranchAction, String, String, String) -> Unit,
     onCash: (String, Int) -> Unit,
     onRetry: () -> Unit, onLogout: () -> Unit,
+    onDeliveredPeriod: (String) -> Unit = {}, onCashTab: (CashTab) -> Unit = {},
+    onCashEntry: (CashEntry?) -> Unit = {}, onCashEvidence: () -> Unit = {},
+    onCashValidate: (Boolean, Boolean, String) -> Unit = { _, _, _ -> },
 ) {
     val context = state.branchContext
     val branch = context?.branches?.firstOrNull { it.id == state.branchId }
@@ -85,6 +88,14 @@ internal fun BranchDeskScreen(
                     leadingIcon = { Icon(Icons.Default.Search, null) },
                     trailingIcon = { IconButton(enabled = !locked && branch != null,
                         onClick = { onLoad(state.branchSection, query, 0) }) { Icon(Icons.Default.Search, "Buscar pedido") } })
+                if (state.branchSection == BranchSection.DELIVERED) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("HOY" to "Hoy", "SEMANA" to "7 días", "MES" to "Este mes").forEach { (key, label) ->
+                            FilterChip(selected = state.branchDeliveredPeriod == key, onClick = { onDeliveredPeriod(key) }, enabled = !locked, label = { Text(label) })
+                        }
+                    }
+                    Text("Según la fecha de entrega. Historial completo en la Web.", fontSize = 11.sp)
+                }
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(state.branchSection.title, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     Text("${state.branchPage.total} pedidos", fontSize = 13.sp)
@@ -103,9 +114,7 @@ internal fun BranchDeskScreen(
                         }
                     }
                 }
-            } else state.branchCash?.let { cash ->
-                BranchCashView(cash, state.branchCashPeriod, !locked, onCash)
-            }
+            } else BranchCashWorkspace(state, onCash, onCashTab, onCashEntry, onCashEvidence, onCashValidate, onRetry)
         }
     }
     state.branchDetail?.let { detail -> BranchOrderDialog(detail, branch?.name.orEmpty(), state.loading,
@@ -247,43 +256,6 @@ private fun BranchOrderDialog(
         },
         dismissButton = { TextButton(enabled = !locked, onClick = onClose) { Text("Cerrar") } },
     )
-}
-
-@Composable
-private fun BranchCashView(cash: BranchCash, period: String, enabled: Boolean, onLoad: (String, Int) -> Unit) {
-    LazyColumn(contentPadding = PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("HOY" to "Hoy", "AYER" to "Ayer", "SEMANA" to "7 días").forEach { (value, label) ->
-                    FilterChip(selected = period == value, enabled = enabled, onClick = { onLoad(value, 0) }, label = { Text(label) })
-                }
-            }
-        }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = Navy)) {
-                Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                    Text(if(period=="AYER") "Efectivo al cierre de ayer" else "Efectivo acumulado en caja", color = Color.White)
-                    Text(money(if(period=="AYER") cash.closing else cash.current), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                    Text(if(period=="AYER") "Saldo al cierre de ${java.time.LocalDate.parse(cash.today).minusDays(1)}" else "Movimientos ${if(period=="HOY") "de hoy" else "de los últimos 7 días"}", color = Color.White, fontSize = 12.sp)
-                }
-            }
-        }
-        item { Text("Entradas ${money(cash.incoming)} · Salidas ${money(cash.outgoing)}", fontSize = 14.sp) }
-        item { Text("Transferencias recibidas ${money(cash.transfers)}", fontSize = 14.sp) }
-        item { Text(if(period=="HOY") "Movimientos de hoy" else if(period=="AYER") "Movimientos de ayer" else "Movimientos de los últimos 7 días", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
-        if (cash.movements.isEmpty()) item { Text("No hay movimientos registrados hoy.") }
-        items(cash.movements) { movement ->
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("${logisticsLabel(movement.type)} · ${money(movement.amount)}", fontWeight = FontWeight.Bold)
-                    if (movement.concept.isNotBlank()) Text(movement.concept)
-                    Text("${logisticsLabel(movement.method)} · ${displayDate(movement.date)}", fontSize = 12.sp)
-                    Text(movement.actor, fontSize = 12.sp)
-                }
-            }
-        }
-        if (cash.total > 25) item { BranchPagination(cash.page, cash.total, enabled) { onLoad(period, it) } }
-    }
 }
 
 @Composable

@@ -54,4 +54,21 @@ data class BranchCash(
     val today: String, val current: String, val incoming: String, val outgoing: String,
     val transfers: String, val movements: List<BranchCashMovement>, val total: Int, val page: Int,
     val closing: String = current,
+    val transferOut: String = "0.00",
 )
+
+enum class CashTab(val title: String, val query: String) {
+    INCOME("Ingresos", "INGRESOS"), EXPENSE("Egresos", "EGRESOS"),
+    MOVEMENTS("Movimientos", "MOVIMIENTOS"), VALIDATIONS("Validaciones", "VALIDACIONES")
+}
+data class CashEntry(
+    val id: String, val kind: String, val type: String, val method: String, val amount: String,
+    val status: String, val date: String, val source: String, val reference: String,
+    val reporter: String, val verifier: String?, val order: Long?, val attachment: Boolean,
+    val canValidate: Boolean, val note: String,
+)
+data class CashLedger(val entries: List<CashEntry>, val total: Int, val page: Int, val pending: Int)
+data class CashCommand(val path: String, val body: String) {
+    override fun toString() = "CashCommand(datos privados)"
+}
+data class CashEvidence(val type: String, val base64: String)

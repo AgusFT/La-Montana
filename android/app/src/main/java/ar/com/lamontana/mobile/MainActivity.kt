@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -115,6 +116,7 @@ fun LaMontanaApp(vm: AppViewModel = viewModel()) {
     val admin = state.profile?.takeIf { it.isAdministrator }?.let {
         AdminNavigation(it, state.destination, state.loading || state.branchUncertain || state.adminUncertain, vm::selectAdminSection)
     }
+    MobileTutorialHost(state) {
     CompositionLocalProvider(LocalAdminNavigation provides admin) {
     when (state.destination) {
         MobileDestination.LOGIN -> LoginScreen(state.loading, state.error, vm::login)
@@ -131,6 +133,8 @@ fun LaMontanaApp(vm: AppViewModel = viewModel()) {
             onLoad = vm::loadBranchOrders, onOpen = vm::openBranchOrder, onClose = vm::closeBranchOrder,
             onCash = vm::loadBranchCash,
             onAction = vm::branchAction, onRetry = vm::retryBranchOperation, onLogout = vm::logout,
+            onDeliveredPeriod = vm::selectBranchDeliveredPeriod, onCashTab = vm::selectCashTab,
+            onCashEntry = vm::openCashEntry, onCashEvidence = vm::loadCashEvidence, onCashValidate = vm::validateCash,
         )
         MobileDestination.PRINTERS, MobileDestination.PAUSES -> AdminWorkspace(state, vm::refreshAdmin, vm::logout,
             vm::changePrinter, vm::changeAvailability, vm::retryAdminOperation)
@@ -139,6 +143,7 @@ fun LaMontanaApp(vm: AppViewModel = viewModel()) {
             message = state.error ?: "Esta cuenta no tiene una experiencia Android habilitada.",
             onLogout = vm::logout,
         )
+    }
     }
     }
 }
@@ -626,17 +631,19 @@ private fun PendingRoleScreen(title: String, message: String, onLogout: () -> Un
 
 @Composable
 internal fun MobileHeader(section: String, onRefresh: () -> Unit, onLogout: () -> Unit, loading: Boolean) {
-    Row(
-        Modifier.fillMaxWidth().background(Navy).padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Column(Modifier.fillMaxWidth().background(Navy).padding(horizontal = 12.dp, vertical = 6.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
         Brand(true, compact = true)
         Spacer(Modifier.weight(1f))
+        LocalMobileHelp.current?.let { help ->
+            IconButton(enabled = !loading, onClick = help) { Icon(Icons.Default.HelpOutline, "Ayuda: tutorial de esta sección", tint = Color.White) }
+        }
+        IconButton(enabled = !loading, onClick = onRefresh) { Icon(Icons.Default.Refresh, "Actualizar", tint = Color.White) }
+        IconButton(enabled = !loading, onClick = onLogout) { Icon(Icons.Default.Logout, "Cerrar sesión", tint = Color.White) }
+    }
         val admin = LocalAdminNavigation.current
         if (admin == null) Text(section, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         else AdminMenu(admin)
-        IconButton(enabled = !loading, onClick = onRefresh) { Icon(Icons.Default.Refresh, "Actualizar", tint = Color.White) }
-        IconButton(enabled = !loading, onClick = onLogout) { Icon(Icons.Default.Logout, "Cerrar sesión", tint = Color.White) }
     }
 }
 

@@ -55,6 +55,11 @@ data class AppUiState(
     val branchDetail: BranchOrderDetail? = null,
     val branchCash: BranchCash? = null,
     val branchCashPeriod: String = "HOY",
+    val branchDeliveredPeriod: String = "HOY",
+    val cashTab: CashTab = CashTab.INCOME,
+    val cashLedger: CashLedger? = null,
+    val cashDetail: CashEntry? = null,
+    val cashEvidence: CashEvidence? = null,
     val branchUncertain: Boolean = false,
     val adminPrinters: AdminPrinterPanel? = null,
     val adminBranches: List<AdminAvailability>? = null,
@@ -71,6 +76,7 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
     private var retry: Pair<Any, String>? = null
     private data class PendingBranch(val command: BranchCommand, val branch: String, val order: BranchOrder)
     private var pendingBranch: PendingBranch? = null
+    private var pendingCash: CashCommand? = null
     private var pendingPoint: PointCommand? = null
     private var pendingAdmin: AdminCommand? = null
 
@@ -347,7 +353,7 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
             }
         } else {
             val s = state.value
-            loadBranchOrders(s.branchSection, s.branchQuery, s.branchCash?.page?.takeIf { s.branchSection == BranchSection.CASH } ?: s.branchPage.page)
+            loadBranchOrders(s.branchSection, s.branchQuery, s.cashLedger?.page?.takeIf { s.branchSection == BranchSection.CASH } ?: s.branchPage.page)
         }
     }
 
@@ -355,7 +361,7 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
         val s = state.value
         if (s.loading || s.branchUncertain || s.branchContext?.branches?.none { it.id == id } != false) return
         mutableState.value = s.copy(branchId = id, branchPage = BranchPage(emptyList(), 0, 0), branchCash = null,
-            branchDetail = null, branchQuery = "", message = null, error = null)
+            cashLedger = null, cashDetail = null, cashEvidence = null, branchDetail = null, branchQuery = "", message = null, error = null)
         loadBranchOrders(BranchSection.READY, "", 0)
     }
 
@@ -367,11 +373,10 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
         if (section == BranchSection.CASH && !context.canSeeCash(branch, s.profile)) return
         mutableState.value = s.copy(branchSection = section, branchQuery = text.take(160),
             branchPage = BranchPage(emptyList(), 0, page), branchCash = null, branchDetail = null)
-        if (section == BranchSection.CASH) request({ api.branchDesk.cash(branch, page, s.branchCashPeriod, s.branchCash?.today) }) {
-            mutableState.value = state.value.copy(branchCash = it)
-        } else request({
-            val result = api.branchDesk.orders(branch, section, text, page)
-            if (result.orders.isEmpty() && result.page > 0) api.branchDesk.orders(branch, section, text, 0) else result
+        if (section == BranchSection.CASH) loadBranchCash(s.branchCashPeriod, page)
+        else request({
+            val result = api.branchDesk.orders(branch, section, text, page, s.branchDeliveredPeriod)
+            if (result.orders.isEmpty() && result.page > 0) api.branchDesk.orders(branch, section, text, 0, s.branchDeliveredPeriod) else result
         }) { mutableState.value = state.value.copy(branchPage = it) }
     }
 
@@ -380,9 +385,68 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
         val branch = current.branchId ?: return
         if (current.loading || current.branchUncertain || current.branchSection != BranchSection.CASH ||
             period !in setOf("HOY", "AYER", "SEMANA")) return
-        mutableState.value = current.copy(branchCashPeriod = period, branchCash = null)
-        request({ api.branchDesk.cash(branch, page, period, current.branchCash?.today) }) {
-            mutableState.value = state.value.copy(branchCash = it)
+        mutableState.value = current.copy(branchCashPeriod = period, cashDetail = null, cashEvidence = null)
+        request({
+            val summary = api.branchDesk.cash(branch, 0, period)
+            val ledger = api.branchDesk.ledger(branch, current.cashTab, period, page, summary.today)
+            summary to if (ledger.entries.isEmpty() && page > 0) api.branchDesk.ledger(branch, current.cashTab, period, 0, summary.today) else ledger
+        }) {
+            mutableState.value = state.value.copy(branchCash = it.first, cashLedger = it.second)
+        }
+    }
+
+    fun selectBranchDeliveredPeriod(period: String) {
+        val s = state.value
+        if (s.loading || s.branchUncertain || s.branchSection != BranchSection.DELIVERED || period !in setOf("HOY", "SEMANA", "MES")) return
+        mutableState.value = s.copy(branchDeliveredPeriod = period)
+        loadBranchOrders(s.branchSection, s.branchQuery, 0)
+    }
+    fun selectCashTab(tab: CashTab) {
+        val s = state.value
+        if (s.loading || s.branchUncertain) return
+        mutableState.value = s.copy(cashTab = tab, cashLedger = null)
+        loadBranchCash(s.branchCashPeriod)
+    }
+    fun openCashEntry(entry: CashEntry?) {
+        if (state.value.loading || state.value.branchUncertain) return
+        mutableState.value = state.value.copy(cashDetail = entry, cashEvidence = null, error = null)
+    }
+    fun loadCashEvidence() {
+        val s = state.value
+        val entry = s.cashDetail ?: return
+        val branch = s.branchId ?: return
+        if (s.loading || s.branchUncertain) return
+        request({ api.branchDesk.evidence(branch, entry) }) { mutableState.value = state.value.copy(cashEvidence = it) }
+    }
+    fun validateCash(confirm: Boolean, checked: Boolean, reason: String) {
+        val s = state.value
+        if (s.loading || s.branchUncertain || pendingCash != null) return
+        val entry = s.cashDetail ?: return
+        val branch = s.branchId ?: return
+        try {
+            pendingCash = api.branchDesk.validation(branch, entry, UUID.randomUUID().toString(), confirm, checked, reason)
+            runCashCommand()
+        } catch (_: IllegalArgumentException) { mutableState.value = s.copy(error = "Revisá la comprobación y el motivo de la decisión.") }
+    }
+    private fun runCashCommand() {
+        val command = pendingCash ?: return
+        if (state.value.loading) return
+        mutableState.value = state.value.copy(loading = true, error = null)
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { api.branchDesk.executeValidation(command) }
+                pendingCash = null
+                mutableState.value = state.value.copy(loading = false, branchUncertain = false, cashDetail = null, cashEvidence = null,
+                    message = "Validación guardada. El estado del ingreso ya está actualizado.")
+                loadBranchCash(state.value.branchCashPeriod)
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                val uncertain = e !is ApiException || e.status >= 500 || e.status == 408
+                if (!uncertain) pendingCash = null
+                mutableState.value = state.value.copy(loading = false, branchUncertain = uncertain, error =
+                    if (uncertain) "No pudimos confirmar la respuesta. Recuperá esta validación antes de continuar."
+                    else e.message ?: "No pudimos guardar la validación.")
+            }
         }
     }
 
@@ -422,7 +486,7 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
         }
     }
 
-    fun retryBranchOperation() { if (!state.value.loading) runBranchCommand() }
+    fun retryBranchOperation() { if (!state.value.loading) { if (pendingCash != null) runCashCommand() else runBranchCommand() } }
 
     private fun runBranchCommand() {
         val pending = pendingBranch ?: return
@@ -456,6 +520,7 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
             runCatching { withContext(Dispatchers.IO) { api.logout() } }
             retry = null
             pendingBranch = null
+            pendingCash = null
             pendingAdmin = null
             mutableState.value = AppUiState()
         }
