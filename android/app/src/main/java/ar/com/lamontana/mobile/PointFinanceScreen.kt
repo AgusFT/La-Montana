@@ -182,7 +182,6 @@ private fun ReportRemittance(accounts:List<FinanceAccount>,available:String,clos
     var reference by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var attachment by remember { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf("") }
     val amountValue=amount.replace(',','.').toBigDecimalOrNull()
     val availableValue=available.toBigDecimalOrNull()
     val overLimit=amountValue!=null&&availableValue!=null&&amountValue>availableValue
@@ -251,10 +250,9 @@ private fun ReportRemittance(accounts:List<FinanceAccount>,available:String,clos
                             singleLine=true,modifier=Modifier.fillMaxWidth())
                         OutlinedTextField(value=note,onValueChange={note=it.take(300)},label={Text("Observación (opcional)")},
                             minLines=2,maxLines=3,modifier=Modifier.fillMaxWidth())
-                        ProofPicker(if(attachment==null)"Adjuntar foto o PDF (opcional)" else "Cambiar comprobante adjunto","*/*",
-                            {attachment=it;error=""},{error=it})
+                        Text("Comprobante (opcional)",fontSize=12.sp,color=Color(0xFF60758C))
+                        ProofAttachmentPicker(enabled=true,onProof={attachment=it})
                         if(attachment!=null)Text("Comprobante listo para enviar",color=Green,fontSize=12.sp,fontWeight=FontWeight.SemiBold)
-                        if(error.isNotEmpty())Text(error,color=Color(0xFFB3261E),fontSize=12.sp)
                         Text("Al informar, el importe quedará registrado como rendido en tus movimientos.",fontSize=12.sp,color=Color(0xFF60758C))
                     }
                 }

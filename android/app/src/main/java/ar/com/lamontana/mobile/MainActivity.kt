@@ -459,7 +459,7 @@ private fun PointOrderDialog(
                     detail.pendingNotice?.let { notice ->
                         if (!detail.proofReady) {
                             Text("Adjuntá una foto legible del comprobante que muestra el cliente. Se enviará a la sucursal.", fontSize = 12.sp)
-                            TransferProofPicker(enabled = !loading, onProof = { pendingPdf = it })
+                            ProofAttachmentPicker(enabled = !loading, onProof = { pendingPdf = it })
                             if(pendingPdf!=null) Text("Comprobante preparado para enviar con la entrega.",color=Green,fontSize=12.sp)
                         } else {
                             Text("Comprobante recibido. El pago seguirá pendiente hasta que la sucursal lo verifique.", fontSize = 12.sp)
@@ -501,7 +501,7 @@ private fun PointOrderDialog(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        TransferProofPicker(enabled=!loading,onProof={pendingPdf=it})
+                        ProofAttachmentPicker(enabled=!loading,onProof={pendingPdf=it})
                         if(pendingPdf!=null) Text("Comprobante preparado: se enviará a la sucursal.",color=Green,fontSize=12.sp)
                         Text("La foto o el PDF y la referencia informan el pago. La sucursal verificará la acreditación después de la entrega.", color = Color(0xFF685223), fontSize = 12.sp)
                     } else {
@@ -542,7 +542,7 @@ private fun PointOrderDialog(
 }
 
 @Composable
-private fun TransferProofPicker(enabled:Boolean,onProof:(String)->Unit){
+internal fun ProofAttachmentPicker(enabled:Boolean,onProof:(String)->Unit){
     val context=LocalContext.current
     val resolver=context.contentResolver
     var error by remember { mutableStateOf("") }
