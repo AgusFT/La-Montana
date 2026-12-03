@@ -49,6 +49,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -328,6 +329,8 @@ private fun OrdersSection(
     onReceive: (Set<String>) -> Unit,
     onDeliveredPeriod: (String) -> Unit,
 ) {
+    val tutorialStep = LocalGuideStep.current?.target
+    val showingExample = tutorialStep != null
     var query by remember(section, appliedQuery) { mutableStateOf(appliedQuery) }
     var selected by remember(section, page) { mutableStateOf(emptySet<String>()) }
     var confirming by remember(section, page) { mutableStateOf(false) }
@@ -351,15 +354,16 @@ private fun OrdersSection(
         Text("${page.total} entregas en este período · el contador superior muestra las de hoy",
             fontSize = 12.sp, color = Color(0xFF60758C))
     }
-    if (page.orders.isEmpty() && !loading) EmptySection("Sin pedidos", if (section == PointSection.DELIVERED) "No hubo entregas en este período." else "No hay pedidos para esta búsqueda.")
-    if (section == PointSection.ARRIVING && page.orders.isNotEmpty()) {
+    if (showingExample) GuideSampleOrder(section, tutorialStep)
+    if (page.orders.isEmpty() && !loading && !showingExample) EmptySection("Sin pedidos", if (section == PointSection.DELIVERED) "No hubo entregas en este período." else "No hay pedidos para esta búsqueda.")
+    if (!showingExample && section == PointSection.ARRIVING && page.orders.isNotEmpty()) {
         Text("Seleccioná los pedidos que el rider ya dejó en el punto.", modifier = Modifier.padding(bottom = 8.dp))
         Button(modifier = Modifier.guideTarget("point_receive_button"), enabled = selected.isNotEmpty() && !loading, onClick = { confirming = true }) {
             Text("Confirmar recepción (${selected.size})")
         }
     }
     val firstReceivable = if (section == PointSection.ARRIVING) page.orders.indexOfFirst { it.puedeRecibir } else -1
-    page.orders.forEachIndexed { index, order ->
+    if (!showingExample) page.orders.forEachIndexed { index, order ->
         PointOrderCard(
             order = order,
             enabled = !loading,
@@ -376,7 +380,7 @@ private fun OrdersSection(
             onOpen = { onOpen(order) },
         )
     }
-    if (page.total > 25) {
+    if (page.total > 25 && !showingExample) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(enabled = !loading && page.page > 0, onClick = { onSearch(section, appliedQuery, page.page - 1) }) { Text("Anterior") }
             TextButton(enabled = !loading && (page.page + 1) * 25 < page.total, onClick = { onSearch(section, appliedQuery, page.page + 1) }) { Text("Siguiente") }
@@ -390,6 +394,73 @@ private fun OrdersSection(
             confirmButton = { Button(onClick = { confirming = false; onReceive(selected) }) { Text("Recibí los pedidos") } },
             dismissButton = { TextButton(onClick = { confirming = false }) { Text("Volver") } },
         )
+    }
+}
+
+@Composable
+private fun GuideSampleOrder(section: PointSection, step: String) {
+    Card(Modifier.fillMaxWidth().padding(bottom = 12.dp), shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFF7FAFF)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Blue)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("EJEMPLO DE LA GUÍA · NO ES UN PEDIDO REAL", color = Blue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column {
+                    Text("PED-EJEMPLO", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink)
+                    Text("Cliente de ejemplo", color = Color(0xFF52677E), fontSize = 13.sp)
+                }
+                Text(when (section) {
+                    PointSection.ARRIVING -> "Listo para recibir"
+                    PointSection.READY -> "Para retirar"
+                    PointSection.DELIVERED -> "Entregado"
+                    PointSection.FINANCE -> ""
+                }, color = Green, fontSize = 11.sp)
+            }
+            if (section == PointSection.ARRIVING) {
+                Row(Modifier.guideTarget("point_arriving_select"), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = step == "point_receive_button", onCheckedChange = null, enabled = false)
+                    Text("Incluir en la recepción", color = Ink)
+                }
+                Card(Modifier.guideTarget("point_receive_button"), colors = CardDefaults.cardColors(
+                    containerColor = if (step == "point_receive_button") Blue else Color(0xFFE3E8F0)),
+                    shape = RoundedCornerShape(10.dp)) {
+                    Text("Confirmar recepción (${if (step == "point_receive_button") 1 else 0})",
+                        Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        color = if (step == "point_receive_button") Color.White else Color(0xFF52677E))
+                }
+            }
+            if (section == PointSection.READY) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column {
+                        Text("Saldo pendiente", fontSize = 11.sp, color = Color(0xFF60758C))
+                        Text("$ 1.802,00", fontWeight = FontWeight.Bold, color = Ink)
+                    }
+                    Text("Ver pedido", color = Blue, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+                val showCode = step in setOf("point_ready_code", "point_ready_payment", "point_ready_finish")
+                val verified = step in setOf("point_ready_payment", "point_ready_finish")
+                if (showCode) Column(Modifier.fillMaxWidth().guideTarget("point_ready_code"), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    HorizontalDivider()
+                    Text("Código de entrega", fontWeight = FontWeight.Bold, color = Ink, fontSize = 13.sp)
+                    Text("AB12CD34", Modifier.fillMaxWidth().border(1.dp, Blue, RoundedCornerShape(8.dp)).padding(10.dp), color = Ink)
+                    Text(if (verified) "Código verificado ✓" else "Verificar código", color = if (verified) Green else Blue, fontSize = 12.sp)
+                }
+                if (verified) Column(Modifier.fillMaxWidth().guideTarget("point_ready_payment"), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("¿Cómo recibís $ 1.802,00?", fontWeight = FontWeight.Bold, color = Ink, fontSize = 13.sp)
+                    Text("Transferencia · Cuenta autorizada: Casa Matriz", color = Ink, fontSize = 12.sp)
+                    Text("N.º de operación: 12345678", color = Ink, fontSize = 12.sp)
+                    Text("Comprobante: foto de ejemplo adjunta", color = Green, fontSize = 12.sp)
+                }
+                if (step == "point_ready_finish") Card(Modifier.guideTarget("point_ready_finish"),
+                    colors = CardDefaults.cardColors(containerColor = Blue), shape = RoundedCornerShape(10.dp)) {
+                    Text("Enviar comprobante y entregar", Modifier.padding(horizontal = 14.dp, vertical = 10.dp), color = Color.White)
+                }
+            }
+            if (section == PointSection.DELIVERED) {
+                Text("Entrega registrada · Transferencia · $ 1.802,00", color = Ink, fontSize = 12.sp)
+                Text("Ver pedido y pagos anteriores", Modifier.guideTarget("point_delivered_open"), color = Blue, fontWeight = FontWeight.Bold)
+            }
+        }
     }
 }
 

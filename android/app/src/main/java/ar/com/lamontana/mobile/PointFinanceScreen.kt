@@ -65,6 +65,10 @@ internal fun PointFinanceScreen(state:AppUiState,load:(FinanceTab,String,Int)->U
             FilterChip(selected=period==value,enabled=enabled,onClick={load(state.financeTab,value,0)},label={Text(label)})
         }
     }
+    if(LocalGuideStep.current!=null){
+        PointFinanceGuideExample(state.financeTab,outgoing)
+        return
+    }
     val view=state.finance?:return
     if(state.financeTab==FinanceTab.REMITTANCES){
         Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),colors=CardDefaults.cardColors(containerColor=Navy)){
@@ -176,6 +180,55 @@ internal fun PointFinanceScreen(state:AppUiState,load:(FinanceTab,String,Int)->U
         confirmButton={if(m.canVerify)Button(onClick={detail=null;send(PointCommand("/api/punto/finanzas/verificar",
             JSONObject().put("operacion",UUID.randomUUID().toString()).put("aviso",m.id).put("cotizacion",m.quote).toString(),"Acreditación confirmada."))}){
             Text("Verifiqué la acreditación")}},dismissButton={TextButton(onClick={detail=null}){Text("Cerrar")}})}
+}
+
+@Composable
+private fun PointFinanceGuideExample(tab: FinanceTab, outgoing: Boolean) {
+    Text("EJEMPLO DE LA GUÍA · LOS SALDOS REALES VUELVEN AL CERRARLA", color = Color(0xFF285E9D),
+        fontSize = 10.sp, fontWeight = FontWeight.Bold)
+    when(tab){
+        FinanceTab.COLLECTIONS -> {
+            Card(Modifier.fillMaxWidth().guideTarget("finance_summary"), shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Navy)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("Recibido por el punto · ejemplo", color = Color.White, fontSize = 13.sp)
+                    Text("$ 1.802,00", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Bold)
+                    Text("Efectivo $ 0,00 · Transferencias al punto $ 1.802,00", color = Color.White, fontSize = 12.sp)
+                }
+            }
+            Text("Transferencias directas a sucursal · $ 0,00 (ejemplo)", color = Ink, fontSize = 12.sp)
+        }
+        FinanceTab.MOVEMENTS -> {
+            Text(if(outgoing) "Egresos · rendiciones y devoluciones" else "Ingresos · cobros y transferencias", color = Ink,
+                fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Card(Modifier.fillMaxWidth().guideTarget("finance_movement_list"), shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(if(outgoing) "Rendición de ejemplo" else "PED-EJEMPLO", fontWeight = FontWeight.Bold, color = Ink)
+                        Text(if(outgoing) "$ 1.000,00" else "$ 1.802,00", fontWeight = FontWeight.Bold, color = Ink)
+                    }
+                    Text("Transferencia · Casa Matriz (ejemplo)", fontSize = 12.sp, color = Ink)
+                    Text(if(outgoing) "Rendido · referencia 12345678" else "Comprobante registrado · referencia 12345678",
+                        fontSize = 12.sp, color = Green)
+                }
+            }
+        }
+        FinanceTab.REMITTANCES -> {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Navy)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("Disponible para rendir · ejemplo", color = Color.White, fontSize = 13.sp)
+                    Text("$ 1.000,00", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Text("Destinatario autorizado de ejemplo: Casa Matriz · transferencia", color = Ink, fontSize = 12.sp)
+            Card(Modifier.guideTarget("finance_remittance_button"), shape = RoundedCornerShape(10.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF0C59FF))) {
+                Text("Informar rendición", Modifier.padding(horizontal = 14.dp, vertical = 10.dp), color = Color.White)
+            }
+        }
+    }
 }
 
 @Composable
