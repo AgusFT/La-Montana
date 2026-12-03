@@ -54,6 +54,10 @@ data class AppUiState(
     val branchPage: BranchPage = BranchPage(emptyList(), 0, 0),
     val branchQuery: String = "",
     val branchDetail: BranchOrderDetail? = null,
+    val branchDispatchPhase: DispatchPhase = DispatchPhase.PREPARE,
+    val branchDispatchPage: DispatchPage? = null,
+    val branchDispatchRiders: List<DispatchRider> = emptyList(),
+    val branchDispatchDraft: List<DispatchOrder>? = null,
     val branchCash: BranchCash? = null,
     val branchCycleCash: BranchCash? = null,
     val branchCashPeriod: String = "CICLO",
@@ -78,6 +82,8 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
     private var retry: Pair<Any, String>? = null
     private data class PendingBranch(val command: BranchCommand, val branch: String, val order: BranchOrder)
     private var pendingBranch: PendingBranch? = null
+    private data class PendingDispatch(val command: DispatchCommand, val branch: String)
+    private var pendingDispatch: PendingDispatch? = null
     private var pendingCash: CashCommand? = null
     private var pendingPoint: PointCommand? = null
     private var pendingAdmin: AdminCommand? = null
@@ -359,7 +365,11 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
             }
         } else {
             val s = state.value
-            loadBranchOrders(s.branchSection, s.branchQuery, s.cashLedger?.page?.takeIf { s.branchSection == BranchSection.CASH } ?: s.branchPage.page)
+            loadBranchOrders(s.branchSection, s.branchQuery, when (s.branchSection) {
+                BranchSection.CASH -> s.cashLedger?.page ?: 0
+                BranchSection.DISPATCH -> s.branchDispatchPage?.page ?: 0
+                else -> s.branchPage.page
+            })
         }
     }
 
@@ -367,7 +377,8 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
         val s = state.value
         if (s.loading || s.branchUncertain || s.branchContext?.branches?.none { it.id == id } != false) return
         mutableState.value = s.copy(branchId = id, branchPage = BranchPage(emptyList(), 0, 0), branchCash = null, branchCycleCash = null,
-            cashLedger = null, cashDetail = null, cashEvidence = null, branchDetail = null, branchQuery = "", message = null, error = null)
+            cashLedger = null, cashDetail = null, cashEvidence = null, branchDetail = null, branchDispatchPage = null,
+            branchDispatchRiders = emptyList(), branchDispatchDraft = null, branchQuery = "", message = null, error = null)
         loadBranchOrders(BranchSection.READY, "", 0)
     }
 
@@ -378,12 +389,86 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
         if (s.loading || s.branchUncertain || !context.canDeliver || context.branches.none { it.id == branch }) return
         if (section == BranchSection.CASH && !context.canSeeCash(branch, s.profile)) return
         mutableState.value = s.copy(branchSection = section, branchQuery = text.take(160),
-            branchPage = BranchPage(emptyList(), 0, page), branchCash = null, branchCycleCash = null, branchDetail = null)
+            branchPage = BranchPage(emptyList(), 0, page), branchCash = null, branchCycleCash = null, branchDetail = null,
+            branchDispatchDraft = null)
         if (section == BranchSection.CASH) loadBranchCash(s.branchCashPeriod, page)
+        else if (section == BranchSection.DISPATCH) loadBranchDispatch(s.branchDispatchPhase, page)
         else request({
             val result = api.branchDesk.orders(branch, section, text, page, s.branchDeliveredPeriod)
             if (result.orders.isEmpty() && result.page > 0) api.branchDesk.orders(branch, section, text, 0, s.branchDeliveredPeriod) else result
         }) { mutableState.value = state.value.copy(branchPage = it) }
+    }
+
+    fun loadBranchDispatch(phase: DispatchPhase, page: Int = 0) {
+        val s = state.value
+        val branch = s.branchId ?: return
+        val context = s.branchContext ?: return
+        if (s.loading || s.branchUncertain || s.branchSection != BranchSection.DISPATCH || page < 0 ||
+            !context.canDeliver || context.branches.none { it.id == branch }) return
+        mutableState.value = s.copy(branchDispatchPhase = phase, branchDispatchPage = null,
+            branchDispatchRiders = emptyList(), branchDispatchDraft = null, error = null)
+        request({
+            val orders = api.branchDesk.dispatchOrders(branch, phase, page)
+            val actual = if (orders.orders.isEmpty() && orders.page > 0) api.branchDesk.dispatchOrders(branch, phase, 0) else orders
+            actual to if (phase == DispatchPhase.HANDOFF) api.branchDesk.dispatchRiders() else emptyList()
+        }) { (orders, riders) ->
+            mutableState.value = state.value.copy(branchDispatchPage = orders, branchDispatchRiders = riders)
+        }
+    }
+
+    fun openBranchDispatch(orders: List<DispatchOrder>) {
+        val s = state.value
+        if (s.loading || s.branchUncertain || s.branchSection != BranchSection.DISPATCH || s.branchDispatchDraft != null ||
+            orders.isEmpty() || orders.size > 25 || orders.any { candidate ->
+                s.branchDispatchPage?.orders.orEmpty().none { it.id == candidate.id && it.version == candidate.version }
+            }) return
+        mutableState.value = s.copy(branchDispatchDraft = orders, error = null)
+    }
+
+    fun closeBranchDispatch() {
+        val s = state.value
+        if (s.loading || s.branchUncertain) return
+        mutableState.value = s.copy(branchDispatchDraft = null, error = null)
+    }
+
+    fun confirmBranchDispatch(riderId: String?) {
+        val s = state.value
+        val branch = s.branchId ?: return
+        val orders = s.branchDispatchDraft ?: return
+        if (s.loading || s.branchUncertain || pendingDispatch != null ||
+            s.branchDispatchPhase == DispatchPhase.HANDOFF && s.branchDispatchRiders.none { it.id == riderId }) return
+        try {
+            val command = api.branchDesk.dispatchCommand(s.branchDispatchPhase, orders, riderId, UUID.randomUUID().toString())
+            pendingDispatch = PendingDispatch(command, branch)
+            runDispatchCommand()
+        } catch (_: IllegalArgumentException) { mutableState.value = s.copy(error = "Revisá los pedidos y el Rider seleccionado.") }
+    }
+
+    fun retryBranchDispatch() { if (!state.value.loading) runDispatchCommand() }
+
+    private fun runDispatchCommand() {
+        val pending = pendingDispatch ?: return
+        if (state.value.loading || state.value.branchId != pending.branch) return
+        mutableState.value = state.value.copy(loading = true, error = null)
+        viewModelScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) { api.branchDesk.executeDispatch(pending.command) }
+                pendingDispatch = null
+                val next = DispatchPhase.HANDOFF
+                mutableState.value = state.value.copy(loading = false, branchUncertain = false, branchDispatchDraft = null,
+                    message = if (pending.command.phase == DispatchPhase.PREPARE)
+                        "${result.count} pedidos preparados. Ahora podés entregarlos al Rider."
+                    else "${result.count} pedidos entregados a ${result.rider}. Ya figuran en su recorrido.")
+                loadBranchDispatch(next)
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                val uncertain = e !is ApiException || e.status >= 500 || e.status == 408
+                if (!uncertain) pendingDispatch = null
+                mutableState.value = state.value.copy(loading = false, branchUncertain = uncertain,
+                    error = if (uncertain) "No pudimos comprobar el despacho. Recuperá el mismo intento para no duplicarlo."
+                        else e.message ?: "No pudimos registrar el despacho.")
+            }
+        }
     }
 
     fun loadBranchCash(period: String, page: Int = 0) {
@@ -529,6 +614,7 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
             runCatching { withContext(Dispatchers.IO) { api.logout() } }
             retry = null
             pendingBranch = null
+            pendingDispatch = null
             pendingCash = null
             pendingAdmin = null
             mutableState.value = AppUiState()

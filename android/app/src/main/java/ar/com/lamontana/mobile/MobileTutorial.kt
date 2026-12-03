@@ -78,7 +78,7 @@ internal fun mobileGuide(destination: MobileDestination, cashAccess: Boolean, ad
                 GuideStep("Cobrá si corresponde", "Para efectivo, confirmá sólo cuando recibas el dinero. Para transferencia, corroborá la acreditación en la cuenta de la sucursal antes de registrarla.", "branch_example_payment", "branch_orders_title"),
                 GuideStep("Confirmá la entrega", "Abrí el pedido y solicitá el código de entrega cuando corresponda. Verificá a la persona, marcá la confirmación y registrá la entrega.", "branch_example_action", "branch_orders_title")))
             BranchSection.ARRIVING -> MobileGuide("sucursal-en-camino", "Guía · En camino", listOf(
-                GuideStep("Pedidos en camino", "Esta bandeja reúne los pedidos enviados a la sucursal que todavía necesitan confirmar su llegada física.", "branch_orders_title"),
+                GuideStep("Pedidos hacia la sucursal", "Esta bandeja reúne los pedidos enviados desde otra sucursal hacia esta sucursal. Si salen desde acá hacia puntos o domicilios, usá Despacho.", "branch_orders_title"),
                 GuideStep("Identificá el pedido", "Buscá por cliente o número PED y compará los datos con el paquete que dejó el repartidor.", "branch_search"),
                 GuideStep("Verificá lo recibido", "Abrí el pedido de ejemplo y comprobá que haya llegado realmente a la sucursal. Si todavía no llegó, no registres la llegada.", "branch_example_card", "branch_orders_title"),
                 GuideStep("Confirmá la llegada", "Cuando lo tengas físicamente, marcá la confirmación y tocá Confirmar llegada. El pedido pasará a Para retirar.", "branch_example_action", "branch_orders_title")))
@@ -87,6 +87,11 @@ internal fun mobileGuide(destination: MobileDestination, cashAccess: Boolean, ad
                 GuideStep("Elegí el período", "Filtrá por Hoy, 7 días o Este mes según la fecha real de entrega.", "branch_delivered_period"),
                 GuideStep("Buscá una entrega", "Combiná el filtro con el nombre del cliente o el número PED para encontrar un pedido.", "branch_search"),
                 GuideStep("Consultá el detalle", "Abrí una entrega para revisar el cliente, el saldo, la fecha y los cobros registrados.", "branch_example_action", "branch_orders_title")))
+            BranchSection.DISPATCH -> MobileGuide("sucursal-despacho", "Guía · Despacho", listOf(
+                GuideStep("Prepará los pedidos", "En el paso 1 aparecen los pedidos de esta sucursal listos para preparar. Seleccioná los paquetes completos y confirmá su preparación.", "branch_dispatch_prepare"),
+                GuideStep("Elegí lo que sale", "En el paso 2 se muestran los paquetes ya preparados. Marcá sólo los que estás entregando físicamente al Rider.", "branch_dispatch_list", "branch_dispatch_handoff"),
+                GuideStep("Asigná un Rider", "Elegí al Rider activo que recibe los paquetes. El recorrido se genera al confirmar la entrega física.", "branch_dispatch_rider", "branch_dispatch_handoff"),
+                GuideStep("Iniciá el reparto", "Al confirmar, los pedidos pasan a En viaje y aparecen en la app del Rider. En camino muestra los pedidos que vienen hacia esta sucursal.", "branch_dispatch_action", "branch_dispatch_handoff")))
             BranchSection.CASH -> if (!cashAccess) null else MobileGuide("sucursal-caja", "Guía · Caja", listOf(
                 GuideStep("Saldo del ciclo actual", "La tarjeta principal muestra el saldo registrado desde el último arqueo. Al cerrar la caja en la Web comienza un ciclo nuevo en cero.", "cash_balance"),
                 GuideStep("Ingresos", "En Ingresos ves los cobros y rendiciones recibidas. Cada movimiento indica origen, importe y medio.", "cash_income"),

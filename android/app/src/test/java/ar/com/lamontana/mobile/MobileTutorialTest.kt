@@ -36,12 +36,13 @@ class MobileTutorialTest {
         val guides = BranchSection.entries.associateWith {
             mobileGuide(MobileDestination.BRANCH, true, false, branchSection=it)!!
         }
-        assertEquals(4, guides.values.map { it.key }.distinct().size)
+        assertEquals(5, guides.values.map { it.key }.distinct().size)
         assertTrue(guides.getValue(BranchSection.READY).steps.any { it.target == "branch_example_payment" })
         assertTrue(guides.getValue(BranchSection.ARRIVING).steps.any { it.text.contains("físicamente") })
         assertTrue(guides.getValue(BranchSection.DELIVERED).steps.any { it.target == "branch_delivered_period" })
         assertTrue(guides.getValue(BranchSection.CASH).steps.any { it.target == "cash_validations" })
         assertTrue(guides.getValue(BranchSection.CASH).steps.any { it.target == "cash_example_action" })
+        assertTrue(guides.getValue(BranchSection.DISPATCH).steps.any { it.target == "branch_dispatch_rider" })
         assertTrue(guides.values.all { it.steps.size >= 4 })
     }
     @Test fun riderHelpFollowsTheSelectedView() {

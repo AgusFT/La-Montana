@@ -27,6 +27,50 @@ class BranchDeskTest {
             listOf("EFECTIVO", "TRANSFERENCIA"), false, emptyList(), emptyList()))
     private fun api() = BranchDeskApi(read = { error("No se esperaba consultar $it") }, post = { _, _ -> error("No se esperaba escribir") })
 
+    @Test fun dispatchReadsOnlyEligibleOrdersAndRecordsThePhysicalHandoffOnce() {
+        val riderId = "00000000-0000-0000-0000-000000000005"
+        val writes = mutableListOf<String>()
+        val api = BranchDeskApi(read = { url ->
+            when {
+                url.contains("despacho=SALIR_REPARTO") -> {
+                    assertTrue(url.contains("/sucursales/$branch/pedidos?"))
+                    assertTrue(url.contains("estado=LISTO_PARA_ENTREGA"))
+                    """{"elementos":[{"codigoPublico":"$orderId","numero":148,"version":7,"destino":"Punto Palermo","accionEntrega":"SALIR_REPARTO"}],"total":1,"pagina":0,"puedeGestionarEntregas":true}"""
+                }
+                url == "/api/operacion/repartidores" -> """[{"codigoPublico":"$riderId","nombre":"Rider Ana","correo":"ana@prueba.local"}]"""
+                else -> error("Ruta incorrecta: $url")
+            }
+        }, post = { url, body ->
+            assertEquals("/api/operacion/entregas/lotes", url)
+            writes += body
+            """{"operacion":"$operation","accion":"SALIR_REPARTO","cantidad":1,"repartidor":{"nombre":"Rider Ana"}}"""
+        })
+        val order = api.dispatchOrders(branch, DispatchPhase.HANDOFF, 0).orders.single()
+        assertEquals("Punto Palermo", order.destination)
+        assertEquals(7, order.version)
+        assertEquals(riderId, api.dispatchRiders().single().id)
+        assertThrows(IllegalArgumentException::class.java) { api.dispatchCommand(DispatchPhase.HANDOFF, listOf(order), null, operation) }
+        assertThrows(IllegalArgumentException::class.java) { api.dispatchCommand(DispatchPhase.HANDOFF, listOf(order, order), riderId, operation) }
+        val command = api.dispatchCommand(DispatchPhase.HANDOFF, listOf(order), riderId, operation)
+        assertEquals("Rider Ana", api.executeDispatch(command).rider)
+        api.executeDispatch(command)
+        assertEquals(writes[0], writes[1])
+        assertEquals(operation, JSONObject(writes[0]).getString("operacion"))
+        assertEquals(riderId, JSONObject(writes[0]).getString("repartidor"))
+        assertEquals(7L, JSONObject(writes[0]).getJSONArray("pedidos").getJSONObject(0).getLong("version"))
+    }
+
+    @Test fun preparationDoesNotAssignARider() {
+        val order = DispatchOrder(orderId, 148, 7, "Punto Palermo")
+        val command = api().dispatchCommand(DispatchPhase.PREPARE, listOf(order), null, operation)
+        val body = JSONObject(command.body)
+        assertEquals("PREPARAR_ENVIO", body.getString("accion"))
+        assertTrue(body.isNull("repartidor"))
+        assertThrows(IllegalArgumentException::class.java) {
+            api().dispatchCommand(DispatchPhase.PREPARE, listOf(order), branch, operation)
+        }
+    }
+
     @Test fun deliveredSearchPreservesPeriodAndPage() {
         val paths=mutableListOf<String>()
         val api=BranchDeskApi(read={ paths+=it; """{"pedidos":[],"total":0,"pagina":2}""" },post={_,_->error("read only")})

@@ -35,6 +35,9 @@ internal fun BranchDeskScreen(
     onDeliveredPeriod: (String) -> Unit = {}, onCashTab: (CashTab) -> Unit = {},
     onCashEntry: (CashEntry?) -> Unit = {}, onCashEvidence: () -> Unit = {},
     onCashValidate: (Boolean, Boolean, String) -> Unit = { _, _, _ -> },
+    onDispatchPhase: (DispatchPhase) -> Unit = {}, onDispatchPage: (Int) -> Unit = {},
+    onDispatchOpen: (List<DispatchOrder>) -> Unit = {}, onDispatchClose: () -> Unit = {},
+    onDispatchConfirm: (String?) -> Unit = {}, onDispatchRetry: () -> Unit = {},
 ) {
     val context = state.branchContext
     val branch = context?.branches?.firstOrNull { it.id == state.branchId }
@@ -56,6 +59,7 @@ internal fun BranchDeskScreen(
                         BranchSection.ARRIVING -> "branch_arriving"
                         BranchSection.DELIVERED -> "branch_delivered"
                         BranchSection.CASH -> "branch_cash"
+                        BranchSection.DISPATCH -> "branch_dispatch"
                     }), selected = section == state.branchSection, enabled = !locked,
                         onClick = { if (section != state.branchSection) onLoad(section, "", 0) },
                         icon = { Icon(when (section) {
@@ -63,7 +67,8 @@ internal fun BranchDeskScreen(
                             BranchSection.ARRIVING -> Icons.Default.LocalShipping
                             BranchSection.DELIVERED -> Icons.Default.CheckCircle
                             BranchSection.CASH -> Icons.Default.AccountBalanceWallet
-                        }, null) }, label = { Text(section.title, fontSize = 11.sp) })
+                            BranchSection.DISPATCH -> Icons.Default.Send
+                        }, null) }, label = { Text(section.title, fontSize = 10.sp) })
                 }
             }
         },
@@ -87,7 +92,13 @@ internal fun BranchDeskScreen(
             if (state.branchDetail == null) state.error?.let { Notice(it, Color(0xFFFFE9E7), Color(0xFF9B1C1C)) }
             if (state.branchDetail == null) state.message?.let { Notice(it, Color(0xFFE5F5EA), Green) }
             if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
-            if (state.branchSection != BranchSection.CASH) {
+            if (state.branchSection == BranchSection.DISPATCH) {
+                BranchDispatchWorkspace(state, onDispatchPhase, onDispatchPage, onDispatchOpen,
+                    onDispatchClose, onDispatchConfirm, onDispatchRetry)
+            } else if (state.branchSection != BranchSection.CASH) {
+                if (state.branchSection == BranchSection.ARRIVING)
+                    Text("Pedidos que vienen hacia esta sucursal; confirmá su llegada cuando los recibas.",
+                        fontSize = 12.sp, color = Color(0xFF5F7288), modifier = Modifier.padding(top = 10.dp))
                 OutlinedTextField(value = query, onValueChange = { query = it.take(160) },
                     modifier = Modifier.fillMaxWidth().padding(top = 14.dp).guideTarget("branch_search"), enabled = !locked,
                     label = { Text("Nombre del cliente o PED-156") }, singleLine = true,
@@ -140,7 +151,7 @@ private fun BranchGuideExample(section: BranchSection) {
                 Text("PED-EJEMPLO", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Text(when (section) {
                     BranchSection.READY -> "Para retirar"
-                    BranchSection.ARRIVING -> "En camino"
+                    BranchSection.ARRIVING -> "Hacia esta sucursal"
                     else -> "Entregado"
                 }, fontSize = 12.sp, color = Green)
             }

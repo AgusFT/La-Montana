@@ -11,8 +11,19 @@ data class BranchContext(val branches: List<Branch>, val permissions: Set<String
 
 enum class BranchSection(val title: String, val query: String) {
     READY("Para retirar", "PARA_RETIRAR"), ARRIVING("En camino", "EN_CAMINO"),
-    DELIVERED("Entregados", "ENTREGADOS"), CASH("Caja", "")
+    DELIVERED("Entregados", "ENTREGADOS"), CASH("Caja", ""), DISPATCH("Despacho", "")
 }
+
+enum class DispatchPhase(val action: String, val title: String) {
+    PREPARE("PREPARAR_ENVIO", "1. Preparar"), HANDOFF("SALIR_REPARTO", "2. Dar al Rider")
+}
+data class DispatchOrder(val id: String, val number: Long, val version: Long, val destination: String)
+data class DispatchPage(val orders: List<DispatchOrder>, val total: Int, val page: Int)
+data class DispatchRider(val id: String, val name: String)
+data class DispatchCommand(val body: String, val phase: DispatchPhase, val count: Int) {
+    override fun toString(): String = "DispatchCommand(phase=$phase, count=$count)"
+}
+data class DispatchResult(val count: Int, val rider: String?)
 
 data class BranchOrder(
     val id: String, val number: Long, val customer: String, val guest: Boolean,

@@ -148,6 +148,13 @@ fun LaMontanaApp(vm: AppViewModel = viewModel()) {
                     if (state.cashTab != tab) vm.selectCashTab(tab)
                 }
             }
+            "branch_dispatch_prepare", "branch_dispatch_list", "branch_dispatch_rider", "branch_dispatch_action" -> {
+                if (state.branchSection == BranchSection.DISPATCH) {
+                    val phase = if (step.target == "branch_dispatch_prepare")
+                        ar.com.lamontana.mobile.model.DispatchPhase.PREPARE else ar.com.lamontana.mobile.model.DispatchPhase.HANDOFF
+                    if (state.branchDispatchPhase != phase) vm.loadBranchDispatch(phase)
+                }
+            }
             "admin_search" -> {
                 val section = if (step.title == "Impresoras") AdminSection.PRINTERS else AdminSection.PAUSES
                 if (state.destination != section.destination) vm.selectAdminSection(section)
@@ -172,6 +179,9 @@ fun LaMontanaApp(vm: AppViewModel = viewModel()) {
             onAction = vm::branchAction, onRetry = vm::retryBranchOperation, onLogout = vm::logout,
             onDeliveredPeriod = vm::selectBranchDeliveredPeriod, onCashTab = vm::selectCashTab,
             onCashEntry = vm::openCashEntry, onCashEvidence = vm::loadCashEvidence, onCashValidate = vm::validateCash,
+            onDispatchPhase = { vm.loadBranchDispatch(it) }, onDispatchPage = { vm.loadBranchDispatch(state.branchDispatchPhase, it) },
+            onDispatchOpen = vm::openBranchDispatch, onDispatchClose = vm::closeBranchDispatch,
+            onDispatchConfirm = vm::confirmBranchDispatch, onDispatchRetry = vm::retryBranchDispatch,
         )
         MobileDestination.PRINTERS, MobileDestination.PAUSES -> AdminWorkspace(state, vm::refreshAdmin, vm::logout,
             vm::changePrinter, vm::changeAvailability, vm::retryAdminOperation)

@@ -15,7 +15,7 @@ class BranchDeskApi(private val read: (String) -> String, private val post: (Str
     }
 
     fun orders(branch: String, section: BranchSection, text: String, page: Int, period: String = "HOY"): BranchPage {
-        require(section != BranchSection.CASH && page >= 0)
+        require(section != BranchSection.CASH && section != BranchSection.DISPATCH && page >= 0)
         require(period in setOf("HOY", "SEMANA", "MES"))
         val query = java.net.URLEncoder.encode(text.trim().take(160), java.nio.charset.StandardCharsets.UTF_8)
         val window = if (section == BranchSection.DELIVERED) "&periodo=$period" else ""
@@ -24,6 +24,41 @@ class BranchDeskApi(private val read: (String) -> String, private val post: (Str
             BranchOrder(it.getString("pedido"), it.getLong("numero"), it.getString("cliente"),
                 it.getBoolean("invitado"), it.getString("estado"), it.getString("saldo"), it.getString("medio"))
         }, json.getInt("total"), json.getInt("pagina"))
+    }
+
+    fun dispatchOrders(branch: String, phase: DispatchPhase, page: Int): DispatchPage {
+        require(page >= 0)
+        val json = JSONObject(read("/api/operacion/sucursales/${uuid(branch)}/pedidos?pagina=$page&estado=LISTO_PARA_ENTREGA&orden=MOVIMIENTO_ASC&despacho=${phase.action}"))
+        require(json.getBoolean("puedeGestionarEntregas"))
+        return DispatchPage(json.getJSONArray("elementos").objects().map { order ->
+            require(order.getString("accionEntrega") == phase.action)
+            DispatchOrder(uuid(order.getString("codigoPublico")), order.getLong("numero"), order.getLong("version"),
+                order.optString("destino", "Destino acordado"))
+        }, json.getInt("total"), json.getInt("pagina"))
+    }
+
+    fun dispatchRiders(): List<DispatchRider> = JSONArray(read("/api/operacion/repartidores")).objects().map {
+        DispatchRider(uuid(it.getString("codigoPublico")), it.getString("nombre"))
+    }
+
+    fun dispatchCommand(phase: DispatchPhase, orders: List<DispatchOrder>, riderId: String?, operation: String): DispatchCommand {
+        require(orders.size in 1..25 && orders.map { it.id }.distinct().size == orders.size)
+        require(orders.all { it.version > 0 })
+        val rider = if (phase == DispatchPhase.HANDOFF) uuid(requireNotNull(riderId)) else {
+            require(riderId == null)
+            null
+        }
+        val items = JSONArray().apply { orders.forEach { put(JSONObject().put("pedido", uuid(it.id)).put("version", it.version)) } }
+        return DispatchCommand(JSONObject().put("operacion", uuid(operation)).put("accion", phase.action)
+            .put("pedidos", items).put("repartidor", rider ?: JSONObject.NULL).toString(), phase, orders.size)
+    }
+
+    fun executeDispatch(command: DispatchCommand): DispatchResult {
+        val json = JSONObject(post("/api/operacion/entregas/lotes", command.body))
+        require(json.getInt("cantidad") == command.count && json.getString("accion") == command.phase.action)
+        val rider = json.optJSONObject("repartidor")?.getString("nombre")
+        require(command.phase != DispatchPhase.HANDOFF || !rider.isNullOrBlank())
+        return DispatchResult(json.getInt("cantidad"), rider)
     }
 
     fun detail(branch: String, order: BranchOrder, financial: Boolean): BranchOrderDetail {
