@@ -37,11 +37,15 @@ internal fun cashTitle(entry: CashEntry): String = when (entry.type) {
     else -> logisticsLabel(entry.type)
 }
 
+internal fun BranchCash.registeredCycleBalance(): String = current.toBigDecimal()
+    .add(transfers.toBigDecimal()).subtract(transferOut.toBigDecimal()).toPlainString()
+
 @Composable
 internal fun BranchCashWorkspace(state: AppUiState, onLoad: (String, Int) -> Unit, onTab: (CashTab) -> Unit,
     onOpen: (CashEntry?) -> Unit, onEvidence: () -> Unit,
     onValidate: (Boolean, Boolean, String) -> Unit, onRetry: () -> Unit) {
     val cash = state.branchCash
+    val cycleCash = state.branchCycleCash
     val ledger = state.cashLedger
     val enabled = !state.loading && !state.branchUncertain
     val guideStep = LocalGuideStep.current
@@ -49,11 +53,13 @@ internal fun BranchCashWorkspace(state: AppUiState, onLoad: (String, Int) -> Uni
         item {
             Card(Modifier.guideTarget("cash_balance"), colors = CardDefaults.cardColors(containerColor = Navy)) {
                 Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                    Text("Efectivo desde el último arqueo", color = Color.White, fontSize = 14.sp)
-                    Text(if (guideStep != null) "$ 1.800,00 · EJEMPLO" else cash?.let { money(it.current) } ?: "Consultando…", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                    Text(if (guideStep != null) "Ejemplo de un ciclo de caja." else if (cash?.lastClosure == null)
-                        "Sin cierre previo. El próximo arqueo aparta el efectivo y abre una caja nueva en cero."
-                        else "Último arqueo: ${cashDate(cash.lastClosure)} · las transferencias se muestran aparte.",
+                    Text("Saldo registrado desde el último arqueo", color = Color.White, fontSize = 14.sp)
+                    Text(if (guideStep != null) "$ 1.800,00 · EJEMPLO" else cycleCash?.let { money(it.registeredCycleBalance()) }
+                        ?: "Consultando…", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    Text(if (guideStep != null) "Ejemplo de un ciclo de caja." else if (cycleCash == null) "Consultando el ciclo actual…"
+                        else if (cycleCash.lastClosure == null)
+                            "Efectivo en caja + transferencias netas registradas. Sin arqueo previo; no es el saldo real del banco."
+                        else "Efectivo en caja + transferencias netas registradas. Último arqueo: ${cashDate(cycleCash.lastClosure)}. No es el saldo real del banco.",
                         color = Color.White, fontSize = 12.sp)
                 }
             }
@@ -101,9 +107,9 @@ internal fun BranchCashWorkspace(state: AppUiState, onLoad: (String, Int) -> Uni
                 val balance = cashPart.add(transferNet)
                 Card(Modifier.guideTarget("cash_period_balance"), colors = CardDefaults.cardColors(containerColor = Color.White)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(if (cycle) "Saldo registrado · desde arqueo" else "Resultado neto · ${when (state.branchCashPeriod) { "AYER" -> "ayer"; "SEMANA" -> "7 días"; else -> "hoy" }}",
+                        Text(if (cycle) "Composición del saldo · desde arqueo" else "Resultado neto · ${when (state.branchCashPeriod) { "AYER" -> "ayer"; "SEMANA" -> "7 días"; else -> "hoy" }}",
                             fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text(money(balance.toPlainString()), fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Navy)
+                        if (!cycle) Text(money(balance.toPlainString()), fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Navy)
                         Text(if (cycle) "Efectivo en caja ${money(cashPart.toPlainString())} + transferencias netas ${money(transferNet.toPlainString())}"
                             else "Efectivo neto ${money(cashPart.toPlainString())} + transferencias netas ${money(transferNet.toPlainString())}", fontSize = 12.sp)
                         Text("Efectivo: al inicio ${money(opening)} + entradas ${money(incomingCash)} − salidas ${money(outgoingCash)} − apartado ${money(aparted)} = al cierre ${money(closing)}", fontSize = 11.sp)

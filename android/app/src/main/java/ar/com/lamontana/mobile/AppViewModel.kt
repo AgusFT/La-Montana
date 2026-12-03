@@ -55,6 +55,7 @@ data class AppUiState(
     val branchQuery: String = "",
     val branchDetail: BranchOrderDetail? = null,
     val branchCash: BranchCash? = null,
+    val branchCycleCash: BranchCash? = null,
     val branchCashPeriod: String = "CICLO",
     val branchDeliveredPeriod: String = "HOY",
     val cashTab: CashTab = CashTab.INCOME,
@@ -365,7 +366,7 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
     fun selectBranch(id: String) {
         val s = state.value
         if (s.loading || s.branchUncertain || s.branchContext?.branches?.none { it.id == id } != false) return
-        mutableState.value = s.copy(branchId = id, branchPage = BranchPage(emptyList(), 0, 0), branchCash = null,
+        mutableState.value = s.copy(branchId = id, branchPage = BranchPage(emptyList(), 0, 0), branchCash = null, branchCycleCash = null,
             cashLedger = null, cashDetail = null, cashEvidence = null, branchDetail = null, branchQuery = "", message = null, error = null)
         loadBranchOrders(BranchSection.READY, "", 0)
     }
@@ -377,7 +378,7 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
         if (s.loading || s.branchUncertain || !context.canDeliver || context.branches.none { it.id == branch }) return
         if (section == BranchSection.CASH && !context.canSeeCash(branch, s.profile)) return
         mutableState.value = s.copy(branchSection = section, branchQuery = text.take(160),
-            branchPage = BranchPage(emptyList(), 0, page), branchCash = null, branchDetail = null)
+            branchPage = BranchPage(emptyList(), 0, page), branchCash = null, branchCycleCash = null, branchDetail = null)
         if (section == BranchSection.CASH) loadBranchCash(s.branchCashPeriod, page)
         else request({
             val result = api.branchDesk.orders(branch, section, text, page, s.branchDeliveredPeriod)
@@ -390,14 +391,16 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
         val branch = current.branchId ?: return
         if (current.loading || current.branchUncertain || current.branchSection != BranchSection.CASH ||
             period !in setOf("CICLO", "HOY", "AYER", "SEMANA")) return
-        mutableState.value = current.copy(branchCashPeriod = period, branchCash = null, cashLedger = null,
+        mutableState.value = current.copy(branchCashPeriod = period, branchCash = null, branchCycleCash = null, cashLedger = null,
             cashDetail = null, cashEvidence = null)
         request({
             val summary = api.branchDesk.cash(branch, 0, period)
+            val cycle = if (period == "CICLO") summary else api.branchDesk.cash(branch, 0, "CICLO", summary.today)
             val ledger = api.branchDesk.ledger(branch, current.cashTab, period, page, summary.today)
-            summary to if (ledger.entries.isEmpty() && page > 0) api.branchDesk.ledger(branch, current.cashTab, period, 0, summary.today) else ledger
+            Triple(summary, cycle, if (ledger.entries.isEmpty() && page > 0)
+                api.branchDesk.ledger(branch, current.cashTab, period, 0, summary.today) else ledger)
         }) {
-            mutableState.value = state.value.copy(branchCash = it.first, cashLedger = it.second)
+            mutableState.value = state.value.copy(branchCash = it.first, branchCycleCash = it.second, cashLedger = it.third)
         }
     }
 

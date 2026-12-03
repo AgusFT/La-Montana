@@ -7,6 +7,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BranchDeskTest {
+    @Test fun registeredCycleBalanceIncludesOnlyConfirmedCycleTransfers() {
+        val cycle = BranchCash("2026-11-07", "24862.00", "155758.00", "130896.00", "1000.00",
+            emptyList(), 0, 0, transferOut = "623.00")
+        assertEquals("25239.00", cycle.registeredCycleBalance())
+    }
+
     private val branch = "00000000-0000-0000-0000-000000000001"
     private val orderId = "00000000-0000-0000-0000-000000000002"
     private val operation = "00000000-0000-0000-0000-000000000003"
