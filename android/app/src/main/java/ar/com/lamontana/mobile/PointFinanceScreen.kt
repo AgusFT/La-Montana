@@ -4,6 +4,7 @@ import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -98,31 +99,7 @@ internal fun PointFinanceScreen(state:AppUiState,load:(FinanceTab,String,Int)->U
             send(PointCommand("/api/punto/rendiciones",data.toString(),"Rendición registrada. El dinero ya figura como rendido."))
         }
     }else if(state.financeTab==FinanceTab.COLLECTIONS){
-        val amounts=view.amounts.toMap()
-        Card(Modifier.fillMaxWidth().guideTarget("finance_summary"),shape=RoundedCornerShape(16.dp),colors=CardDefaults.cardColors(containerColor=Navy)){
-            Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
-                Text("Recibido por el punto · ${if(state.financePeriod=="HOY")"hoy" else if(state.financePeriod=="AYER")"ayer" else "últimos 7 días"}",color=Color.White,fontSize=14.sp)
-                Text(money(amounts["Recibido por el punto"]?:"0"),color=Color.White,fontSize=30.sp,fontWeight=FontWeight.Bold)
-                Text("Dinero efectivamente recibido en este período",color=Color.White,fontSize=12.sp)
-            }
-        }
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
-            listOf("Efectivo","Transferencias al punto").forEach{label->
-                Card(Modifier.weight(1f),colors=CardDefaults.cardColors(containerColor=Color.White)){
-                    Column(Modifier.padding(12.dp)){
-                        Text(label,fontSize=12.sp,color=Ink)
-                        Text(money(amounts[label]?:"0"),fontSize=18.sp,fontWeight=FontWeight.Bold,color=Ink)
-                    }
-                }
-            }
-        }
-        Card(colors=CardDefaults.cardColors(containerColor=Color.White)){
-            Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Text("Transferencias directas a sucursal · ${money(amounts["Directo a sucursal"]?:"0")}")
-                Text("Total gestionado · ${money(amounts["Total gestionado"]?:"0")}",fontWeight=FontWeight.Bold)
-                Text("Pendiente de clientes para retirar · ${money(amounts["Pendiente de cobro al retirar"]?:"0")}",color=Green)
-            }
-        }
+        PointCollectionsSummary(view.amounts.toMap(),state.financePeriod)
     }else{
         Text("Movimientos · ${view.total} en el período",fontWeight=FontWeight.Bold,fontSize=17.sp,color=Ink)
         Text(if(outgoing)"Rendiciones a la imprenta y devoluciones a clientes. Tocá una fila para ver el detalle."
@@ -183,20 +160,90 @@ internal fun PointFinanceScreen(state:AppUiState,load:(FinanceTab,String,Int)->U
 }
 
 @Composable
+private fun PointCollectionsSummary(amounts:Map<String,String>,period:String){
+    val received=amounts["Recibido por el punto"]?:"0"
+    val direct=amounts["Directo a sucursal"]?:"0"
+    val total=amounts["Total gestionado"]?:"0"
+    val pending=amounts["Pendiente de cobro al retirar"]?:"0"
+    val periodLabel=when(period){"HOY"->"hoy";"AYER"->"ayer";else->"últimos 7 días"}
+    Card(Modifier.fillMaxWidth().guideTarget("finance_summary"),shape=RoundedCornerShape(16.dp),
+        colors=CardDefaults.cardColors(containerColor=Navy)){
+        Column(Modifier.fillMaxWidth().padding(18.dp)){
+            Text("Total gestionado · $periodLabel",color=Color.White,fontSize=14.sp)
+            Text(money(total),color=Color.White,fontSize=30.sp,fontWeight=FontWeight.Bold)
+        }
+    }
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
+        PointFinanceTotal("Recibido por el punto",received,Green,Modifier.weight(1f))
+        PointFinanceTotal("Directo a sucursal",direct,Color(0xFF075BFF),Modifier.weight(1f))
+    }
+    Card(Modifier.fillMaxWidth().guideTarget("finance_composition"),shape=RoundedCornerShape(16.dp),
+        colors=CardDefaults.cardColors(containerColor=Color.White)){
+        Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+            Text("Composición de los cobros",color=Ink,fontSize=14.sp,fontWeight=FontWeight.Bold)
+            Column(Modifier.fillMaxWidth().background(Green.copy(alpha=0.07f),RoundedCornerShape(12.dp)).padding(12.dp),
+                verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                    Text("+  Recibido por el punto",Modifier.weight(1f),color=Green,fontSize=14.sp,fontWeight=FontWeight.Bold)
+                    Text(money(received),color=Green,fontSize=16.sp,fontWeight=FontWeight.Bold)
+                }
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    Column(Modifier.weight(1f)){
+                        Text("Efectivo",color=Ink,fontSize=11.sp)
+                        Text(money(amounts["Efectivo"]?:"0"),color=Ink,fontSize=12.sp,fontWeight=FontWeight.Medium)
+                    }
+                    Column(Modifier.weight(1f)){
+                        Text("Transferencias al punto",color=Ink,fontSize=11.sp)
+                        Text(money(amounts["Transferencias al punto"]?:"0"),color=Ink,fontSize=12.sp,fontWeight=FontWeight.Medium)
+                    }
+                }
+            }
+            Column(Modifier.fillMaxWidth().background(Color(0xFFEAF1FF),RoundedCornerShape(12.dp)).padding(12.dp),
+                verticalArrangement=Arrangement.spacedBy(4.dp)){
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                    Text("+  Directo a sucursal",Modifier.weight(1f),color=Color(0xFF075BFF),fontSize=14.sp,fontWeight=FontWeight.Bold)
+                    Text(money(direct),color=Color(0xFF075BFF),fontSize=16.sp,fontWeight=FontWeight.Bold)
+                }
+                Text("Transferencias del cliente a la imprenta",color=Ink,fontSize=11.sp)
+            }
+            Row(Modifier.fillMaxWidth().background(Color(0xFFEAF1FB),RoundedCornerShape(12.dp)).padding(12.dp),
+                horizontalArrangement=Arrangement.SpaceBetween){
+                Text("=  Total gestionado",Modifier.weight(1f),color=Navy,fontSize=13.sp,fontWeight=FontWeight.Bold)
+                Text(money(total),color=Navy,fontSize=17.sp,fontWeight=FontWeight.Bold)
+            }
+        }
+    }
+    Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(14.dp),
+        colors=CardDefaults.cardColors(containerColor=Color(0xFFFFF6E6))){
+        Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                Text("Por cobrar al retirar",Modifier.weight(1f),color=Color(0xFF76521B),fontSize=13.sp,fontWeight=FontWeight.Bold)
+                Text(money(pending),color=Color(0xFF76521B),fontSize=15.sp,fontWeight=FontWeight.Bold)
+            }
+            Text("Pedidos aún por retirar · fuera de los cobros de arriba",color=Color(0xFF76521B),fontSize=11.sp)
+        }
+    }
+}
+
+@Composable
+private fun PointFinanceTotal(label:String,amount:String,color:Color,modifier:Modifier){
+    Card(modifier,colors=CardDefaults.cardColors(containerColor=Color.White)){
+        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+            Text(label,color=Ink,fontSize=11.sp)
+            Text(money(amount),color=color,fontSize=16.sp,fontWeight=FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
 private fun PointFinanceGuideExample(tab: FinanceTab, outgoing: Boolean) {
     Text("EJEMPLO DE LA GUÍA · LOS SALDOS REALES VUELVEN AL CERRARLA", color = Color(0xFF285E9D),
         fontSize = 10.sp, fontWeight = FontWeight.Bold)
     when(tab){
         FinanceTab.COLLECTIONS -> {
-            Card(Modifier.fillMaxWidth().guideTarget("finance_summary"), shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Navy)) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("Recibido por el punto · ejemplo", color = Color.White, fontSize = 13.sp)
-                    Text("$ 1.802,00", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Bold)
-                    Text("Efectivo $ 0,00 · Transferencias al punto $ 1.802,00", color = Color.White, fontSize = 12.sp)
-                }
-            }
-            Text("Transferencias directas a sucursal · $ 0,00 (ejemplo)", color = Ink, fontSize = 12.sp)
+            PointCollectionsSummary(mapOf("Efectivo" to "0.00","Transferencias al punto" to "1802.00",
+                "Recibido por el punto" to "1802.00","Directo a sucursal" to "1000.00",
+                "Total gestionado" to "2802.00","Pendiente de cobro al retirar" to "500.00"),"HOY")
         }
         FinanceTab.MOVEMENTS -> {
             Text(if(outgoing) "Egresos · rendiciones y devoluciones" else "Ingresos · cobros y transferencias", color = Ink,
