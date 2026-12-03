@@ -74,9 +74,10 @@ internal fun mobileGuide(destination: MobileDestination, cashAccess: Boolean, ad
             BranchSection.READY -> MobileGuide("sucursal-para-retirar", "Guía · Para retirar", listOf(
                 GuideStep("Pedidos del mostrador", "Acá están los pedidos listos en esta sucursal. Tocá el nombre de arriba para cambiar de sucursal si tenés acceso a más de una.", "branch_location"),
                 GuideStep("Encontrá el pedido", "Buscá por cliente o número PED y abrí la tarjeta para consultar el saldo y la situación de entrega.", "branch_search"),
+                GuideStep("Comprobá el código", "Abrí el pedido y pedile al cliente su código de entrega. Ingresalo y tocá Comprobar código antes de continuar. Si es un invitado que retira en mostrador, verificá nombre y número de pedido.", "branch_example_action", "branch_orders_title"),
                 GuideStep("Revisá el saldo", "El pedido de ejemplo muestra un saldo. Si ya está pago, sólo corresponde confirmar la entrega; si falta cobrar, elegí el medio habilitado.", "branch_example_balance", "branch_orders_title"),
                 GuideStep("Cobrá si corresponde", "Para efectivo, confirmá sólo cuando recibas el dinero. Para transferencia, corroborá la acreditación en la cuenta de la sucursal antes de registrarla.", "branch_example_payment", "branch_orders_title"),
-                GuideStep("Confirmá la entrega", "Abrí el pedido y solicitá el código de entrega cuando corresponda. Verificá a la persona, marcá la confirmación y registrá la entrega.", "branch_example_action", "branch_orders_title")))
+                GuideStep("Confirmá la entrega", "Con el código comprobado y el cobro resuelto, verificá a la persona y registrá la entrega física del pedido.", "branch_example_action", "branch_orders_title")))
             BranchSection.ARRIVING -> MobileGuide("sucursal-en-camino", "Guía · En camino", listOf(
                 GuideStep("Pedidos hacia la sucursal", "Esta bandeja reúne los pedidos enviados desde otra sucursal hacia esta sucursal. Si salen desde acá hacia puntos o domicilios, usá Despacho.", "branch_orders_title"),
                 GuideStep("Identificá el pedido", "Buscá por cliente o número PED y compará los datos con el paquete que dejó el repartidor.", "branch_search"),

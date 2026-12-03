@@ -177,6 +177,7 @@ fun LaMontanaApp(vm: AppViewModel = viewModel()) {
             onLoad = vm::loadBranchOrders, onOpen = vm::openBranchOrder, onClose = vm::closeBranchOrder,
             onCash = vm::loadBranchCash,
             onAction = vm::branchAction, onRetry = vm::retryBranchOperation, onLogout = vm::logout,
+            onValidateCode = vm::validateBranchCode,
             onDeliveredPeriod = vm::selectBranchDeliveredPeriod, onCashTab = vm::selectCashTab,
             onCashEntry = vm::openCashEntry, onCashEvidence = vm::loadCashEvidence, onCashValidate = vm::validateCash,
             onDispatchPhase = { vm.loadBranchDispatch(it) }, onDispatchPage = { vm.loadBranchDispatch(state.branchDispatchPhase, it) },
