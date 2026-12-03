@@ -390,7 +390,8 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
         val branch = current.branchId ?: return
         if (current.loading || current.branchUncertain || current.branchSection != BranchSection.CASH ||
             period !in setOf("CICLO", "HOY", "AYER", "SEMANA")) return
-        mutableState.value = current.copy(branchCashPeriod = period, cashDetail = null, cashEvidence = null)
+        mutableState.value = current.copy(branchCashPeriod = period, branchCash = null, cashLedger = null,
+            cashDetail = null, cashEvidence = null)
         request({
             val summary = api.branchDesk.cash(branch, 0, period)
             val ledger = api.branchDesk.ledger(branch, current.cashTab, period, page, summary.today)

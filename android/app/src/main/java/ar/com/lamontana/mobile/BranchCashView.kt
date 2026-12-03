@@ -82,28 +82,36 @@ internal fun BranchCashWorkspace(state: AppUiState, onLoad: (String, Int) -> Uni
                 }
             }
             if (cash != null || guideStep != null) item {
+                val incoming = if (guideStep != null) "1800.00" else cash!!.incoming.toBigDecimal().add(cash.transfers.toBigDecimal()).toPlainString()
+                val outgoing = if (guideStep != null) "0.00" else cash!!.outgoing.toBigDecimal().add(cash.transferOut.toBigDecimal()).toPlainString()
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CashTotal("Ingresos confirmados", incoming, Green, Modifier.weight(1f))
+                    CashTotal("Egresos confirmados", outgoing, Color(0xFFB3261E), Modifier.weight(1f))
+                }
+            }
+            if (cash != null || guideStep != null) item {
                 val opening = if (guideStep != null) "0.00" else cash!!.opening
-                val incoming = if (guideStep != null) "1800.00" else cash!!.incoming
-                val outgoing = if (guideStep != null) "0.00" else cash!!.outgoing
+                val incomingCash = if (guideStep != null) "1800.00" else cash!!.incoming
+                val outgoingCash = if (guideStep != null) "0.00" else cash!!.outgoing
                 val closing = if (guideStep != null) "1800.00" else cash!!.closing
                 val aparted = if (guideStep != null) "0.00" else cash!!.aparted
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text("Efectivo · ${when (state.branchCashPeriod) { "CICLO" -> "ciclo actual"; "AYER" -> "ayer"; "SEMANA" -> "últimos 7 días"; else -> "hoy" }}",
+                val transferNet = if (guideStep != null) java.math.BigDecimal.ZERO else cash!!.transfers.toBigDecimal().subtract(cash.transferOut.toBigDecimal())
+                val cycle = state.branchCashPeriod == "CICLO"
+                val cashPart = if (cycle) closing.toBigDecimal() else incomingCash.toBigDecimal().subtract(outgoingCash.toBigDecimal())
+                val balance = cashPart.add(transferNet)
+                Card(Modifier.guideTarget("cash_period_balance"), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(if (cycle) "Saldo registrado · desde arqueo" else "Resultado neto · ${when (state.branchCashPeriod) { "AYER" -> "ayer"; "SEMANA" -> "7 días"; else -> "hoy" }}",
                             fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text("Al inicio ${money(opening)}  +  entradas ${money(incoming)}", fontSize = 12.sp)
-                        Text("−  salidas ${money(outgoing)}  −  apartado en arqueos ${money(aparted)}", fontSize = 12.sp)
-                        Text("=  al cierre ${money(closing)}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        Text("Sólo efectivo. Los cobros y pagos por transferencia se muestran en los movimientos del período.", fontSize = 11.sp)
+                        Text(money(balance.toPlainString()), fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Navy)
+                        Text(if (cycle) "Efectivo en caja ${money(cashPart.toPlainString())} + transferencias netas ${money(transferNet.toPlainString())}"
+                            else "Efectivo neto ${money(cashPart.toPlainString())} + transferencias netas ${money(transferNet.toPlainString())}", fontSize = 12.sp)
+                        Text("Efectivo: al inicio ${money(opening)} + entradas ${money(incomingCash)} − salidas ${money(outgoingCash)} − apartado ${money(aparted)} = al cierre ${money(closing)}", fontSize = 11.sp)
+                        Text(if (cycle) "Las transferencias son movimientos registrados, no el saldo real del banco."
+                            else "Ingresos menos egresos confirmados del período; no es el saldo disponible de hoy.", fontSize = 11.sp)
                     }
                 }
             }
-            if (guideStep == null) cash?.let { summary -> item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CashTotal("Ingresos confirmados", summary.incoming.toBigDecimal().add(summary.transfers.toBigDecimal()).toPlainString(), Green, Modifier.weight(1f))
-                    CashTotal("Egresos confirmados", summary.outgoing.toBigDecimal().add(summary.transferOut.toBigDecimal()).toPlainString(), Color(0xFFB3261E), Modifier.weight(1f))
-                }
-            } }
         }
         item {
             Text(state.cashTab.title, fontSize = 19.sp, fontWeight = FontWeight.Bold)
