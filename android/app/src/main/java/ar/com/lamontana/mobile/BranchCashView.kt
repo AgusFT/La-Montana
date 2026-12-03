@@ -56,11 +56,6 @@ internal fun BranchCashWorkspace(state: AppUiState, onLoad: (String, Int) -> Uni
                     Text("Saldo registrado desde el último arqueo", color = Color.White, fontSize = 14.sp)
                     Text(if (guideStep != null) "$ 1.800,00 · EJEMPLO" else cycleCash?.let { money(it.registeredCycleBalance()) }
                         ?: "Consultando…", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                    Text(if (guideStep != null) "Ejemplo de un ciclo de caja." else if (cycleCash == null) "Consultando el ciclo actual…"
-                        else if (cycleCash.lastClosure == null)
-                            "Efectivo en caja + transferencias netas registradas. Sin arqueo previo; no es el saldo real del banco."
-                        else "Efectivo en caja + transferencias netas registradas. Último arqueo: ${cashDate(cycleCash.lastClosure)}. No es el saldo real del banco.",
-                        color = Color.White, fontSize = 12.sp)
                 }
             }
         }
@@ -96,25 +91,25 @@ internal fun BranchCashWorkspace(state: AppUiState, onLoad: (String, Int) -> Uni
                 }
             }
             if (cash != null || guideStep != null) item {
-                val opening = if (guideStep != null) "0.00" else cash!!.opening
                 val incomingCash = if (guideStep != null) "1800.00" else cash!!.incoming
                 val outgoingCash = if (guideStep != null) "0.00" else cash!!.outgoing
-                val closing = if (guideStep != null) "1800.00" else cash!!.closing
-                val aparted = if (guideStep != null) "0.00" else cash!!.aparted
-                val transferNet = if (guideStep != null) java.math.BigDecimal.ZERO else cash!!.transfers.toBigDecimal().subtract(cash.transferOut.toBigDecimal())
+                val incomingTransfers = if (guideStep != null) "0.00" else cash!!.transfers
+                val outgoingTransfers = if (guideStep != null) "0.00" else cash!!.transferOut
                 val cycle = state.branchCashPeriod == "CICLO"
-                val cashPart = if (cycle) closing.toBigDecimal() else incomingCash.toBigDecimal().subtract(outgoingCash.toBigDecimal())
-                val balance = cashPart.add(transferNet)
+                val balance = incomingCash.toBigDecimal().add(incomingTransfers.toBigDecimal())
+                    .subtract(outgoingCash.toBigDecimal()).subtract(outgoingTransfers.toBigDecimal())
                 Card(Modifier.guideTarget("cash_period_balance"), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(if (cycle) "Composición del saldo · desde arqueo" else "Resultado neto · ${when (state.branchCashPeriod) { "AYER" -> "ayer"; "SEMANA" -> "7 días"; else -> "hoy" }}",
                             fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        if (!cycle) Text(money(balance.toPlainString()), fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Navy)
-                        Text(if (cycle) "Efectivo en caja ${money(cashPart.toPlainString())} + transferencias netas ${money(transferNet.toPlainString())}"
-                            else "Efectivo neto ${money(cashPart.toPlainString())} + transferencias netas ${money(transferNet.toPlainString())}", fontSize = 12.sp)
-                        Text("Efectivo: al inicio ${money(opening)} + entradas ${money(incomingCash)} − salidas ${money(outgoingCash)} − apartado ${money(aparted)} = al cierre ${money(closing)}", fontSize = 11.sp)
-                        Text(if (cycle) "Las transferencias son movimientos registrados, no el saldo real del banco."
-                            else "Ingresos menos egresos confirmados del período; no es el saldo disponible de hoy.", fontSize = 11.sp)
+                        CashCompositionLine("+", "Ingresos", incomingCash, incomingTransfers, Green)
+                        CashCompositionLine("−", "Egresos", outgoingCash, outgoingTransfers, Color(0xFFB3261E))
+                        Row(Modifier.fillMaxWidth().background(Color(0xFFEAF1FB), RoundedCornerShape(12.dp)).padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("=  ${if (cycle) "Saldo registrado" else "Resultado del período"}", color = Navy,
+                                fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text(money(balance.toPlainString()), color = Navy, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        }
                     }
                 }
             }
@@ -185,6 +180,28 @@ private fun BranchCashGuideExample(tab: CashTab) {
                 else "Ver detalle", Modifier.fillMaxWidth().guideTarget("cash_example_action")
                 .background(Blue, RoundedCornerShape(10.dp)).padding(12.dp),
                 color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun CashCompositionLine(symbol: String, label: String, cashAmount: String, transferAmount: String, color: Color) {
+    val total = cashAmount.toBigDecimal().add(transferAmount.toBigDecimal()).toPlainString()
+    Column(Modifier.fillMaxWidth().background(color.copy(alpha = 0.07f), RoundedCornerShape(12.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("$symbol  $label", color = color, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(money(total), color = color, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("Efectivo", color = Navy, fontSize = 11.sp)
+                Text(money(cashAmount), color = Navy, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            }
+            Column(Modifier.weight(1f)) {
+                Text("Transferencias", color = Navy, fontSize = 11.sp)
+                Text(money(transferAmount), color = Navy, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            }
         }
     }
 }
