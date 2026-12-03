@@ -217,7 +217,7 @@ class BranchDeskTest {
 
     @Test fun dailyCashKeepsTheServerBalanceAndMovementSigns() {
         val api = BranchDeskApi(read = { assertEquals("/api/operacion/sucursales/$branch/caja?pagina=1&desde=2026-11-07&hasta=2026-11-07", it)
-            """{"hoy":"2026-11-07","resumen":{"efectivoInicial":"0.00","efectivoActual":"1400.00","efectivoFinal":"1400.00","efectivoIngresos":"2000.00","efectivoEgresos":"600.00","transferenciasIngresos":"500.00"},"movimientos":[{"tipo":"PAGO_PROVEEDOR","medio":"EFECTIVO","importe":"-600.00","fecha":"2026-11-07T15:00:00Z","actor":"Responsable","concepto":"Resmas"}],"total":26,"pagina":1}"""
+            """{"hoy":"2026-11-07","ultimoCierre":null,"resumen":{"efectivoInicial":"0.00","efectivoActual":"1400.00","efectivoFinal":"1400.00","efectivoApartado":"0.00","efectivoIngresos":"2000.00","efectivoEgresos":"600.00","transferenciasIngresos":"500.00"},"movimientos":[{"tipo":"PAGO_PROVEEDOR","medio":"EFECTIVO","importe":"-600.00","fecha":"2026-11-07T15:00:00Z","actor":"Responsable","concepto":"Resmas"}],"total":26,"pagina":1}"""
         }, post = { _, _ -> error("read only") })
         val cash = api.cash(branch, 1, "HOY", "2026-11-07")
         assertEquals("1400.00", cash.current); assertEquals("0.00", cash.opening)
@@ -228,15 +228,20 @@ class BranchDeskTest {
         val urls=mutableListOf<String>()
         val api=BranchDeskApi(read={ path->
             urls.add(path)
-            """{"hoy":"2026-11-07","resumen":{"efectivoInicial":"1050.00","efectivoActual":"1400.00","efectivoFinal":"1250.00","efectivoIngresos":"200.00","efectivoEgresos":"0.00","transferenciasIngresos":"20.00"},"movimientos":[],"total":0,"pagina":0}"""
+            """{"hoy":"2026-11-07","ultimoCierre":"2026-11-07T15:00:00Z","resumen":{"efectivoInicial":"1050.00","efectivoActual":"1400.00","efectivoFinal":"1250.00","efectivoApartado":"0.00","efectivoIngresos":"200.00","efectivoEgresos":"0.00","transferenciasIngresos":"20.00"},"movimientos":[],"total":0,"pagina":0,"pendientes":0}"""
         },post={_,_->error("read only")})
         val yesterday = api.cash(branch,0,"AYER","2026-11-07")
         assertEquals("1050.00",yesterday.opening)
         assertEquals("1250.00",yesterday.closing)
         assertEquals("1400.00",yesterday.current)
         api.cash(branch,0,"SEMANA","2026-11-07")
+        val cycle = api.cash(branch,0,"CICLO","2026-11-07")
+        assertEquals("2026-11-07T15:00:00Z",cycle.lastClosure)
         assertTrue(urls[0].endsWith("desde=2026-11-06&hasta=2026-11-06"))
         assertTrue(urls[1].endsWith("desde=2026-11-01&hasta=2026-11-07"))
+        assertTrue(urls[2].endsWith("ciclo=true"))
+        api.ledger(branch,CashTab.MOVEMENTS,"CICLO",0,"2026-11-07")
+        assertTrue(urls[3].contains("vista=MOVIMIENTOS&ciclo=true&pagina=0"))
     }
 
 }

@@ -49,9 +49,11 @@ internal fun BranchCashWorkspace(state: AppUiState, onLoad: (String, Int) -> Uni
         item {
             Card(Modifier.guideTarget("cash_balance"), colors = CardDefaults.cardColors(containerColor = Navy)) {
                 Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                    Text("Efectivo esperado ahora", color = Color.White, fontSize = 14.sp)
+                    Text("Efectivo desde el último arqueo", color = Color.White, fontSize = 14.sp)
                     Text(if (guideStep != null) "$ 1.800,00 · EJEMPLO" else cash?.let { money(it.current) } ?: "Consultando…", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                    Text("Saldo desde el inicio de esta caja. No se reinicia al cambiar el período; las transferencias van aparte.",
+                    Text(if (guideStep != null) "Ejemplo de un ciclo de caja." else if (cash?.lastClosure == null)
+                        "Sin cierre previo. El próximo arqueo aparta el efectivo y abre una caja nueva en cero."
+                        else "Último arqueo: ${cashDate(cash.lastClosure)} · las transferencias se muestran aparte.",
                         color = Color.White, fontSize = 12.sp)
                 }
             }
@@ -71,8 +73,9 @@ internal fun BranchCashWorkspace(state: AppUiState, onLoad: (String, Int) -> Uni
         }
         if (state.cashTab != CashTab.VALIDATIONS) {
             item {
-                Row(Modifier.guideTarget("cash_period"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("HOY" to "Hoy", "AYER" to "Ayer", "SEMANA" to "7 días").forEach { (key, label) ->
+                Row(Modifier.guideTarget("cash_period").horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("CICLO" to "Desde arqueo", "HOY" to "Hoy", "AYER" to "Ayer", "SEMANA" to "7 días").forEach { (key, label) ->
                         FilterChip(selected = state.branchCashPeriod == key, enabled = enabled,
                             onClick = { onLoad(key, 0) }, label = { Text(label) })
                     }
@@ -83,12 +86,14 @@ internal fun BranchCashWorkspace(state: AppUiState, onLoad: (String, Int) -> Uni
                 val incoming = if (guideStep != null) "1800.00" else cash!!.incoming
                 val outgoing = if (guideStep != null) "0.00" else cash!!.outgoing
                 val closing = if (guideStep != null) "1800.00" else cash!!.closing
+                val aparted = if (guideStep != null) "0.00" else cash!!.aparted
                 Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text("Efectivo · ${when (state.branchCashPeriod) { "AYER" -> "ayer"; "SEMANA" -> "últimos 7 días"; else -> "hoy" }}",
+                        Text("Efectivo · ${when (state.branchCashPeriod) { "CICLO" -> "ciclo actual"; "AYER" -> "ayer"; "SEMANA" -> "últimos 7 días"; else -> "hoy" }}",
                             fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         Text("Al inicio ${money(opening)}  +  entradas ${money(incoming)}", fontSize = 12.sp)
-                        Text("−  salidas ${money(outgoing)}  =  al cierre ${money(closing)}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("−  salidas ${money(outgoing)}  −  apartado en arqueos ${money(aparted)}", fontSize = 12.sp)
+                        Text("=  al cierre ${money(closing)}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         Text("Sólo efectivo. Los cobros y pagos por transferencia se muestran en los movimientos del período.", fontSize = 11.sp)
                     }
                 }

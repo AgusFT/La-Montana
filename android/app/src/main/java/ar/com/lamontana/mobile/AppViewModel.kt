@@ -55,7 +55,7 @@ data class AppUiState(
     val branchQuery: String = "",
     val branchDetail: BranchOrderDetail? = null,
     val branchCash: BranchCash? = null,
-    val branchCashPeriod: String = "HOY",
+    val branchCashPeriod: String = "CICLO",
     val branchDeliveredPeriod: String = "HOY",
     val cashTab: CashTab = CashTab.INCOME,
     val cashLedger: CashLedger? = null,
@@ -389,7 +389,7 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
         val current = state.value
         val branch = current.branchId ?: return
         if (current.loading || current.branchUncertain || current.branchSection != BranchSection.CASH ||
-            period !in setOf("HOY", "AYER", "SEMANA")) return
+            period !in setOf("CICLO", "HOY", "AYER", "SEMANA")) return
         mutableState.value = current.copy(branchCashPeriod = period, cashDetail = null, cashEvidence = null)
         request({
             val summary = api.branchDesk.cash(branch, 0, period)

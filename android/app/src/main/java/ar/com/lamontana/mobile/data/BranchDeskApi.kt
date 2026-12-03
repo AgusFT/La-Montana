@@ -99,7 +99,7 @@ class BranchDeskApi(private val read: (String) -> String, private val post: (Str
     }
 
     fun cash(branch: String, page: Int, period: String = "HOY", today: String? = null): BranchCash {
-        require(period in setOf("HOY", "AYER", "SEMANA"))
+        require(period in setOf("CICLO", "HOY", "AYER", "SEMANA"))
         val date = today?.let(java.time.LocalDate::parse)
             ?: java.time.LocalDate.now(java.time.ZoneId.of("America/Argentina/Buenos_Aires"))
         val range = when (period) {
@@ -107,7 +107,8 @@ class BranchDeskApi(private val read: (String) -> String, private val post: (Str
             "SEMANA" -> date.minusDays(6) to date
             else -> date to date
         }
-        val json = JSONObject(read("/api/operacion/sucursales/${uuid(branch)}/caja?pagina=$page&desde=${range.first}&hasta=${range.second}"))
+        val query = if (period == "CICLO") "ciclo=true" else "desde=${range.first}&hasta=${range.second}"
+        val json = JSONObject(read("/api/operacion/sucursales/${uuid(branch)}/caja?pagina=$page&$query"))
         val summary = json.getJSONObject("resumen")
         return BranchCash(json.getString("hoy"), summary.getString("efectivoActual"),
             summary.getString("efectivoIngresos"), summary.getString("efectivoEgresos"), summary.getString("transferenciasIngresos"),
@@ -115,17 +116,19 @@ class BranchDeskApi(private val read: (String) -> String, private val post: (Str
                 BranchCashMovement(it.getString("tipo"), it.getString("medio"), it.getString("importe"),
                     it.getString("fecha"), it.getString("actor"), it.optString("concepto"))
             }, json.getInt("total"), json.getInt("pagina"), summary.getString("efectivoFinal"),
-            summary.optString("transferenciasEgresos", "0.00"), summary.getString("efectivoInicial"))
+            summary.optString("transferenciasEgresos", "0.00"), summary.getString("efectivoInicial"),
+            summary.getString("efectivoApartado"), json.textOrNull("ultimoCierre"))
     }
 
     private fun base(branch: String) = "/api/operacion/sucursales/${uuid(branch)}/retiros"
 
     fun ledger(branch: String, tab: CashTab, period: String, page: Int, today: String): CashLedger {
-        require(page >= 0 && period in setOf("HOY", "AYER", "SEMANA"))
+        require(page >= 0 && period in setOf("CICLO", "HOY", "AYER", "SEMANA"))
         val date = java.time.LocalDate.parse(today)
         val from = when (period) { "AYER" -> date.minusDays(1); "SEMANA" -> date.minusDays(6); else -> date }
         val to = if (period == "AYER") from else date
-        val json = JSONObject(read("/api/operacion/sucursales/${uuid(branch)}/caja/movimientos?vista=${tab.query}&desde=$from&hasta=$to&pagina=$page"))
+        val query = if (period == "CICLO") "ciclo=true" else "desde=$from&hasta=$to"
+        val json = JSONObject(read("/api/operacion/sucursales/${uuid(branch)}/caja/movimientos?vista=${tab.query}&$query&pagina=$page"))
         return CashLedger(json.getJSONArray("movimientos").objects().map {
             CashEntry(it.getString("codigo"), it.getString("clase"), it.getString("tipo"), it.getString("medio"),
                 it.getString("importe"), it.getString("estado"), it.getString("fecha"), it.getString("origen"),
