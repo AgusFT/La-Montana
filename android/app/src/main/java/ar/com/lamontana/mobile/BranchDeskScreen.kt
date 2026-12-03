@@ -50,7 +50,12 @@ internal fun BranchDeskScreen(
         bottomBar = {
             NavigationBar(containerColor = Color.White) {
                 sections.forEach { section ->
-                    NavigationBarItem(selected = section == state.branchSection, enabled = !locked,
+                    NavigationBarItem(modifier = Modifier.guideTarget(when(section) {
+                        BranchSection.READY -> "branch_ready"
+                        BranchSection.ARRIVING -> "branch_arriving"
+                        BranchSection.DELIVERED -> "branch_delivered"
+                        BranchSection.CASH -> "branch_cash"
+                    }), selected = section == state.branchSection, enabled = !locked,
                         onClick = { if (section != state.branchSection) onLoad(section, "", 0) },
                         icon = { Icon(when (section) {
                             BranchSection.READY -> Icons.Default.Inventory2
@@ -83,7 +88,7 @@ internal fun BranchDeskScreen(
             if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
             if (state.branchSection != BranchSection.CASH) {
                 OutlinedTextField(value = query, onValueChange = { query = it.take(160) },
-                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp), enabled = !locked,
+                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp).guideTarget("branch_search"), enabled = !locked,
                     label = { Text("Nombre del cliente o PED-156") }, singleLine = true,
                     leadingIcon = { Icon(Icons.Default.Search, null) },
                     trailingIcon = { IconButton(enabled = !locked && branch != null,

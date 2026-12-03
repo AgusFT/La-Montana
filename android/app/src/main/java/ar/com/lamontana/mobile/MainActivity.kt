@@ -91,6 +91,9 @@ import ar.com.lamontana.mobile.model.PointPayment
 import ar.com.lamontana.mobile.model.PointPage
 import ar.com.lamontana.mobile.model.PointSection
 import ar.com.lamontana.mobile.model.FinanceTab
+import ar.com.lamontana.mobile.model.BranchSection
+import ar.com.lamontana.mobile.model.CashTab
+import ar.com.lamontana.mobile.model.AdminSection
 import ar.com.lamontana.mobile.model.MovementDirection
 import ar.com.lamontana.mobile.ui.Blue
 import ar.com.lamontana.mobile.ui.Canvas
@@ -116,7 +119,30 @@ fun LaMontanaApp(vm: AppViewModel = viewModel()) {
     val admin = state.profile?.takeIf { it.isAdministrator }?.let {
         AdminNavigation(it, state.destination, state.loading || state.branchUncertain || state.adminUncertain, vm::selectAdminSection)
     }
-    MobileTutorialHost(state) {
+    MobileTutorialHost(state, onNavigate = { step ->
+        when (step.target) {
+            "point_arriving" -> if (state.pointSection != PointSection.ARRIVING) vm.loadPointOrders(PointSection.ARRIVING, "", 0)
+            "point_search", "point_ready" -> if (state.pointSection != PointSection.READY) vm.loadPointOrders(PointSection.READY, "", 0)
+            "point_delivered" -> if (state.pointSection != PointSection.DELIVERED) vm.loadPointOrders(PointSection.DELIVERED, "", 0)
+            "finance_collections", "finance_remittances" -> {
+                if (state.pointSection != PointSection.FINANCE) vm.loadPointOrders(PointSection.FINANCE, "", 0)
+                else {
+                    val tab = if (step.target == "finance_remittances") FinanceTab.REMITTANCES else FinanceTab.COLLECTIONS
+                    if (state.financeTab != tab) vm.loadFinance(tab, state.financePeriod, 0)
+                }
+            }
+            "branch_ready", "branch_search" -> if (state.branchSection != BranchSection.READY) vm.loadBranchOrders(BranchSection.READY, "", 0)
+            "branch_delivered" -> if (state.branchSection != BranchSection.DELIVERED) vm.loadBranchOrders(BranchSection.DELIVERED, "", 0)
+            "cash_tabs", "cash_validations" -> {
+                if (state.branchSection != BranchSection.CASH) vm.loadBranchOrders(BranchSection.CASH, "", 0)
+                else if (step.target == "cash_validations" && state.cashTab != CashTab.VALIDATIONS) vm.selectCashTab(CashTab.VALIDATIONS)
+            }
+            "admin_search" -> {
+                val section = if (step.title == "Impresoras") AdminSection.PRINTERS else AdminSection.PAUSES
+                if (state.destination != section.destination) vm.selectAdminSection(section)
+            }
+        }
+    }) {
     CompositionLocalProvider(LocalAdminNavigation provides admin) {
     when (state.destination) {
         MobileDestination.LOGIN -> LoginScreen(state.loading, state.error, vm::login)
@@ -241,6 +267,12 @@ private fun PointDeskScreen(
             NavigationBar(containerColor = Color.White) {
                 PointSection.entries.forEach { item ->
                     NavigationBarItem(
+                        modifier = Modifier.guideTarget(when(item) {
+                            PointSection.ARRIVING -> "point_arriving"
+                            PointSection.READY -> "point_ready"
+                            PointSection.DELIVERED -> "point_delivered"
+                            PointSection.FINANCE -> "point_finance"
+                        }),
                         selected = section == item,
                         enabled = !loading,
                         onClick = { if (item != section) onLoadOrders(item, "", 0) },
@@ -297,7 +329,7 @@ private fun OrdersSection(
     OutlinedTextField(
         value = query,
         onValueChange = { query = it },
-        modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 20.dp).guideTarget("point_search"),
         label = { Text("Buscar pedido, cliente o código") },
         leadingIcon = { Icon(Icons.Default.Search, null) },
         trailingIcon = { IconButton(enabled = !loading, onClick = { onSearch(section, query, 0) }) { Icon(Icons.Default.Search, "Buscar") } },
@@ -635,11 +667,13 @@ internal fun MobileHeader(section: String, onRefresh: () -> Unit, onLogout: () -
     Row(verticalAlignment = Alignment.CenterVertically) {
         Brand(true, compact = true)
         Spacer(Modifier.weight(1f))
+        Row(Modifier.guideTarget("header_actions"), verticalAlignment = Alignment.CenterVertically) {
         LocalMobileHelp.current?.let { help ->
             IconButton(enabled = !loading, onClick = help) { Icon(Icons.Default.HelpOutline, "Ayuda: tutorial de esta sección", tint = Color.White) }
         }
         IconButton(enabled = !loading, onClick = onRefresh) { Icon(Icons.Default.Refresh, "Actualizar", tint = Color.White) }
         IconButton(enabled = !loading, onClick = onLogout) { Icon(Icons.Default.Logout, "Cerrar sesión", tint = Color.White) }
+        }
     }
         val admin = LocalAdminNavigation.current
         if (admin == null) Text(section, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)

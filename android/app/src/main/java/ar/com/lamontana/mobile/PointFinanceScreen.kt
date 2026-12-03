@@ -47,7 +47,7 @@ internal fun PointFinanceScreen(state:AppUiState,load:(FinanceTab,String,Int)->U
     var detail by remember { mutableStateOf<Movement?>(null) }
     Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
         FinanceTab.entries.forEach { tab->
-            FilterChip(selected=state.financeTab==tab,enabled=enabled,
+            FilterChip(modifier=Modifier.guideTarget("finance_${tab.name.lowercase()}"),selected=state.financeTab==tab,enabled=enabled,
                 onClick={form=false;detail=null;load(tab,state.financePeriod,0)},label={Text(tab.title)})
         }
     }

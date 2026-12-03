@@ -53,9 +53,9 @@ internal fun BranchCashWorkspace(state: AppUiState, onLoad: (String, Int) -> Uni
             }
         }
         item {
-            Column {
+            Column(Modifier.guideTarget("cash_tabs")) {
                 CashTab.entries.chunked(2).forEach { pair -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pair.forEach { tab -> FilterChip(modifier = Modifier.weight(1f), selected = state.cashTab == tab, enabled = enabled,
+                    pair.forEach { tab -> FilterChip(modifier = Modifier.weight(1f).then(if (tab == CashTab.VALIDATIONS) Modifier.guideTarget("cash_validations") else Modifier), selected = state.cashTab == tab, enabled = enabled,
                         onClick = { onTab(tab) }, label = { Text(if (tab == CashTab.VALIDATIONS) "${tab.title} (${ledger?.pending ?: "…"})" else tab.title) }) }
                 } }
             }

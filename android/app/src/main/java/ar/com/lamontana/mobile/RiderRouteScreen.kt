@@ -71,6 +71,11 @@ internal fun RiderDesk(
 ) {
     var stopKey by remember { mutableStateOf<String?>(null) }
     var section by rememberSaveable { mutableStateOf(RiderSection.CURRENT) }
+    val guideStep = LocalGuideStep.current
+    androidx.compose.runtime.LaunchedEffect(guideStep?.target) {
+        if (guideStep?.target == "rider_points") section = RiderSection.POINTS
+        else if (guideStep?.target == "rider_current") section = RiderSection.CURRENT
+    }
     val board = remember(state.riderRoutes) { riderBoard(state.riderRoutes) }
     val open = (board.pending + board.delivered).firstOrNull { it.key == stopKey }
     RiderRouteScreen(
@@ -114,6 +119,7 @@ internal fun RiderRouteScreen(
         bottomBar = {
             NavigationBar(containerColor = Color.White) {
                 RiderSection.entries.forEach { item -> NavigationBarItem(
+                    modifier = Modifier.guideTarget(if (item == RiderSection.POINTS) "rider_points" else if (item == RiderSection.CURRENT) "rider_current" else "rider_${item.name.lowercase()}"),
                     selected = section == item, enabled = !loading,
                     onClick = { if (item != section) onSectionChange(item) },
                     icon = { Icon(when (item) {

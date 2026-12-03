@@ -27,7 +27,7 @@ internal val LocalAdminNavigation = staticCompositionLocalOf<AdminNavigation?> {
 @Composable
 internal fun AdminMenu(navigation: AdminNavigation) {
     var expanded by remember { mutableStateOf(false) }
-    Box {
+    Box(Modifier.guideTarget("admin_menu")) {
         IconButton(enabled = !navigation.locked, onClick = { expanded = true }) {
             Icon(Icons.Default.Menu, "Cambiar vista de administración", tint = Color.White)
         }
@@ -70,7 +70,7 @@ internal fun AdminWorkspace(state: AppUiState, onRefresh: () -> Unit, onLogout: 
                     TextButton(enabled = !locked, onClick = { points = true }) { Text("Puntos de entrega", fontWeight = if (points) FontWeight.Bold else FontWeight.Normal) }
                 }
                 OutlinedTextField(value = query, onValueChange = { query = it.take(160) }, enabled = !locked,
-                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp), singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp).guideTarget("admin_search"), singleLine = true,
                     label = { Text(if (printers) "Buscar impresora o sucursal" else "Buscar nombre o dirección") }, leadingIcon = { Icon(Icons.Default.Search, null) })
                 if (printers) Box {
                     val options = state.adminPrinters?.printers.orEmpty().map { it.branch to it.location }.distinct().sortedBy { it.second }
