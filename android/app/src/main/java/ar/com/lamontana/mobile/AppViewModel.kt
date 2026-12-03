@@ -54,7 +54,6 @@ data class AppUiState(
     val branchPage: BranchPage = BranchPage(emptyList(), 0, 0),
     val branchQuery: String = "",
     val branchDetail: BranchOrderDetail? = null,
-    val validatedBranchCode: String? = null,
     val branchDispatchPhase: DispatchPhase = DispatchPhase.PREPARE,
     val branchDispatchPage: DispatchPage? = null,
     val branchDispatchRiders: List<DispatchRider> = emptyList(),
@@ -547,7 +546,7 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
 
     fun openBranchOrder(order: BranchOrder) {
         if (state.value.loading || state.value.branchUncertain) return
-        mutableState.value = state.value.copy(branchDetail = null, validatedBranchCode = null, message = null)
+        mutableState.value = state.value.copy(branchDetail = null, message = null)
         readBranchDetail(order)
     }
 
@@ -562,22 +561,8 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
 
     fun closeBranchOrder() {
         if (state.value.loading || state.value.branchUncertain) return
-        mutableState.value = state.value.copy(branchDetail = null, validatedBranchCode = null, error = null)
+        mutableState.value = state.value.copy(branchDetail = null, error = null)
         refreshBranch()
-    }
-
-    fun validateBranchCode(code: String) {
-        val s = state.value
-        val detail = s.branchDetail ?: return
-        val branch = s.branchId ?: return
-        if (s.loading || s.branchUncertain || !detail.ready || !detail.needsCode || !validCode(code)) return
-        request({ api.branchDesk.validateCode(branch, detail, code, UUID.randomUUID().toString()) }) { result ->
-            if (state.value.branchDetail?.order?.id == detail.order.id &&
-                state.value.branchDetail?.delivery?.version == detail.delivery.version) {
-                mutableState.value = state.value.copy(validatedBranchCode = code.takeIf { result.accepted },
-                    error = result.message.takeUnless { result.accepted })
-            }
-        }
     }
 
     fun branchAction(action: BranchAction, code: String, method: String, reference: String) {
@@ -585,10 +570,6 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
         val detail = s.branchDetail ?: return
         val branch = s.branchId ?: return
         if (s.loading || s.branchUncertain || pendingBranch != null) return
-        if (detail.ready && detail.needsCode && s.validatedBranchCode != code) {
-            mutableState.value = s.copy(error = "Comprobá el código de entrega antes de continuar.")
-            return
-        }
         try {
             val command = api.branchDesk.command(branch, detail, action, UUID.randomUUID().toString(), code, method, reference)
             pendingBranch = PendingBranch(command, branch, detail.order)

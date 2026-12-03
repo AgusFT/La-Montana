@@ -30,7 +30,6 @@ internal fun BranchDeskScreen(
     state: AppUiState, onRefresh: () -> Unit, onSelectBranch: (String) -> Unit,
     onLoad: (BranchSection, String, Int) -> Unit, onOpen: (BranchOrder) -> Unit,
     onClose: () -> Unit, onAction: (BranchAction, String, String, String) -> Unit,
-    onValidateCode: (String) -> Unit = {},
     onCash: (String, Int) -> Unit,
     onRetry: () -> Unit, onLogout: () -> Unit,
     onDeliveredPeriod: (String) -> Unit = {}, onCashTab: (CashTab) -> Unit = {},
@@ -137,7 +136,7 @@ internal fun BranchDeskScreen(
         }
     }
     state.branchDetail?.let { detail -> BranchOrderDialog(detail, branch?.name.orEmpty(), state.loading,
-        state.branchUncertain, state.error, state.message, state.validatedBranchCode, onClose, onAction, onValidateCode, onRetry,
+        state.branchUncertain, state.error, state.message, onClose, onAction, onRetry,
         onRefresh = { onOpen(detail.order) }) }
 }
 
@@ -210,9 +209,8 @@ private fun BranchOrderCard(order: BranchOrder, section: BranchSection, enabled:
 @Composable
 private fun BranchOrderDialog(
     detail: BranchOrderDetail, branchName: String, loading: Boolean, uncertain: Boolean,
-    error: String?, message: String?, validatedCode: String?, onClose: () -> Unit,
-    onAction: (BranchAction, String, String, String) -> Unit, onValidateCode: (String) -> Unit,
-    onRetry: () -> Unit, onRefresh: () -> Unit,
+    error: String?, message: String?, onClose: () -> Unit,
+    onAction: (BranchAction, String, String, String) -> Unit, onRetry: () -> Unit, onRefresh: () -> Unit,
 ) {
     val locked = loading || uncertain
     val delivery = detail.delivery
@@ -220,13 +218,12 @@ private fun BranchOrderDialog(
     var method by remember(detail.order.id, delivery.balance, methods) {
         mutableStateOf(detail.order.preferredMethod.takeIf { it in methods } ?: methods.firstOrNull().orEmpty())
     }
-    var code by remember(detail.order.id) { mutableStateOf(validatedCode.orEmpty()) }
+    var code by remember(detail.order.id) { mutableStateOf("") }
     var reference by remember(detail.order.id) { mutableStateOf("") }
     var verified by remember(detail.order.id, delivery.balance, method) { mutableStateOf(false) }
     var showReceipts by remember(detail.order.id) { mutableStateOf(false) }
     val collect = detail.canCollect(method)
     val atomicCash = detail.canCollectAndDeliver(method)
-    val codeAccepted = !detail.needsCode || (validatedCode == code && detail.validCode(code))
     val action = when {
         delivery.canReceive -> BranchAction.RECEIVE
         detail.canDeliver -> BranchAction.DELIVER
@@ -234,7 +231,7 @@ private fun BranchOrderDialog(
         collect -> BranchAction.RECEIPT
         else -> null
     }
-    val enabled = !locked && verified && action != null && (!detail.ready || codeAccepted) &&
+    val enabled = !locked && verified && action != null &&
         (action !in listOf(BranchAction.DELIVER, BranchAction.CASH_DELIVERY) || detail.validCode(code)) &&
         (action != BranchAction.RECEIPT || method != "TRANSFERENCIA" || reference.isNotBlank())
     AlertDialog(onDismissRequest = { if (!locked) onClose() },
@@ -247,23 +244,9 @@ private fun BranchOrderDialog(
                     color = if (detail.paid) Green else Ink, fontWeight = FontWeight.Bold)
                 delivery.deliveredAt?.let { Text("Entrega registrada ${displayDate(it)}\nAtendió ${delivery.deliveredBy.orEmpty()}") }
                 if (delivery.canReceive) Text("Confirmá después de verificar que el pedido llegó físicamente a esta sucursal.")
-                if (detail.ready) {
-                    if (detail.needsCode) {
-                        Text("1. Código de entrega", fontWeight = FontWeight.Bold)
-                        Text("Pedile al cliente el código de su pedido y comprobalo antes de registrar el cobro o entregarlo.", fontSize = 13.sp)
-                        OutlinedTextField(value = code,
-                            onValueChange = { code = it.uppercase().filterNot(Char::isWhitespace).take(8) },
-                            modifier = Modifier.fillMaxWidth(), label = { Text("Código de entrega") },
-                            enabled = !locked, singleLine = true)
-                        if (codeAccepted) Text("Código comprobado", color = Green, fontWeight = FontWeight.Bold)
-                        else Button(enabled = !locked && detail.validCode(code), onClick = { onValidateCode(code) }) {
-                            Text("Comprobar código")
-                        }
-                    } else Text("Comprobá el nombre del invitado y el número de pedido antes de continuar.")
-                }
-                if (detail.ready && codeAccepted && !detail.paid) {
+                if (detail.ready && !detail.paid) {
                     if (methods.isNotEmpty()) {
-                        Text("2. Cómo se paga este saldo", fontWeight = FontWeight.Bold)
+                        Text("Cómo se paga este saldo", fontWeight = FontWeight.Bold)
                         Column(Modifier.selectableGroup()) {
                             methods.forEach { option ->
                                 Row(Modifier.fillMaxWidth().selectable(selected = method == option, enabled = !locked,
@@ -291,7 +274,13 @@ private fun BranchOrderDialog(
                     if (detail.payment?.unappliedMoney == true) Text("Ya hay dinero recibido sin aplicar. Revisá los cobros desde la web antes de volver a cobrar.", color = Orange)
                     if (!collect) delivery.blocks.forEach { Text(it) }
                 }
-                if (action != null && (!detail.ready || codeAccepted)) Row(verticalAlignment = Alignment.CenterVertically) {
+                if (detail.canDeliver || atomicCash) {
+                    if (detail.needsCode) OutlinedTextField(value = code,
+                        onValueChange = { code = it.uppercase().filterNot(Char::isWhitespace).take(8) },
+                        modifier = Modifier.fillMaxWidth(), label = { Text("Código de entrega") }, enabled = !locked, singleLine = true)
+                    else Text("Verificá el nombre del invitado y el número de pedido antes de entregarlo.")
+                }
+                if (action != null) Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = verified, enabled = !locked, onCheckedChange = { verified = it })
                     Text(when {
                         action == BranchAction.RECEIVE -> "Recibí físicamente el pedido."

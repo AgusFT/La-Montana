@@ -91,14 +91,6 @@ class BranchDeskApi(private val read: (String) -> String, private val post: (Str
         return BranchOrderDetail(order.copy(customer = json.getString("cliente"), status = delivery.status, balance = delivery.balance), delivery, payment)
     }
 
-    fun validateCode(branch: String, detail: BranchOrderDetail, code: String, operation: String): BranchCommandResult {
-        require(detail.ready && detail.needsCode && detail.validCode(code))
-        val body = JSONObject().put("operacion", uuid(operation)).put("version", detail.delivery.version)
-            .put("codigo", code).toString()
-        val json = JSONObject(post("${base(branch)}/${uuid(detail.order.id)}/validar-codigo", body))
-        return BranchCommandResult(json.getBoolean("aceptado"), json.getString("mensaje"))
-    }
-
     fun command(branch: String, detail: BranchOrderDetail, action: BranchAction, operation: String,
                 code: String = "", method: String = "", reference: String = ""): BranchCommand {
         val path = "${base(branch)}/${uuid(detail.order.id)}"

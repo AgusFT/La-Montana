@@ -120,20 +120,6 @@ class BranchDeskTest {
         listOf("", "ABCD234", "ABCD23456", "ABCD2340", "abcdefgh", "ABCD23I5").forEach { assertFalse(detail().validCode(it)) }
     }
 
-    @Test fun branchChecksCustomerCodeAtItsOwnPickupLocationBeforeCollecting() {
-        val api = BranchDeskApi(read = { error("No se esperaba consulta") }, post = { route, body ->
-            assertEquals("$path/$orderId/validar-codigo", route)
-            val request = JSONObject(body)
-            assertEquals(operation, request.getString("operacion"))
-            assertEquals(4L, request.getLong("version"))
-            assertEquals("ABCD2345", request.getString("codigo"))
-            """{"aceptado":true,"mensaje":"Código comprobado"}"""
-        })
-        assertTrue(api.validateCode(branch, detail(), "ABCD2345", operation).accepted)
-        assertThrows(IllegalArgumentException::class.java) { api.validateCode(branch, detail(), "123", operation) }
-        assertThrows(IllegalArgumentException::class.java) { api.validateCode(branch, detail(guest = true), "ABCD2345", operation) }
-    }
-
     @Test fun paidOrderOffersDeliveryWithoutAnotherReceipt() {
         val detail = detail(balance = "0.00")
         assertTrue(detail.paid); assertTrue(detail.canDeliver)
