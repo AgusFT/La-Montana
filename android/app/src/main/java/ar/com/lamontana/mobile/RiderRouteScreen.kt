@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -169,14 +170,18 @@ private fun RouteSummary(board: RiderBoard) {
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = Blue),
     ) {
-        Column(Modifier.padding(18.dp)) {
-            Text("JORNADA", color = Color(0xFFCFE0FF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        Column(Modifier.fillMaxWidth().padding(18.dp)) {
+            Text("TU JORNADA", color = Color(0xFFE1ECFF), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = .6.sp)
             Text(if (board.pendingOrders == 0) "Sin paradas pendientes" else "${board.pendingOrders} pedidos por completar",
-                color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                SummaryValue(board.pendingOrders.toString(), "pendientes")
-                SummaryValue(board.homeOrders.toString(), "a domicilio")
-                SummaryValue(board.deliveredOrders.toString(), "entregados hoy")
+                color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.padding(top = 4.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SummaryValue(board.pendingOrders, "Pendientes", Icons.Default.LocalShipping,
+                    Color(0xFFFFD395), Modifier.weight(1f))
+                SummaryValue(board.homeOrders, "A domicilio", Icons.Default.Home,
+                    Color(0xFFDCEAFF), Modifier.weight(1f))
+                SummaryValue(board.deliveredOrders, "Entregados hoy", Icons.Default.CheckCircle,
+                    Color(0xFFB9F3D0), Modifier.weight(1f))
             }
         }
     }
@@ -221,10 +226,13 @@ private fun RiderGuideExample(section: RiderSection, step: String) {
 }
 
 @Composable
-private fun SummaryValue(value: String, label: String) {
-    Column {
-        Text(value, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Text(label, color = Color(0xFFCFE0FF), fontSize = 10.sp)
+private fun SummaryValue(value: Int, label: String, icon: ImageVector, accent: Color, modifier: Modifier) {
+    Column(modifier.heightIn(min = 106.dp).clip(RoundedCornerShape(13.dp))
+        .background(Color.White.copy(alpha = .16f)).padding(horizontal = 10.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.SpaceBetween) {
+        Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(19.dp))
+        Text(value.toString(), color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+        Text(label, color = Color.White, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium)
     }
 }
 
