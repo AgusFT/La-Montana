@@ -285,6 +285,7 @@ public class EntregaService {
  }
  private Repartidor repartidorActivo(UUID codigo){return jdbc.query("SELECT u.codigo_publico,concat_ws(' ',u.nombre,u.apellido),u.correo FROM lamontana.cuenta_repartidor cr JOIN lamontana.usuario u USING(id_usuario) JOIN lamontana.rol r USING(id_rol) WHERE u.codigo_publico=? AND cr.activa AND u.estado='ACTIVO' AND r.activo AND r.codigo IN ('EMPLEADO','ADMIN_ADMIN')",(r,n)->new Repartidor(r.getObject(1,UUID.class),r.getString(2),r.getString(3)),codigo).stream().findFirst().orElseThrow(()->conflicto("El rider elegido ya no está activo. Actualizá la lista."));}
  @Transactional public Validacion validar(UUID pedido,Validar in,String correo){return validar(pedido,in,correo,huella(List.of(pedido,"VALIDAR",in)),false,null);}
+ @Transactional public Validacion validarRetiro(UUID sucursal,UUID pedido,Validar in,String correo){return validar(pedido,in,correo,huella(List.of(pedido,"VALIDAR",in)),false,sucursal);}
  private Validacion validar(UUID pedido,Validar in,String correo,String hash,boolean rider,UUID retiro){
   bloquear();var p=detalleEntrega(pedido,correo,rider,retiro);var a=actor(correo);
   if(recuperar(in.operacion(),hash,p,a)){
