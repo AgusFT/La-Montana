@@ -87,9 +87,9 @@ internal fun mobileGuide(destination: MobileDestination, cashAccess: Boolean, ad
                 GuideStep("Buscá una entrega", "Combiná el filtro con el nombre del cliente o el número PED para encontrar un pedido.", "branch_search"),
                 GuideStep("Consultá el detalle", "Abrí una entrega para revisar el cliente, el saldo, la fecha y los cobros registrados.", "branch_example_action", "branch_orders_title")))
             BranchSection.CASH -> if (!cashAccess) null else MobileGuide("sucursal-caja", "Guía · Caja", listOf(
-                GuideStep("Efectivo de la sucursal", "El saldo principal muestra el efectivo acumulado. Las transferencias se muestran aparte y los avisos sin confirmar no aumentan los ingresos confirmados.", "cash_balance"),
+                GuideStep("Efectivo de la sucursal", "El saldo principal es el efectivo esperado ahora, acumulado desde el inicio de la caja. No se reinicia con Hoy, Ayer o 7 días. Debajo ves cuánto había al inicio del período, las entradas y salidas en efectivo y cuánto quedó al cierre. Las transferencias van aparte.", "cash_balance"),
                 GuideStep("Ingresos", "En Ingresos ves los cobros y rendiciones recibidas. Cada movimiento indica origen, importe y medio.", "cash_income"),
-                GuideStep("Egresos", "Egresos reúne los pagos, devoluciones y rendiciones que salieron de esta caja.", "cash_expense"),
+                GuideStep("Egresos", "Egresos reúne pagos, devoluciones y rendiciones. La transferencia real se hace en Mercado Pago o el banco; después registrás el egreso en Caja Web. En la app podés consultarlo, sin crear pagos desde el teléfono.", "cash_expense"),
                 GuideStep("Movimientos", "Acá consultás ingresos y egresos juntos, con su referencia, fecha y estado.", "cash_movements"),
                 GuideStep("Filtrá las fechas", "Usá Hoy, Ayer o 7 días para consultar los movimientos del período. Validaciones reúne los pendientes aunque sean anteriores.", "cash_period", "cash_tabs"),
                 GuideStep("Validaciones", "Revisá los ingresos informados que todavía requieren corroboración. Un comprobante sirve para consultar el aviso, pero la recepción se confirma en Mercado Pago, el banco o en efectivo.", "cash_validations"),

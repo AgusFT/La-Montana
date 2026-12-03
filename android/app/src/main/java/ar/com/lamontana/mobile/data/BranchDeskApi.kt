@@ -114,7 +114,8 @@ class BranchDeskApi(private val read: (String) -> String, private val post: (Str
             json.getJSONArray("movimientos").objects().map {
                 BranchCashMovement(it.getString("tipo"), it.getString("medio"), it.getString("importe"),
                     it.getString("fecha"), it.getString("actor"), it.optString("concepto"))
-            }, json.getInt("total"), json.getInt("pagina"), summary.getString("efectivoFinal"), summary.optString("transferenciasEgresos", "0.00"))
+            }, json.getInt("total"), json.getInt("pagina"), summary.getString("efectivoFinal"),
+            summary.optString("transferenciasEgresos", "0.00"), summary.getString("efectivoInicial"))
     }
 
     private fun base(branch: String) = "/api/operacion/sucursales/${uuid(branch)}/retiros"

@@ -49,9 +49,10 @@ internal fun BranchCashWorkspace(state: AppUiState, onLoad: (String, Int) -> Uni
         item {
             Card(Modifier.guideTarget("cash_balance"), colors = CardDefaults.cardColors(containerColor = Navy)) {
                 Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                    Text("Efectivo acumulado en caja", color = Color.White, fontSize = 14.sp)
+                    Text("Efectivo esperado ahora", color = Color.White, fontSize = 14.sp)
                     Text(if (guideStep != null) "$ 1.800,00 · EJEMPLO" else cash?.let { money(it.current) } ?: "Consultando…", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                    Text("Dinero confirmado · las transferencias se muestran aparte", color = Color.White, fontSize = 12.sp)
+                    Text("Saldo desde el inicio de esta caja. No se reinicia al cambiar el período; las transferencias van aparte.",
+                        color = Color.White, fontSize = 12.sp)
                 }
             }
         }
@@ -77,6 +78,21 @@ internal fun BranchCashWorkspace(state: AppUiState, onLoad: (String, Int) -> Uni
                     }
                 }
             }
+            if (cash != null || guideStep != null) item {
+                val opening = if (guideStep != null) "0.00" else cash!!.opening
+                val incoming = if (guideStep != null) "1800.00" else cash!!.incoming
+                val outgoing = if (guideStep != null) "0.00" else cash!!.outgoing
+                val closing = if (guideStep != null) "1800.00" else cash!!.closing
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("Efectivo · ${when (state.branchCashPeriod) { "AYER" -> "ayer"; "SEMANA" -> "últimos 7 días"; else -> "hoy" }}",
+                            fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("Al inicio ${money(opening)}  +  entradas ${money(incoming)}", fontSize = 12.sp)
+                        Text("−  salidas ${money(outgoing)}  =  al cierre ${money(closing)}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Sólo efectivo. Los cobros y pagos por transferencia se muestran en los movimientos del período.", fontSize = 11.sp)
+                    }
+                }
+            }
             if (guideStep == null) cash?.let { summary -> item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CashTotal("Ingresos confirmados", summary.incoming.toBigDecimal().add(summary.transfers.toBigDecimal()).toPlainString(), Green, Modifier.weight(1f))
@@ -86,9 +102,11 @@ internal fun BranchCashWorkspace(state: AppUiState, onLoad: (String, Int) -> Uni
         }
         item {
             Text(state.cashTab.title, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            Text(if (state.cashTab == CashTab.VALIDATIONS)
-                "Todos los ingresos por comprobar, incluidos los de fechas anteriores. Revisá Mercado Pago, el banco o el efectivo recibido antes de validar."
-                else "Los pendientes son avisos y no se suman al dinero confirmado. El historial completo está en la Web.", fontSize = 12.sp)
+            Text(when (state.cashTab) {
+                CashTab.VALIDATIONS -> "Todos los ingresos por comprobar, incluidos los de fechas anteriores. Revisá Mercado Pago, el banco o el efectivo recibido antes de validar."
+                CashTab.EXPENSE -> "Consultá los pagos y rendiciones registrados. El egreso se carga desde Caja Web después de entregar el efectivo o hacer la transferencia fuera de la app."
+                else -> "Los pendientes son avisos y no se suman al dinero confirmado. El historial completo está en la Web."
+            }, fontSize = 12.sp)
         }
         if (guideStep != null) item { BranchCashGuideExample(state.cashTab) }
         if (guideStep == null && ledger != null && ledger.entries.isEmpty()) item {

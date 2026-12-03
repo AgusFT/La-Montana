@@ -55,6 +55,7 @@ data class BranchCash(
     val transfers: String, val movements: List<BranchCashMovement>, val total: Int, val page: Int,
     val closing: String = current,
     val transferOut: String = "0.00",
+    val opening: String = "0.00",
 )
 
 enum class CashTab(val title: String, val query: String) {
