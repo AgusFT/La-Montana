@@ -120,15 +120,18 @@ public class CajaValidacionController {
     @GetMapping("/movimientos")
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public Pagina consultar(@PathVariable UUID sucursal,Principal p,@RequestParam(defaultValue="MOVIMIENTOS")String vista,
-        @RequestParam(required=false)LocalDate desde,@RequestParam(required=false)LocalDate hasta,@RequestParam(defaultValue="0")int pagina){
+        @RequestParam(required=false)LocalDate desde,@RequestParam(required=false)LocalDate hasta,@RequestParam(defaultValue="0")int pagina,
+        @RequestParam(defaultValue="false")boolean ciclo){
         var a=acceso(sucursal,p.getName());
         if(!List.of("INGRESOS","EGRESOS","MOVIMIENTOS","VALIDACIONES").contains(vista)||pagina<0||pagina>100000)throw error(HttpStatus.BAD_REQUEST,"Consulta de caja inválida.");
-        var periodo=caja.consultar(sucursal,p.getName(),desde,hasta,0,0);
+        var periodo=caja.consultar(sucursal,p.getName(),desde,hasta,0,0,ciclo);
         String filtro=" WHERE fecha<=?";var args=new ArrayList<Object>();args.add(sucursal);args.add(Timestamp.from(clock.instant()));
         if(vista.equals("VALIDACIONES"))filtro+=" AND estado='PENDIENTE'";
         else{
             var zona=ZoneId.of(periodo.zonaHoraria());filtro+=" AND fecha>=? AND fecha<?";
-            args.add(Timestamp.from(periodo.desde().atStartOfDay(zona).toInstant()));args.add(Timestamp.from(periodo.hasta().plusDays(1).atStartOfDay(zona).toInstant()));
+            args.add(ciclo&&periodo.ultimoCierre()!=null?Timestamp.from(periodo.ultimoCierre().plusNanos(1_000)):
+                Timestamp.from(periodo.desde().atStartOfDay(zona).toInstant()));
+            args.add(Timestamp.from(periodo.hasta().plusDays(1).atStartOfDay(zona).toInstant()));
             if(vista.equals("INGRESOS"))filtro+=" AND importe>0";
             if(vista.equals("EGRESOS"))filtro+=" AND importe<0";
         }

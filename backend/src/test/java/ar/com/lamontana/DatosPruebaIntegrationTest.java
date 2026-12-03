@@ -197,18 +197,29 @@ class DatosPruebaIntegrationTest {
             assertThat(get(encargado,caja+"/validaciones/REGISTRO/"+op+"/comprobante",200).get("tipo").asString()).isEqualTo("image/png");
             get(encargado,otra+"/egresos/"+op+"/comprobante",403);
             get(admin,otra+"/egresos/"+op+"/comprobante",404);
-            var arqueo=new ar.com.lamontana.caja.CajaController.NuevoArqueo(UUID.randomUUID(),"0",esperado.toPlainString(),"Conteo de prueba");
-            sendPoint(encargado,"POST",caja+"/arqueos",arqueo,204);
-            sendPoint(encargado,"POST",caja+"/arqueos",arqueo,204);
-            assertThat(jdbc.queryForObject("SELECT diferencia FROM lamontana.caja_arqueo WHERE id_operacion=?",BigDecimal.class,arqueo.operacion()))
-                .isEqualByComparingTo(esperado.negate());
-            assertThat(get(admin,caja,200).get("totalArqueos").asInt()).isEqualTo(1);
             var rendicion=new ar.com.lamontana.caja.CajaController.NuevoEgreso(UUID.randomUUID(),
                 ar.com.lamontana.caja.CajaService.Tipo.RENDICION,ar.com.lamontana.caja.CajaService.Medio.EFECTIVO,
                 "50","Administración","Rendición del día",null);
             sendPoint(admin,"POST",caja+"/egresos",rendicion,204);
+            var antesDelCierre=esperado.subtract(new BigDecimal("50"));
             assertThat(new BigDecimal(get(encargado,caja,200).get("resumen").get("efectivoActual").asString()))
-                .isEqualByComparingTo(esperado.subtract(new BigDecimal("50")));
+                .isEqualByComparingTo(antesDelCierre);
+            var arqueo=new ar.com.lamontana.caja.CajaController.NuevoArqueo(UUID.randomUUID(),"0",antesDelCierre.toPlainString(),"Conteo de prueba");
+            sendPoint(encargado,"POST",caja+"/arqueos",arqueo,204);
+            sendPoint(encargado,"POST",caja+"/arqueos",arqueo,204);
+            assertThat(jdbc.queryForObject("SELECT diferencia FROM lamontana.caja_arqueo WHERE id_operacion=?",BigDecimal.class,arqueo.operacion()))
+                .isEqualByComparingTo(antesDelCierre.negate());
+            var cerrado=get(admin,caja,200);
+            assertThat(cerrado.get("totalArqueos").asInt()).isEqualTo(1);
+            assertThat(cerrado.get("arqueos").get(0).get("cierraCaja").asBoolean()).isTrue();
+            assertThat(new BigDecimal(cerrado.get("resumen").get("efectivoActual").asString())).isEqualByComparingTo(BigDecimal.ZERO);
+            assertThat(new BigDecimal(cerrado.get("resumen").get("efectivoFinal").asString())).isEqualByComparingTo(BigDecimal.ZERO);
+            assertThat(new BigDecimal(cerrado.get("resumen").get("efectivoApartado").asString())).isEqualByComparingTo(antesDelCierre);
+            var ciclo=get(encargado,caja+"?ciclo=true",200);
+            assertThat(new BigDecimal(ciclo.get("resumen").get("efectivoInicial").asString())).isEqualByComparingTo(BigDecimal.ZERO);
+            assertThat(ciclo.get("movimientos").size()).isZero();
+            assertThat(get(encargado,caja+"/movimientos?vista=MOVIMIENTOS&ciclo=true",200).get("total").asLong()).isZero();
+            assertThat(get(admin,caja+"/movimientos?vista=MOVIMIENTOS",200).get("total").asLong()).isGreaterThan(0);
         } finally {limpiar(files);}
     }
 

@@ -36,8 +36,9 @@ public class CajaController {
     @GetMapping
     public CajaService.Vista consultar(@PathVariable UUID sucursal, Principal actor,
             @RequestParam(required=false) LocalDate desde, @RequestParam(required=false) LocalDate hasta,
-            @RequestParam(defaultValue="0") int pagina, @RequestParam(defaultValue="0") int paginaArqueos) {
-        return service.consultar(sucursal,actor.getName(),desde,hasta,pagina,paginaArqueos);
+            @RequestParam(defaultValue="0") int pagina, @RequestParam(defaultValue="0") int paginaArqueos,
+            @RequestParam(defaultValue="false") boolean ciclo) {
+        return service.consultar(sucursal,actor.getName(),desde,hasta,pagina,paginaArqueos,ciclo);
     }
 
     @PostMapping("/egresos")
