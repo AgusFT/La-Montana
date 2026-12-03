@@ -41,6 +41,7 @@ internal fun BranchDeskScreen(
     val locked = state.loading || state.branchUncertain
     val canSeeCash = state.branchId?.let { context?.canSeeCash(it, state.profile) } == true
     val sections = BranchSection.entries.filter { it != BranchSection.CASH || canSeeCash }
+    val guideStep = LocalGuideStep.current
     var menu by remember { mutableStateOf(false) }
     var query by remember(state.branchId, state.branchSection, state.branchQuery) { mutableStateOf(state.branchQuery) }
     BackHandler(enabled = state.branchUncertain) { /* Recuperar el registro antes de salir. */ }
@@ -70,7 +71,7 @@ internal fun BranchDeskScreen(
         Column(Modifier.padding(padding).fillMaxSize().padding(horizontal = 18.dp)) {
             Text("Mostrador de sucursal", color = Blue, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 16.dp))
-            Box {
+            Box(Modifier.guideTarget("branch_location")) {
                 if ((context?.branches?.size ?: 0) > 1) {
                     TextButton(enabled = !locked, contentPadding = PaddingValues(0.dp), onClick = { menu = true }) {
                         Text(branch?.name.orEmpty(), fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Ink)
@@ -94,26 +95,27 @@ internal fun BranchDeskScreen(
                     trailingIcon = { IconButton(enabled = !locked && branch != null,
                         onClick = { onLoad(state.branchSection, query, 0) }) { Icon(Icons.Default.Search, "Buscar pedido") } })
                 if (state.branchSection == BranchSection.DELIVERED) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.guideTarget("branch_delivered_period"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("HOY" to "Hoy", "SEMANA" to "7 días", "MES" to "Este mes").forEach { (key, label) ->
                             FilterChip(selected = state.branchDeliveredPeriod == key, onClick = { onDeliveredPeriod(key) }, enabled = !locked, label = { Text(label) })
                         }
                     }
                     Text("Según la fecha de entrega. Historial completo en la Web.", fontSize = 11.sp)
                 }
-                Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp).guideTarget("branch_orders_title"), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(state.branchSection.title, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Text("${state.branchPage.total} pedidos", fontSize = 13.sp)
+                    Text(if (guideStep != null) "Ejemplo de la guía" else "${state.branchPage.total} pedidos", fontSize = 13.sp)
                 }
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
-                    if (!state.loading && state.branchPage.orders.isEmpty()) item {
+                    if (guideStep != null) item { BranchGuideExample(state.branchSection) }
+                    if (guideStep == null && !state.loading && state.branchPage.orders.isEmpty()) item {
                         Text(if (state.branchQuery.isBlank()) "No hay pedidos en esta bandeja." else "No encontramos pedidos con esa búsqueda.",
                             modifier = Modifier.padding(vertical = 16.dp))
                     }
-                    items(state.branchPage.orders, key = { it.id }) { order ->
+                    items(if (guideStep == null) state.branchPage.orders else emptyList(), key = { it.id }) { order ->
                         BranchOrderCard(order, state.branchSection, !locked) { onOpen(order) }
                     }
-                    if (state.branchPage.total > 25) item {
+                    if (guideStep == null && state.branchPage.total > 25) item {
                         BranchPagination(state.branchPage.page, state.branchPage.total, !locked) {
                             onLoad(state.branchSection, state.branchQuery, it)
                         }
@@ -125,6 +127,44 @@ internal fun BranchDeskScreen(
     state.branchDetail?.let { detail -> BranchOrderDialog(detail, branch?.name.orEmpty(), state.loading,
         state.branchUncertain, state.error, state.message, onClose, onAction, onRetry,
         onRefresh = { onOpen(detail.order) }) }
+}
+
+@Composable
+private fun BranchGuideExample(section: BranchSection) {
+    Card(Modifier.fillMaxWidth().guideTarget("branch_example_card"),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFF7FAFF)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Blue), shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("EJEMPLO DE LA GUÍA · NO ES UN PEDIDO REAL", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Blue)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("PED-EJEMPLO", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(when (section) {
+                    BranchSection.READY -> "Para retirar"
+                    BranchSection.ARRIVING -> "En camino"
+                    else -> "Entregado"
+                }, fontSize = 12.sp, color = Green)
+            }
+            Text("Cliente de ejemplo")
+            if (section == BranchSection.READY) {
+                Column(Modifier.guideTarget("branch_example_balance")) {
+                    Text("Saldo pendiente", fontSize = 11.sp)
+                    Text("$ 1.800,00", fontWeight = FontWeight.Bold, fontSize = 21.sp)
+                }
+                Text("Medios habilitados: efectivo o transferencia verificada",
+                    Modifier.guideTarget("branch_example_payment"), fontSize = 12.sp, color = Blue)
+                Text("Pedí el código de entrega al abrir el pedido.", fontSize = 12.sp)
+            }
+            if (section == BranchSection.ARRIVING) Text("Comprobá que el paquete llegó físicamente.", fontSize = 12.sp)
+            if (section == BranchSection.DELIVERED) Text("Entrega registrada · detalle y cobros disponibles", fontSize = 12.sp)
+            Text(when (section) {
+                BranchSection.READY -> "Entregar / cobrar"
+                BranchSection.ARRIVING -> "Confirmar llegada"
+                else -> "Ver entrega"
+            }, Modifier.fillMaxWidth().guideTarget("branch_example_action")
+                .background(Blue, RoundedCornerShape(10.dp)).padding(12.dp),
+                color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
+    }
 }
 
 @Composable

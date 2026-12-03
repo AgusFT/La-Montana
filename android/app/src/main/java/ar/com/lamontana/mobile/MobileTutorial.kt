@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ar.com.lamontana.mobile.model.MobileDestination
 import ar.com.lamontana.mobile.model.PointSection
+import ar.com.lamontana.mobile.model.BranchSection
 import ar.com.lamontana.mobile.ui.Blue
 import ar.com.lamontana.mobile.ui.Ink
 import kotlin.math.roundToInt
@@ -36,7 +37,8 @@ import kotlin.math.roundToInt
 internal data class GuideStep(val title: String, val text: String, val target: String, val fallbackTarget: String? = null)
 internal data class MobileGuide(val key: String, val title: String, val steps: List<GuideStep>)
 internal fun mobileGuide(destination: MobileDestination, cashAccess: Boolean, admin: Boolean,
-    pointSection: PointSection = PointSection.READY): MobileGuide? {
+    pointSection: PointSection = PointSection.READY, branchSection: BranchSection = BranchSection.READY,
+    riderSection: RiderSection = RiderSection.CURRENT): MobileGuide? {
     val account = GuideStep("Tu espacio de trabajo", "Usá Actualizar para consultar novedades. El botón Ayuda vuelve a abrir esta guía cuando la necesites. Cerrá sesión al terminar si compartís el teléfono.", "header_actions")
     return when (destination) {
         MobileDestination.POINT -> when (pointSection) {
@@ -67,22 +69,55 @@ internal fun mobileGuide(destination: MobileDestination, cashAccess: Boolean, ad
                 GuideStep("Rendiciones", "En Rendiciones ves cuánto dinero del punto queda disponible para entregar a la imprenta y a qué destinatarios estás autorizado a rendir.", "finance_remittances"),
                 GuideStep("Informá una rendición", "Cuando entregues el dinero, elegí el importe, el destinatario y el método. Cargá los datos de la entrega y el comprobante si corresponde; la imprenta verificará después la recepción.", "finance_remittance_button", "finance_remittances")))
         }
-        MobileDestination.BRANCH -> {
-            val steps = mutableListOf(account,
-                GuideStep("Pedidos del mostrador", "Para retirar reúne los pedidos listos. Buscá por cliente o número PED. En camino muestra los pedidos que todavía están llegando a esta sucursal.", "branch_ready"),
-                GuideStep("Cobrar y entregar", "Abrí el pedido desde Para retirar, revisá el saldo y seguí las indicaciones. Confirmá un cobro sólo después de recibir el efectivo o verificar la transferencia.", "branch_search"),
-                GuideStep("Entregados por período", "Elegí Hoy, 7 días o Este mes en Entregados. El filtro usa la fecha real de entrega y se combina con la búsqueda. El historial completo está en la Web.", "branch_delivered"))
-            if (cashAccess) steps.addAll(listOf(
-                GuideStep("Caja ordenada", "En Caja, Ingresos y Egresos separan los movimientos. Movimientos muestra ambos. Cada registro indica origen, medio, referencia y estado.", "cash_tabs"),
-                GuideStep("Validar lo recibido", "En Caja → Validaciones aparecen los ingresos pendientes. Abrí el detalle y el comprobante; corroborá el dinero en Mercado Pago, el banco o en efectivo antes de confirmar.", "cash_validations"),
-                GuideStep("Si se corta la conexión", "En Caja, si no se pudo confirmar la respuesta al guardar, usá Recuperar esta validación. Se recupera el mismo registro para evitar duplicados.", "cash_tabs")))
-            if (admin) steps.add(GuideStep("Historial y gestión", "La Web conserva las consultas completas, los arqueos y la configuración. Mobile permite resolver las tareas habituales del mostrador sin perder su registro.", "header_actions"))
-            MobileGuide("sucursal-${if (cashAccess) "caja" else "entregas"}", "Guía de sucursal", steps)
+        MobileDestination.BRANCH -> when (branchSection) {
+            BranchSection.READY -> MobileGuide("sucursal-para-retirar", "Guía · Para retirar", listOf(
+                GuideStep("Pedidos del mostrador", "Acá están los pedidos listos en esta sucursal. Tocá el nombre de arriba para cambiar de sucursal si tenés acceso a más de una.", "branch_location"),
+                GuideStep("Encontrá el pedido", "Buscá por cliente o número PED y abrí la tarjeta para consultar el saldo y la situación de entrega.", "branch_search"),
+                GuideStep("Revisá el saldo", "El pedido de ejemplo muestra un saldo. Si ya está pago, sólo corresponde confirmar la entrega; si falta cobrar, elegí el medio habilitado.", "branch_example_balance", "branch_orders_title"),
+                GuideStep("Cobrá si corresponde", "Para efectivo, confirmá sólo cuando recibas el dinero. Para transferencia, corroborá la acreditación en la cuenta de la sucursal antes de registrarla.", "branch_example_payment", "branch_orders_title"),
+                GuideStep("Confirmá la entrega", "Abrí el pedido y solicitá el código de entrega cuando corresponda. Verificá a la persona, marcá la confirmación y registrá la entrega.", "branch_example_action", "branch_orders_title")))
+            BranchSection.ARRIVING -> MobileGuide("sucursal-en-camino", "Guía · En camino", listOf(
+                GuideStep("Pedidos en camino", "Esta bandeja reúne los pedidos enviados a la sucursal que todavía necesitan confirmar su llegada física.", "branch_orders_title"),
+                GuideStep("Identificá el pedido", "Buscá por cliente o número PED y compará los datos con el paquete que dejó el repartidor.", "branch_search"),
+                GuideStep("Verificá lo recibido", "Abrí el pedido de ejemplo y comprobá que haya llegado realmente a la sucursal. Si todavía no llegó, no registres la llegada.", "branch_example_card", "branch_orders_title"),
+                GuideStep("Confirmá la llegada", "Cuando lo tengas físicamente, marcá la confirmación y tocá Confirmar llegada. El pedido pasará a Para retirar.", "branch_example_action", "branch_orders_title")))
+            BranchSection.DELIVERED -> MobileGuide("sucursal-entregados", "Guía · Entregados", listOf(
+                GuideStep("Entregas de la sucursal", "Acá consultás los pedidos entregados. Los datos completos y el historial más amplio se encuentran en la Web.", "branch_orders_title"),
+                GuideStep("Elegí el período", "Filtrá por Hoy, 7 días o Este mes según la fecha real de entrega.", "branch_delivered_period"),
+                GuideStep("Buscá una entrega", "Combiná el filtro con el nombre del cliente o el número PED para encontrar un pedido.", "branch_search"),
+                GuideStep("Consultá el detalle", "Abrí una entrega para revisar el cliente, el saldo, la fecha y los cobros registrados.", "branch_example_action", "branch_orders_title")))
+            BranchSection.CASH -> if (!cashAccess) null else MobileGuide("sucursal-caja", "Guía · Caja", listOf(
+                GuideStep("Efectivo de la sucursal", "El saldo principal muestra el efectivo acumulado. Las transferencias se muestran aparte y los avisos sin confirmar no aumentan los ingresos confirmados.", "cash_balance"),
+                GuideStep("Ingresos", "En Ingresos ves los cobros y rendiciones recibidas. Cada movimiento indica origen, importe y medio.", "cash_income"),
+                GuideStep("Egresos", "Egresos reúne los pagos, devoluciones y rendiciones que salieron de esta caja.", "cash_expense"),
+                GuideStep("Movimientos", "Acá consultás ingresos y egresos juntos, con su referencia, fecha y estado.", "cash_movements"),
+                GuideStep("Filtrá las fechas", "Usá Hoy, Ayer o 7 días para consultar los movimientos del período. Validaciones reúne los pendientes aunque sean anteriores.", "cash_period", "cash_tabs"),
+                GuideStep("Validaciones", "Revisá los ingresos informados que todavía requieren corroboración. Un comprobante sirve para consultar el aviso, pero la recepción se confirma en Mercado Pago, el banco o en efectivo.", "cash_validations"),
+                GuideStep("Abrí el aviso", "El movimiento de ejemplo indica de qué punto vino, el importe, el medio y la referencia. Abrilo para revisar el comprobante y los datos.", "cash_example_entry", "cash_validations"),
+                GuideStep("Confirmá o rechazá", "Corroborá que llegó el dinero antes de confirmar. Si no llegó, registrá el rechazo y su motivo. En una rendición, debe validar otra persona distinta de quien la informó.", "cash_example_action", "cash_validations")))
         }
-        MobileDestination.RIDER -> MobileGuide("rider", "Guía del repartidor", listOf(account,
-            GuideStep("Revisar el recorrido", "Abrí el recorrido asignado y revisá los pedidos y sus destinos antes de salir. Los estados se comparten con las sucursales y los puntos.", "rider_current"),
-            GuideStep("Registrar cada parada", "Entrá al pedido de la parada y elegí la acción que corresponda. Confirmá sólo lo que efectivamente ocurrió; si no pudiste entregar, registrá el intento y su motivo.", "rider_current"),
-            GuideStep("Entregar en un punto", "En Puntos, presentá los pedidos al responsable para que pueda confirmar la recepción. Actualizá el recorrido para consultar los estados.", "rider_points")))
+        MobileDestination.RIDER -> when (riderSection) {
+            RiderSection.CURRENT -> MobileGuide("rider-actuales", "Guía · Repartos actuales", listOf(
+                GuideStep("Tu jornada", "La tarjeta superior resume pedidos pendientes, entregas a domicilio y entregados hoy. Actualizá para ver nuevos cambios.", "rider_summary"),
+                GuideStep("Encontrá una parada", "Buscá por cliente, destino o número PED para ubicar un pedido del recorrido.", "rider_search"),
+                GuideStep("Abrí la próxima parada", "Las tarjetas muestran el destino y los pedidos. Abrí la parada que te toca para ver qué acción corresponde.", "rider_example_stop", "rider_list_title"),
+                GuideStep("Registrá lo que ocurrió", "En una entrega a domicilio, pedí el código de ocho caracteres. Confirmá la entrega sólo al dejar el pedido; si no hay receptor, registrá Cliente ausente.", "rider_example_action", "rider_list_title")))
+            RiderSection.POINTS -> MobileGuide("rider-puntos", "Guía · Puntos y sucursales", listOf(
+                GuideStep("Paradas de puntos", "Acá ves las paradas en puntos de entrega y sucursales. Cada tarjeta indica el destino y los pedidos asociados.", "rider_list_title"),
+                GuideStep("Encontrá un destino", "Buscá el punto, sucursal, cliente o pedido antes de salir hacia la parada.", "rider_search"),
+                GuideStep("Presentá los pedidos", "Al llegar al punto, abrí la parada y marcá los pedidos que efectivamente dejaste con el responsable.", "rider_example_stop", "rider_list_title"),
+                GuideStep("Esperá la recepción", "Tocá Confirmar que los dejé para registrar la presentación. El punto confirma después la recepción física; una sucursal confirma su propia llegada.", "rider_example_action", "rider_list_title")))
+            RiderSection.HOME -> MobileGuide("rider-domicilio", "Guía · A domicilio", listOf(
+                GuideStep("Entregas a domicilio", "Esta vista reúne los pedidos que tenés que llevar a la dirección del cliente.", "rider_list_title"),
+                GuideStep("Buscá la dirección", "Usá la búsqueda y revisá la dirección antes de iniciar la parada.", "rider_search"),
+                GuideStep("Pedí el código", "Al llegar, abrí la parada y solicitá al receptor el código de entrega de ocho caracteres.", "rider_example_code", "rider_example_stop"),
+                GuideStep("Confirmá o registrá ausencia", "Confirmá la entrega sólo si dejaste el pedido. Si no encontraste a nadie, marcá Cliente ausente; el pedido podrá reintentarse según su estado.", "rider_example_action", "rider_example_stop")))
+            RiderSection.DELIVERED -> MobileGuide("rider-entregados", "Guía · Entregados", listOf(
+                GuideStep("Entregas de hoy", "Acá se muestran las paradas cuya entrega o recepción quedó confirmada hoy.", "rider_list_title"),
+                GuideStep("Encontrá una entrega", "Buscá por pedido, cliente o destino para consultar una parada completada.", "rider_search"),
+                GuideStep("Leé la tarjeta", "La parada de ejemplo muestra el destino, el pedido y el estado final.", "rider_example_stop", "rider_list_title"),
+                GuideStep("Consultá el detalle", "Abrí Ver detalle para revisar qué pedidos quedaron confirmados. Esta vista es de consulta; el historial completo está en la Web.", "rider_example_action", "rider_list_title")))
+        }
         MobileDestination.PRINTERS, MobileDestination.PAUSES -> MobileGuide("administracion", "Guía de administración", listOf(account,
             GuideStep("Cambiar de herramienta", "El menú de administración permite entrar al mostrador, las impresoras y la disponibilidad. Las opciones dependen de tu cuenta.", "admin_menu"),
             GuideStep("Impresoras", "En Impresoras, consultá el estado de cada equipo antes de cambiarlo. Confirmá sólo la situación que verificaste.", "admin_search"),
@@ -111,23 +146,33 @@ internal fun Modifier.guideTarget(id: String): Modifier = composed {
 internal fun MobileTutorialHost(state: AppUiState, onNavigate: (GuideStep) -> Unit, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val guide = mobileGuide(state.destination, state.branchContext?.canSeeCash(state.branchId.orEmpty(), state.profile) == true,
-        state.profile?.rol == "ADMIN_ADMIN", state.pointSection)
+        state.profile?.rol == "ADMIN_ADMIN", state.pointSection, state.branchSection, state.riderSection)
     val prefs = remember { context.getSharedPreferences("mobile-help", android.content.Context.MODE_PRIVATE) }
     val account = state.profile?.correo.orEmpty()
     val accountKey = remember(account) { java.security.MessageDigest.getInstance("SHA-256").digest(account.toByteArray()).joinToString("") { "%02x".format(it) } }
     val key = "$accountKey:${guide?.key}:v1"
     val firstPointGuideKey = "$accountKey:punto:v1"
+    val firstBranchGuideKey = "$accountKey:sucursal-onboarding:v1"
+    val firstRiderGuideKey = "$accountKey:rider:v1"
     var show by remember(key) { mutableStateOf(false) }
     var step by remember(key) { mutableIntStateOf(prefs.getInt("$key:step", 0)) }
     // Ofrecer una sola vez; se puede reabrir siempre desde Ayuda.
     LaunchedEffect(key, state.loading, state.branchContext) {
         val ready = state.destination != MobileDestination.BRANCH || state.branchContext != null
-        val offered = prefs.getBoolean(if (state.destination == MobileDestination.POINT) firstPointGuideKey else key, false)
+        val offered = when (state.destination) {
+            MobileDestination.POINT -> prefs.getBoolean(firstPointGuideKey, false)
+            MobileDestination.RIDER -> prefs.getBoolean(firstRiderGuideKey, false)
+            MobileDestination.BRANCH -> prefs.getBoolean(firstBranchGuideKey, false) ||
+                prefs.getBoolean("$accountKey:sucursal-caja:v1", false) || prefs.getBoolean("$accountKey:sucursal-entregas:v1", false)
+            else -> prefs.getBoolean(key, false)
+        }
         if (guide != null && ready && !state.loading && !offered) show = true
     }
     fun close() {
         val editor = prefs.edit().putBoolean(key, true).putInt("$key:step", step)
         if (state.destination == MobileDestination.POINT) editor.putBoolean(firstPointGuideKey, true)
+        if (state.destination == MobileDestination.BRANCH) editor.putBoolean(firstBranchGuideKey, true)
+        if (state.destination == MobileDestination.RIDER) editor.putBoolean(firstRiderGuideKey, true)
         editor.apply()
         show = false
     }

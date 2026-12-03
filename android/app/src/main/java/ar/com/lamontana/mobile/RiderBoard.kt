@@ -5,7 +5,7 @@ import ar.com.lamontana.mobile.model.RiderRoute
 import java.time.Instant
 
 internal enum class StopType { POINT, HOME, BRANCH }
-internal enum class RiderSection(val title: String) {
+enum class RiderSection(val title: String) {
     CURRENT("Actuales"), POINTS("Puntos"), HOME("A domicilio"), DELIVERED("Entregados")
 }
 internal data class RiderStop(

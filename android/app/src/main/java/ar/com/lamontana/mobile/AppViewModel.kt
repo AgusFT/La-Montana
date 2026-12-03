@@ -47,6 +47,7 @@ data class AppUiState(
     val pointDetail: PointOrderDetail? = null,
     val validatedPointCode: String? = null,
     val riderRoutes: List<RiderRoute> = emptyList(),
+    val riderSection: RiderSection = RiderSection.CURRENT,
     val branchContext: BranchContext? = null,
     val branchId: String? = null,
     val branchSection: BranchSection = BranchSection.READY,
@@ -319,6 +320,10 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
 
     fun refreshRider() = request({ api.riderRoutes() }) {
         mutableState.value = state.value.copy(riderRoutes = it)
+    }
+
+    fun selectRiderSection(section: RiderSection) {
+        if (!state.value.loading) mutableState.value = state.value.copy(riderSection = section)
     }
 
     fun presentRiderOrders(routeId: String, ids: Set<String>) {

@@ -2,6 +2,7 @@ package ar.com.lamontana.mobile
 
 import android.content.Intent
 import android.util.Base64
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -14,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -42,12 +44,13 @@ internal fun BranchCashWorkspace(state: AppUiState, onLoad: (String, Int) -> Uni
     val cash = state.branchCash
     val ledger = state.cashLedger
     val enabled = !state.loading && !state.branchUncertain
+    val guideStep = LocalGuideStep.current
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = Navy)) {
+            Card(Modifier.guideTarget("cash_balance"), colors = CardDefaults.cardColors(containerColor = Navy)) {
                 Column(Modifier.fillMaxWidth().padding(18.dp)) {
                     Text("Efectivo acumulado en caja", color = Color.White, fontSize = 14.sp)
-                    Text(cash?.let { money(it.current) } ?: "Consultando…", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    Text(if (guideStep != null) "$ 1.800,00 · EJEMPLO" else cash?.let { money(it.current) } ?: "Consultando…", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                     Text("Dinero confirmado · las transferencias se muestran aparte", color = Color.White, fontSize = 12.sp)
                 }
             }
@@ -55,21 +58,26 @@ internal fun BranchCashWorkspace(state: AppUiState, onLoad: (String, Int) -> Uni
         item {
             Column(Modifier.guideTarget("cash_tabs")) {
                 CashTab.entries.chunked(2).forEach { pair -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pair.forEach { tab -> FilterChip(modifier = Modifier.weight(1f).then(if (tab == CashTab.VALIDATIONS) Modifier.guideTarget("cash_validations") else Modifier), selected = state.cashTab == tab, enabled = enabled,
+                    pair.forEach { tab -> FilterChip(modifier = Modifier.weight(1f).guideTarget(when (tab) {
+                        CashTab.INCOME -> "cash_income"
+                        CashTab.EXPENSE -> "cash_expense"
+                        CashTab.MOVEMENTS -> "cash_movements"
+                        CashTab.VALIDATIONS -> "cash_validations"
+                    }), selected = state.cashTab == tab, enabled = enabled,
                         onClick = { onTab(tab) }, label = { Text(if (tab == CashTab.VALIDATIONS) "${tab.title} (${ledger?.pending ?: "…"})" else tab.title) }) }
                 } }
             }
         }
         if (state.cashTab != CashTab.VALIDATIONS) {
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.guideTarget("cash_period"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("HOY" to "Hoy", "AYER" to "Ayer", "SEMANA" to "7 días").forEach { (key, label) ->
                         FilterChip(selected = state.branchCashPeriod == key, enabled = enabled,
                             onClick = { onLoad(key, 0) }, label = { Text(label) })
                     }
                 }
             }
-            cash?.let { summary -> item {
+            if (guideStep == null) cash?.let { summary -> item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CashTotal("Ingresos confirmados", summary.incoming.toBigDecimal().add(summary.transfers.toBigDecimal()).toPlainString(), Green, Modifier.weight(1f))
                     CashTotal("Egresos confirmados", summary.outgoing.toBigDecimal().add(summary.transferOut.toBigDecimal()).toPlainString(), Color(0xFFB3261E), Modifier.weight(1f))
@@ -82,13 +90,14 @@ internal fun BranchCashWorkspace(state: AppUiState, onLoad: (String, Int) -> Uni
                 "Todos los ingresos por comprobar, incluidos los de fechas anteriores. Revisá Mercado Pago, el banco o el efectivo recibido antes de validar."
                 else "Los pendientes son avisos y no se suman al dinero confirmado. El historial completo está en la Web.", fontSize = 12.sp)
         }
-        if (ledger != null && ledger.entries.isEmpty()) item {
+        if (guideStep != null) item { BranchCashGuideExample(state.cashTab) }
+        if (guideStep == null && ledger != null && ledger.entries.isEmpty()) item {
             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                 Text(if (state.cashTab == CashTab.VALIDATIONS) "Todo al día. No hay ingresos pendientes de validación."
                     else "No hay movimientos en este período.", Modifier.fillMaxWidth().padding(20.dp))
             }
         }
-        items(ledger?.entries.orEmpty(), key = { it.kind + it.id }) { entry ->
+        items(if (guideStep == null) ledger?.entries.orEmpty() else emptyList(), key = { it.kind + it.id }) { entry ->
             Card(onClick = { onOpen(entry) }, enabled = enabled, colors = CardDefaults.cardColors(containerColor = Color.White)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(cashTitle(entry), fontWeight = FontWeight.Bold)
@@ -103,17 +112,43 @@ internal fun BranchCashWorkspace(state: AppUiState, onLoad: (String, Int) -> Uni
                 }
             }
         }
-        if (ledger != null && ledger.total > 25) item {
+        if (guideStep == null && ledger != null && ledger.total > 25) item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(enabled = enabled && ledger.page > 0, onClick = { onLoad(state.branchCashPeriod, ledger.page - 1) }) { Text("Anterior") }
                 Text("${ledger.page + 1} / ${(ledger.total + 24) / 25}")
                 TextButton(enabled = enabled && (ledger.page + 1) * 25 < ledger.total, onClick = { onLoad(state.branchCashPeriod, ledger.page + 1) }) { Text("Siguiente") }
             }
         }
-        if (!state.loading && ledger == null) item { OutlinedButton(onClick = { onLoad(state.branchCashPeriod, 0) }) { Text("Volver a consultar") } }
+        if (guideStep == null && !state.loading && ledger == null) item { OutlinedButton(onClick = { onLoad(state.branchCashPeriod, 0) }) { Text("Volver a consultar") } }
     }
     state.cashDetail?.let { entry ->
         CashEntryDialog(entry, state, onOpen, onEvidence, onValidate, onRetry)
+    }
+}
+
+@Composable
+private fun BranchCashGuideExample(tab: CashTab) {
+    Card(Modifier.fillMaxWidth().guideTarget("cash_example_entry"),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFF7FAFF)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Blue)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text("EJEMPLO DE LA GUÍA · NO ES UN MOVIMIENTO REAL", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Blue)
+            Text(when (tab) {
+                CashTab.INCOME -> "Rendición de Punto Palermo"
+                CashTab.EXPENSE -> "Pago a proveedor"
+                CashTab.MOVEMENTS -> "Rendición de Punto Palermo"
+                CashTab.VALIDATIONS -> "Rendición de Punto Palermo · Por validar"
+            }, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text(if (tab == CashTab.EXPENSE) "− $ 850,00" else "+ $ 1.000,00",
+                color = if (tab == CashTab.EXPENSE) Color(0xFFB3261E) else Green,
+                fontWeight = FontWeight.Bold, fontSize = 22.sp)
+            Text("Transferencia · Referencia 12345678 · Hoy, 10:30", fontSize = 12.sp)
+            if (tab == CashTab.VALIDATIONS) Text("Comprobante informado. Verificá la acreditación en la cuenta antes de confirmar.", fontSize = 12.sp)
+            Text(if (tab == CashTab.VALIDATIONS) "Ver comprobante · Confirmar o rechazar recepción"
+                else "Ver detalle", Modifier.fillMaxWidth().guideTarget("cash_example_action")
+                .background(Blue, RoundedCornerShape(10.dp)).padding(12.dp),
+                color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        }
     }
 }
 

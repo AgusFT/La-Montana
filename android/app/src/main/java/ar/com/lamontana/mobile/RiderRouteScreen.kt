@@ -44,7 +44,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,20 +67,16 @@ internal fun RiderDesk(
     onPresent: (String, Set<String>) -> Unit,
     onAction: (RiderOrder, String, String) -> Unit,
     onLogout: () -> Unit,
+    onSectionChange: (RiderSection) -> Unit = {},
 ) {
     var stopKey by remember { mutableStateOf<String?>(null) }
-    var section by rememberSaveable { mutableStateOf(RiderSection.CURRENT) }
-    val guideStep = LocalGuideStep.current
-    androidx.compose.runtime.LaunchedEffect(guideStep?.target) {
-        if (guideStep?.target == "rider_points") section = RiderSection.POINTS
-        else if (guideStep?.target == "rider_current") section = RiderSection.CURRENT
-    }
+    val section = state.riderSection
     val board = remember(state.riderRoutes) { riderBoard(state.riderRoutes) }
     val open = (board.pending + board.delivered).firstOrNull { it.key == stopKey }
     RiderRouteScreen(
         board = board,
         section = section,
-        onSectionChange = { section = it },
+        onSectionChange = onSectionChange,
         onOpenStop = { stopKey = it.key },
         onRefresh = onRefresh,
         onLogout = onLogout,
@@ -111,8 +106,9 @@ internal fun RiderRouteScreen(
     error: String? = null,
     message: String? = null,
 ) {
-    var query by rememberSaveable(section) { mutableStateOf("") }
+    var query by androidx.compose.runtime.saveable.rememberSaveable(section) { mutableStateOf("") }
     val stops = board.stops(section, query)
+    val guideStep = LocalGuideStep.current?.target
     Scaffold(
         containerColor = Canvas,
         topBar = { MobileHeader("REPARTO", onRefresh, onLogout, loading) },
@@ -142,17 +138,18 @@ internal fun RiderRouteScreen(
                     if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
                     RouteSummary(board)
                     OutlinedTextField(value = query, onValueChange = { query = it.take(160) }, singleLine = true,
-                        modifier = Modifier.fillMaxWidth().padding(top = 14.dp), leadingIcon = { Icon(Icons.Default.Search, null) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 14.dp).guideTarget("rider_search"), leadingIcon = { Icon(Icons.Default.Search, null) },
                         label = { Text("Cliente, destino o PED-156") })
                     Text(if (section == RiderSection.POINTS) "Puntos y sucursales" else if (section == RiderSection.DELIVERED) "Entregados hoy" else section.title,
-                        fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp))
+                        fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp).guideTarget("rider_list_title"))
                     Text(if (section == RiderSection.DELIVERED) "Recepciones y entregas confirmadas hoy." else "Pendientes, incluidos los de días anteriores.",
                         fontSize = 12.sp, color = Color(0xFF5D7187), modifier = Modifier.padding(top = 4.dp))
                     Text("${stops.size} paradas · ${stops.sumOf { it.orders.size }} pedidos", fontSize = 12.sp,
                         modifier = Modifier.padding(top = 5.dp, bottom = 12.dp))
                 }
-                items(stops, key = { it.key }) { stop -> RiderStopCard(stop, onOpenStop, loading) }
-                if (stops.isEmpty() && !loading && error == null) item {
+                if (guideStep != null) item { RiderGuideExample(section, guideStep) }
+                else items(stops, key = { it.key }) { stop -> RiderStopCard(stop, onOpenStop, loading) }
+                if (guideStep == null && stops.isEmpty() && !loading && error == null) item {
                     Text(if (query.isNotBlank()) "No encontramos paradas con esa búsqueda." else when (section) {
                         RiderSection.CURRENT -> "No tenés paradas pendientes."
                         RiderSection.POINTS -> "No tenés puntos ni sucursales pendientes."
@@ -168,7 +165,7 @@ internal fun RiderRouteScreen(
 @Composable
 private fun RouteSummary(board: RiderBoard) {
     Card(
-        Modifier.fillMaxWidth().padding(top = 18.dp),
+        Modifier.fillMaxWidth().padding(top = 18.dp).guideTarget("rider_summary"),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = Blue),
     ) {
@@ -181,6 +178,44 @@ private fun RouteSummary(board: RiderBoard) {
                 SummaryValue(board.homeOrders.toString(), "a domicilio")
                 SummaryValue(board.deliveredOrders.toString(), "entregados hoy")
             }
+        }
+    }
+}
+
+@Composable
+private fun RiderGuideExample(section: RiderSection, step: String) {
+    Card(Modifier.fillMaxWidth().guideTarget("rider_example_stop"),
+        shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFF7FAFF)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Blue)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("EJEMPLO DE LA GUÍA · NO ES UNA PARADA REAL", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Blue)
+            Text(when (section) {
+                RiderSection.CURRENT -> "Parada 1 · entrega de ejemplo"
+                RiderSection.POINTS -> "Parada 1 · Punto de ejemplo"
+                RiderSection.HOME -> "Parada 1 · cliente de ejemplo"
+                RiderSection.DELIVERED -> "Parada completada · ejemplo"
+            }, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text(if (section == RiderSection.POINTS) "Av. Acoyte 550 · PED-EJEMPLO" else "Av. Rivadavia 8500 · PED-EJEMPLO",
+                fontSize = 12.sp, color = Color(0xFF52677E))
+            if (section == RiderSection.HOME || section == RiderSection.CURRENT && step == "rider_example_action") {
+                Column(Modifier.guideTarget("rider_example_code"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Código de entrega", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("AB12CD34", Modifier.fillMaxWidth().then(Modifier.guideTarget("rider_code_value"))
+                        .background(Color.White, RoundedCornerShape(8.dp)).padding(10.dp))
+                }
+            }
+            if (section == RiderSection.POINTS && step == "rider_example_action") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = true, onCheckedChange = null, enabled = false)
+                    Text("PED-EJEMPLO · marcado como presentado", fontSize = 12.sp)
+                }
+            }
+            Text(when (section) {
+                RiderSection.CURRENT, RiderSection.HOME -> "Confirmar entrega · o Cliente ausente"
+                RiderSection.POINTS -> "Confirmar que los dejé (1)"
+                RiderSection.DELIVERED -> "Ver detalle"
+            }, Modifier.fillMaxWidth().guideTarget("rider_example_action").background(Blue, RoundedCornerShape(10.dp))
+                .padding(12.dp), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
     }
 }

@@ -1,6 +1,7 @@
 package ar.com.lamontana.mobile
 import ar.com.lamontana.mobile.model.MobileDestination
 import ar.com.lamontana.mobile.model.PointSection
+import ar.com.lamontana.mobile.model.BranchSection
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -14,9 +15,9 @@ class MobileTutorialTest {
     @Test fun deliveryOnlyAccountsDoNotGetCashInstructions() {
         val counter=mobileGuide(MobileDestination.BRANCH,false,false)!!
         val manager=mobileGuide(MobileDestination.BRANCH,true,false)!!
-        assertNotEquals(counter.key,manager.key)
-        assertFalse(counter.steps.any{it.title.contains("Caja")||it.title.contains("Validar")})
-        assertTrue(manager.steps.any{it.title.contains("Validar")})
+        assertEquals(counter.key,manager.key)
+        assertNull(mobileGuide(MobileDestination.BRANCH,false,false, branchSection=BranchSection.CASH))
+        assertTrue(mobileGuide(MobileDestination.BRANCH,true,false, branchSection=BranchSection.CASH)!!.steps.any{it.title.contains("Validaciones")})
     }
     @Test fun pointHelpIsSpecificToTheSelectedScreen() {
         val guides = PointSection.entries.associateWith { mobileGuide(MobileDestination.POINT, true, false, it)!! }
@@ -30,5 +31,28 @@ class MobileTutorialTest {
         assertTrue(guides.getValue(PointSection.FINANCE).steps.any { it.target == "finance_outgoing" })
         assertTrue(guides.getValue(PointSection.FINANCE).steps.any { it.target == "finance_remittances" })
         assertTrue(guides.getValue(PointSection.ARRIVING).steps.none { it.target.startsWith("finance_") })
+    }
+    @Test fun branchHelpFollowsTheSelectedView() {
+        val guides = BranchSection.entries.associateWith {
+            mobileGuide(MobileDestination.BRANCH, true, false, branchSection=it)!!
+        }
+        assertEquals(4, guides.values.map { it.key }.distinct().size)
+        assertTrue(guides.getValue(BranchSection.READY).steps.any { it.target == "branch_example_payment" })
+        assertTrue(guides.getValue(BranchSection.ARRIVING).steps.any { it.text.contains("físicamente") })
+        assertTrue(guides.getValue(BranchSection.DELIVERED).steps.any { it.target == "branch_delivered_period" })
+        assertTrue(guides.getValue(BranchSection.CASH).steps.any { it.target == "cash_validations" })
+        assertTrue(guides.getValue(BranchSection.CASH).steps.any { it.target == "cash_example_action" })
+        assertTrue(guides.values.all { it.steps.size >= 4 })
+    }
+    @Test fun riderHelpFollowsTheSelectedView() {
+        val guides = RiderSection.entries.associateWith {
+            mobileGuide(MobileDestination.RIDER, false, false, riderSection=it)!!
+        }
+        assertEquals(4, guides.values.map { it.key }.distinct().size)
+        assertTrue(guides.getValue(RiderSection.CURRENT).steps.any { it.target == "rider_summary" })
+        assertTrue(guides.getValue(RiderSection.POINTS).steps.any { it.text.contains("recepción física") })
+        assertTrue(guides.getValue(RiderSection.HOME).steps.any { it.target == "rider_example_code" })
+        assertTrue(guides.getValue(RiderSection.DELIVERED).steps.any { it.text.contains("historial completo") })
+        assertTrue(guides.values.all { it.steps.size >= 4 })
     }
 }

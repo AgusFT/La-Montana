@@ -137,11 +137,16 @@ fun LaMontanaApp(vm: AppViewModel = viewModel()) {
                     }
                 }
             }
-            "branch_ready", "branch_search" -> if (state.branchSection != BranchSection.READY) vm.loadBranchOrders(BranchSection.READY, "", 0)
-            "branch_delivered" -> if (state.branchSection != BranchSection.DELIVERED) vm.loadBranchOrders(BranchSection.DELIVERED, "", 0)
-            "cash_tabs", "cash_validations" -> {
-                if (state.branchSection != BranchSection.CASH) vm.loadBranchOrders(BranchSection.CASH, "", 0)
-                else if (step.target == "cash_validations" && state.cashTab != CashTab.VALIDATIONS) vm.selectCashTab(CashTab.VALIDATIONS)
+            "cash_income", "cash_expense", "cash_movements", "cash_validations" -> {
+                if (state.branchSection == BranchSection.CASH) {
+                    val tab = when (step.target) {
+                        "cash_income" -> CashTab.INCOME
+                        "cash_expense" -> CashTab.EXPENSE
+                        "cash_movements" -> CashTab.MOVEMENTS
+                        else -> CashTab.VALIDATIONS
+                    }
+                    if (state.cashTab != tab) vm.selectCashTab(tab)
+                }
             }
             "admin_search" -> {
                 val section = if (step.title == "Impresoras") AdminSection.PRINTERS else AdminSection.PAUSES
@@ -159,7 +164,7 @@ fun LaMontanaApp(vm: AppViewModel = viewModel()) {
             vm::selectDeliveredPeriod,
             vm::selectMovementDirection,
         )
-        MobileDestination.RIDER -> RiderDesk(state, vm::refreshRider, vm::presentRiderOrders, vm::riderAction, vm::logout)
+        MobileDestination.RIDER -> RiderDesk(state, vm::refreshRider, vm::presentRiderOrders, vm::riderAction, vm::logout, vm::selectRiderSection)
         MobileDestination.BRANCH -> BranchDeskScreen(
             state = state, onRefresh = vm::refreshBranch, onSelectBranch = vm::selectBranch,
             onLoad = vm::loadBranchOrders, onOpen = vm::openBranchOrder, onClose = vm::closeBranchOrder,
