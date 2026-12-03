@@ -121,14 +121,19 @@ fun LaMontanaApp(vm: AppViewModel = viewModel()) {
     }
     MobileTutorialHost(state, onNavigate = { step ->
         when (step.target) {
-            "point_arriving" -> if (state.pointSection != PointSection.ARRIVING) vm.loadPointOrders(PointSection.ARRIVING, "", 0)
-            "point_search", "point_ready" -> if (state.pointSection != PointSection.READY) vm.loadPointOrders(PointSection.READY, "", 0)
-            "point_delivered" -> if (state.pointSection != PointSection.DELIVERED) vm.loadPointOrders(PointSection.DELIVERED, "", 0)
-            "finance_collections", "finance_remittances" -> {
-                if (state.pointSection != PointSection.FINANCE) vm.loadPointOrders(PointSection.FINANCE, "", 0)
-                else {
-                    val tab = if (step.target == "finance_remittances") FinanceTab.REMITTANCES else FinanceTab.COLLECTIONS
+            "finance_collections", "finance_movements", "finance_income", "finance_outgoing", "finance_remittances" -> {
+                if (state.pointSection == PointSection.FINANCE) {
+                    val tab = when (step.target) {
+                        "finance_collections" -> FinanceTab.COLLECTIONS
+                        "finance_remittances" -> FinanceTab.REMITTANCES
+                        else -> FinanceTab.MOVEMENTS
+                    }
                     if (state.financeTab != tab) vm.loadFinance(tab, state.financePeriod, 0)
+                    else if (tab == FinanceTab.MOVEMENTS) {
+                        val direction = if (step.target == "finance_outgoing") MovementDirection.OUTGOING else MovementDirection.INCOME
+                        if (step.target in setOf("finance_income", "finance_outgoing") && state.movementDirection != direction)
+                            vm.selectMovementDirection(direction)
+                    }
                 }
             }
             "branch_ready", "branch_search" -> if (state.branchSection != BranchSection.READY) vm.loadBranchOrders(BranchSection.READY, "", 0)
@@ -291,9 +296,9 @@ private fun PointDeskScreen(
             Text("Responsable: ${point?.responsable ?: "—"}", color = Color(0xFF5F7288))
             Spacer(Modifier.height(18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Counter("Por llegar", point?.porLlegar, Orange, Modifier.weight(1f))
-                Counter("Para retirar", point?.disponibles, Green, Modifier.weight(1f))
-                Counter("Entregados hoy", point?.entregados, Blue, Modifier.weight(1f))
+                Counter("Por llegar", point?.porLlegar, Orange, Modifier.weight(1f).guideTarget("point_arriving_count"))
+                Counter("Para retirar", point?.disponibles, Green, Modifier.weight(1f).guideTarget("point_ready_count"))
+                Counter("Entregados hoy", point?.entregados, Blue, Modifier.weight(1f).guideTarget("point_delivered_count"))
             }
             if (state.pointDetail == null) state.error?.let { Notice(it, Color(0xFFFFE9E7), Color(0xFF9B1C1C)) }
             state.message?.let { Notice(it, Color(0xFFE5F5EA), Green) }
@@ -335,9 +340,9 @@ private fun OrdersSection(
         trailingIcon = { IconButton(enabled = !loading, onClick = { onSearch(section, query, 0) }) { Icon(Icons.Default.Search, "Buscar") } },
         singleLine = true,
     )
-    Text(section.title, modifier = Modifier.padding(top = 22.dp, bottom = 10.dp), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+    Text(section.title, modifier = Modifier.padding(top = 22.dp, bottom = 10.dp).guideTarget("point_orders_title"), fontWeight = FontWeight.Bold, fontSize = 18.sp)
     if (section == PointSection.DELIVERED) {
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(Modifier.guideTarget("point_delivered_period"), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             listOf("HOY" to "Hoy", "AYER" to "Ayer", "SEMANA" to "7 días").forEach { (value, label) ->
                 FilterChip(selected = deliveredPeriod == value, enabled = !loading,
                     onClick = { onDeliveredPeriod(value) }, label = { Text(label) })
@@ -349,15 +354,22 @@ private fun OrdersSection(
     if (page.orders.isEmpty() && !loading) EmptySection("Sin pedidos", if (section == PointSection.DELIVERED) "No hubo entregas en este período." else "No hay pedidos para esta búsqueda.")
     if (section == PointSection.ARRIVING && page.orders.isNotEmpty()) {
         Text("Seleccioná los pedidos que el rider ya dejó en el punto.", modifier = Modifier.padding(bottom = 8.dp))
-        Button(enabled = selected.isNotEmpty() && !loading, onClick = { confirming = true }) {
+        Button(modifier = Modifier.guideTarget("point_receive_button"), enabled = selected.isNotEmpty() && !loading, onClick = { confirming = true }) {
             Text("Confirmar recepción (${selected.size})")
         }
     }
-    page.orders.forEach { order ->
+    val firstReceivable = if (section == PointSection.ARRIVING) page.orders.indexOfFirst { it.puedeRecibir } else -1
+    page.orders.forEachIndexed { index, order ->
         PointOrderCard(
             order = order,
             enabled = !loading,
             checked = order.pedido in selected,
+            guideCard = if (index == 0) when (section) {
+                PointSection.READY -> "point_ready_card"
+                PointSection.DELIVERED -> "point_delivered_card"
+                else -> null
+            } else null,
+            guideSelect = section == PointSection.ARRIVING && index == firstReceivable,
             onSelect = if (section == PointSection.ARRIVING && order.puedeRecibir) {
                 { checked -> selected = if (checked) selected + order.pedido else selected - order.pedido }
             } else null,
@@ -383,11 +395,12 @@ private fun OrdersSection(
 
 @Composable
 private fun PointOrderCard(
-    order: PointOrder, enabled: Boolean, checked: Boolean, onSelect: ((Boolean) -> Unit)?, onOpen: () -> Unit,
+    order: PointOrder, enabled: Boolean, checked: Boolean, guideCard: String? = null, guideSelect: Boolean = false,
+    onSelect: ((Boolean) -> Unit)?, onOpen: () -> Unit,
 ) {
     val status = if (order.puedeRecibir) "Listo para recibir" else logisticsLabel(order.recorrido)
     Card(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp).then(guideCard?.let { Modifier.guideTarget(it) } ?: Modifier),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
     ) {
@@ -402,7 +415,7 @@ private fun PointOrderCard(
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Column {
+                Column(Modifier.then(if (guideCard == "point_ready_card") Modifier.guideTarget("point_ready_balance") else Modifier)) {
                     if (order.estado == "ENTREGADO" || order.estado == "CERRADO") {
                         Text(if (order.entregaDocumentada) "Entrega y comprobante registrados" else "Entrega completada", fontWeight = FontWeight.Bold, color = Green, fontSize = 12.sp)
                     } else if (order.saldo.toBigDecimalOrNull()?.signum() == 0) {
@@ -412,11 +425,17 @@ private fun PointOrderCard(
                         Text(money(order.saldo), fontWeight = FontWeight.Bold)
                     }
                 }
-                Button(onClick = onOpen, enabled = enabled) {
+                Button(onClick = onOpen, enabled = enabled,
+                    modifier = Modifier.then(when (guideCard) {
+                        "point_ready_card" -> Modifier.guideTarget("point_ready_open")
+                        "point_delivered_card" -> Modifier.guideTarget("point_delivered_open")
+                        else -> Modifier
+                    })) {
                     Text("Ver pedido", fontSize = 12.sp)
                 }
             }
-            if (onSelect != null) Row(verticalAlignment = Alignment.CenterVertically) {
+            if (onSelect != null) Row(Modifier.then(if (guideSelect) Modifier.guideTarget("point_arriving_select") else Modifier),
+                verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked, onSelect, enabled = enabled)
                 Text("Incluir en la recepción")
             }

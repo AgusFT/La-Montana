@@ -55,10 +55,11 @@ internal fun PointFinanceScreen(state:AppUiState,load:(FinanceTab,String,Int)->U
     val period=if(outgoing)state.outgoingPeriod else state.financePeriod
     if(state.financeTab==FinanceTab.MOVEMENTS)Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
         MovementDirection.entries.forEach{direction->
-            FilterChip(selected=state.movementDirection==direction,enabled=enabled,onClick={detail=null;onDirection(direction)},label={Text(direction.title)})
+            FilterChip(modifier=Modifier.guideTarget("finance_${direction.name.lowercase()}"),
+                selected=state.movementDirection==direction,enabled=enabled,onClick={detail=null;onDirection(direction)},label={Text(direction.title)})
         }
     }
-    if(state.financeTab!=FinanceTab.REMITTANCES)Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+    if(state.financeTab!=FinanceTab.REMITTANCES)Row(Modifier.guideTarget("finance_period"),horizontalArrangement=Arrangement.spacedBy(6.dp)){
         (if(outgoing)listOf("MES" to "Este mes","SEMESTRE" to "6 meses","ANIO" to "Este año")
             else listOf("HOY" to "Hoy","AYER" to "Ayer","SEMANA" to "7 días")).forEach{(value,label)->
             FilterChip(selected=period==value,enabled=enabled,onClick={load(state.financeTab,value,0)},label={Text(label)})
@@ -85,7 +86,8 @@ internal fun PointFinanceScreen(state:AppUiState,load:(FinanceTab,String,Int)->U
         }
         Text("Informá la rendición después de entregar el dinero. El importe informado ya se descuenta de lo disponible.",fontSize=13.sp)
         if(view.accounts.isEmpty()) Text("Todavía no hay un destinatario habilitado para rendir. Administración debe acordar y habilitar una sucursal y el medio de entrega para este punto.",color=Color(0xFF76521B),fontSize=13.sp)
-        Button(enabled=enabled&&view.accounts.isNotEmpty()&&view.available.toBigDecimalOrNull()?.signum()==1,onClick={form=true}){Text("Informar rendición")}
+        Button(modifier=Modifier.guideTarget("finance_remittance_button"),
+            enabled=enabled&&view.accounts.isNotEmpty()&&view.available.toBigDecimalOrNull()?.signum()==1,onClick={form=true}){Text("Informar rendición")}
         Text("Consultá las rendiciones realizadas en Movimientos → Egresos.",fontSize=12.sp,color=Color(0xFF60758C))
         if(form&&view.accounts.isNotEmpty())ReportRemittance(view.accounts,view.available,{form=false}){data->
             form=false
@@ -93,7 +95,7 @@ internal fun PointFinanceScreen(state:AppUiState,load:(FinanceTab,String,Int)->U
         }
     }else if(state.financeTab==FinanceTab.COLLECTIONS){
         val amounts=view.amounts.toMap()
-        Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),colors=CardDefaults.cardColors(containerColor=Navy)){
+        Card(Modifier.fillMaxWidth().guideTarget("finance_summary"),shape=RoundedCornerShape(16.dp),colors=CardDefaults.cardColors(containerColor=Navy)){
             Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
                 Text("Recibido por el punto · ${if(state.financePeriod=="HOY")"hoy" else if(state.financePeriod=="AYER")"ayer" else "últimos 7 días"}",color=Color.White,fontSize=14.sp)
                 Text(money(amounts["Recibido por el punto"]?:"0"),color=Color.White,fontSize=30.sp,fontWeight=FontWeight.Bold)
@@ -130,9 +132,10 @@ internal fun PointFinanceScreen(state:AppUiState,load:(FinanceTab,String,Int)->U
                     Text("IMPORTE",Modifier.weight(1.05f),fontSize=10.sp,fontWeight=FontWeight.Bold,color=Color(0xFF60758C))
                     Text("MEDIO",Modifier.weight(1.2f),fontSize=10.sp,fontWeight=FontWeight.Bold,color=Color(0xFF60758C))
                 }
-                view.movements.forEach{m->
+                view.movements.forEachIndexed{index,m->
                     HorizontalDivider(color=Color(0xFFE4EAF2))
-                    Column(Modifier.fillMaxWidth().clickable(enabled=enabled){detail=m}.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                    Column(Modifier.fillMaxWidth().then(if(index==0)Modifier.guideTarget("finance_movement_list") else Modifier)
+                        .clickable(enabled=enabled){detail=m}.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
                         Row(Modifier.fillMaxWidth()){
                             Text(if(m.type=="RENDICION")"Rendición" else "PED-${m.order}",Modifier.weight(.85f),fontWeight=FontWeight.Bold,fontSize=13.sp,color=Ink)
                             Text(money(m.amount),Modifier.weight(1.05f),fontWeight=FontWeight.Bold,fontSize=13.sp,color=Ink)

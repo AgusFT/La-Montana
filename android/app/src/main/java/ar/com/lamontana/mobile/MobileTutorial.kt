@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -26,22 +28,45 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ar.com.lamontana.mobile.model.MobileDestination
+import ar.com.lamontana.mobile.model.PointSection
 import ar.com.lamontana.mobile.ui.Blue
 import ar.com.lamontana.mobile.ui.Ink
 import kotlin.math.roundToInt
 
-internal data class GuideStep(val title: String, val text: String, val target: String)
+internal data class GuideStep(val title: String, val text: String, val target: String, val fallbackTarget: String? = null)
 internal data class MobileGuide(val key: String, val title: String, val steps: List<GuideStep>)
-internal fun mobileGuide(destination: MobileDestination, cashAccess: Boolean, admin: Boolean): MobileGuide? {
+internal fun mobileGuide(destination: MobileDestination, cashAccess: Boolean, admin: Boolean,
+    pointSection: PointSection = PointSection.READY): MobileGuide? {
     val account = GuideStep("Tu espacio de trabajo", "Usá Actualizar para consultar novedades. El botón Ayuda vuelve a abrir esta guía cuando la necesites. Cerrá sesión al terminar si compartís el teléfono.", "header_actions")
     return when (destination) {
-        MobileDestination.POINT -> MobileGuide("punto", "Guía del punto de entrega", listOf(account,
-            GuideStep("Recibir los pedidos", "En Por llegar revisá los pedidos que trae el repartidor y confirmá únicamente los que recibiste. Después pasan a Para retirar.", "point_arriving"),
-            GuideStep("Entregar al cliente", "Buscá el pedido y revisá el importe a cobrar. Primero ingresá y validá el código de entrega del cliente; después elegí el medio de pago disponible.", "point_search"),
-            GuideStep("Efectivo o transferencia", "En Para retirar, abrí el pedido. En efectivo, confirmá cuando tengas el dinero. En transferencia, elegí la cuenta autorizada y adjuntá una foto o PDF del comprobante para informar y entregar.", "point_ready"),
-            GuideStep("Consultar las finanzas", "En Finanzas, Cobros resume lo recibido. Movimientos separa ingresos y egresos con pedido, importe, medio y destino. Podés filtrar por períodos.", "finance_collections"),
-            GuideStep("Rendir el dinero", "En Finanzas → Rendiciones elegí el importe, el destinatario autorizado y el método. Para el punto queda informado como rendido; la revisión de la cuenta la hace la imprenta.", "finance_remittances"),
-            GuideStep("Encontrar entregas anteriores", "Entregados permite filtrar por período. El contador de entregados corresponde a hoy y se renueva al comenzar el día; Por llegar y Para retirar muestran los pedidos actuales.", "point_delivered")))
+        MobileDestination.POINT -> when (pointSection) {
+            PointSection.ARRIVING -> MobileGuide("punto-por-llegar", "Guía · Por llegar", listOf(
+                GuideStep("Pedidos que vienen al punto", "Esta bandeja muestra los pedidos enviados al punto. El contador Por llegar refleja los pedidos que todavía no confirmaste como recibidos.", "point_arriving_count"),
+                GuideStep("Encontrá el pedido", "Buscá por número PED, nombre del cliente o código. Compará la lista con lo que te entrega el repartidor.", "point_search"),
+                GuideStep("Marcá sólo lo que llegó", "En cada pedido que tengas físicamente, marcá Incluir en la recepción. Si alguno falta, dejalo sin marcar.", "point_arriving_select", "point_orders_title"),
+                GuideStep("Confirmá la recepción", "Cuando termines de marcar, tocá Confirmar recepción y revisá la confirmación. Los pedidos recibidos pasan a Para retirar.", "point_receive_button", "point_orders_title")))
+            PointSection.READY -> MobileGuide("punto-para-retirar", "Guía · Para retirar", listOf(
+                GuideStep("Pedidos listos", "Esta bandeja reúne los pedidos que ya están en tu punto. El contador Para retirar se actualiza a medida que recibís y entregás pedidos.", "point_ready_count"),
+                GuideStep("Buscá al cliente", "Cuando llega la persona, buscá su nombre o el número PED. Abrí Ver pedido y revisá el cliente, el trabajo y el importe que indica la pantalla.", "point_search"),
+                GuideStep("Pedí el código de entrega", "Tocá Ver pedido y pedile al cliente su código de entrega de ocho caracteres. Ingresalo y tocá Verificar código; recién entonces se habilitan los medios de pago.", "point_ready_open", "point_orders_title"),
+                GuideStep("Registrá el cobro si corresponde", "Revisá el saldo a cobrar. Confirmá efectivo sólo cuando lo tengas. Para transferencia elegí la cuenta autorizada, cargá el número de operación y adjuntá una foto o PDF del comprobante.", "point_ready_balance", "point_orders_title"),
+                GuideStep("Terminá la entrega", "Dentro de Ver pedido, con el código verificado y el cobro resuelto, confirmá la entrega. Si no hay deuda, entregalo con el código correcto sin registrar otro cobro.", "point_ready_open", "point_orders_title")))
+            PointSection.DELIVERED -> MobileGuide("punto-entregados", "Guía · Entregados", listOf(
+                GuideStep("Entregas registradas", "Acá aparecen los pedidos que ya entregaste. El contador superior muestra los entregados de hoy; la lista puede abarcar otros días.", "point_delivered_count"),
+                GuideStep("Elegí el período", "Usá Hoy, Ayer o 7 días para acotar la lista por fecha de entrega. El total debajo de los filtros corresponde al período elegido.", "point_delivered_period"),
+                GuideStep("Buscá una entrega", "También podés buscar por pedido o cliente dentro de la lista para encontrar una entrega puntual.", "point_search"),
+                GuideStep("Consultá el detalle", "En Ver pedido podés consultar el cliente, el trabajo, el importe registrado y los pagos anteriores. La verificación bancaria posterior corresponde a la imprenta.", "point_delivered_open", "point_orders_title")))
+            PointSection.FINANCE -> MobileGuide("punto-finanzas", "Guía · Finanzas", listOf(
+                GuideStep("Cobros del punto", "Cobros resume el efectivo y las transferencias recibidas por el punto. Las transferencias directas a sucursal se muestran por separado.", "finance_collections"),
+                GuideStep("Leé los importes", "El importe principal indica lo recibido por el punto en el período. Debajo se discriminan efectivo, transferencias al punto y dinero enviado directo a sucursal.", "finance_summary", "finance_collections"),
+                GuideStep("Abrí Movimientos", "Movimientos muestra el detalle de cada operación: pedido o rendición, importe, medio de pago, destinatario y fecha.", "finance_movements"),
+                GuideStep("Ingresos", "En Ingresos consultá los cobros y comprobantes asociados a pedidos. Podés elegir Hoy, Ayer o 7 días y tocar una fila para ver su detalle.", "finance_income", "finance_movements"),
+                GuideStep("Filtrá las fechas", "Elegí Hoy, Ayer o 7 días para consultar los ingresos de ese período. El resumen de Cobros usa estos mismos filtros.", "finance_period", "finance_movements"),
+                GuideStep("Egresos", "En Egresos ves las rendiciones y devoluciones. Para estas operaciones podés usar períodos más amplios: este mes, 6 meses o este año.", "finance_outgoing", "finance_movements"),
+                GuideStep("Revisá cada movimiento", "La lista discrimina el importe, el medio, el destinatario y la fecha. Tocá una fila para ver referencia y estado; para el punto una rendición informada figura como rendida.", "finance_movement_list", "finance_movements"),
+                GuideStep("Rendiciones", "En Rendiciones ves cuánto dinero del punto queda disponible para entregar a la imprenta y a qué destinatarios estás autorizado a rendir.", "finance_remittances"),
+                GuideStep("Informá una rendición", "Cuando entregues el dinero, elegí el importe, el destinatario y el método. Cargá los datos de la entrega y el comprobante si corresponde; la imprenta verificará después la recepción.", "finance_remittance_button", "finance_remittances")))
+        }
         MobileDestination.BRANCH -> {
             val steps = mutableListOf(account,
                 GuideStep("Pedidos del mostrador", "Para retirar reúne los pedidos listos. Buscá por cliente o número PED. En camino muestra los pedidos que todavía están llegando a esta sucursal.", "branch_ready"),
@@ -73,26 +98,39 @@ private val LocalGuideTargets = staticCompositionLocalOf<MutableMap<String, Rect
 
 internal fun Modifier.guideTarget(id: String): Modifier = composed {
     val targets = LocalGuideTargets.current
+    val requester = remember { BringIntoViewRequester() }
+    val activeTarget = LocalGuideStep.current?.target
     DisposableEffect(targets, id) { onDispose { targets?.remove(id) } }
-    if (targets == null) this else this.onGloballyPositioned { targets[id] = it.boundsInRoot() }
+    LaunchedEffect(activeTarget, id) {
+        if (activeTarget == id) requester.bringIntoView()
+    }
+    if (targets == null) this else this.bringIntoViewRequester(requester).onGloballyPositioned { targets[id] = it.boundsInRoot() }
 }
 
 @Composable
 internal fun MobileTutorialHost(state: AppUiState, onNavigate: (GuideStep) -> Unit, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val guide = mobileGuide(state.destination, state.branchContext?.canSeeCash(state.branchId.orEmpty(), state.profile) == true,
-        state.profile?.rol == "ADMIN_ADMIN")
+        state.profile?.rol == "ADMIN_ADMIN", state.pointSection)
     val prefs = remember { context.getSharedPreferences("mobile-help", android.content.Context.MODE_PRIVATE) }
     val account = state.profile?.correo.orEmpty()
-    val key = remember(account, guide?.key) { java.security.MessageDigest.getInstance("SHA-256").digest(account.toByteArray()).joinToString("") { "%02x".format(it) } + ":${guide?.key}:v1" }
+    val accountKey = remember(account) { java.security.MessageDigest.getInstance("SHA-256").digest(account.toByteArray()).joinToString("") { "%02x".format(it) } }
+    val key = "$accountKey:${guide?.key}:v1"
+    val firstPointGuideKey = "$accountKey:punto:v1"
     var show by remember(key) { mutableStateOf(false) }
     var step by remember(key) { mutableIntStateOf(prefs.getInt("$key:step", 0)) }
     // Ofrecer una sola vez; se puede reabrir siempre desde Ayuda.
     LaunchedEffect(key, state.loading, state.branchContext) {
         val ready = state.destination != MobileDestination.BRANCH || state.branchContext != null
-        if (guide != null && ready && !state.loading && !prefs.getBoolean(key, false)) show = true
+        val offered = prefs.getBoolean(if (state.destination == MobileDestination.POINT) firstPointGuideKey else key, false)
+        if (guide != null && ready && !state.loading && !offered) show = true
     }
-    fun close() { prefs.edit().putBoolean(key, true).putInt("$key:step", step).apply(); show = false }
+    fun close() {
+        val editor = prefs.edit().putBoolean(key, true).putInt("$key:step", step)
+        if (state.destination == MobileDestination.POINT) editor.putBoolean(firstPointGuideKey, true)
+        editor.apply()
+        show = false
+    }
     val activeStep = guide?.let { it.steps.getOrNull(step.coerceIn(0, it.steps.lastIndex)) }
     LaunchedEffect(show, activeStep, state.loading, state.destination) {
         if (show && !state.loading && activeStep != null) onNavigate(activeStep)
@@ -100,13 +138,14 @@ internal fun MobileTutorialHost(state: AppUiState, onNavigate: (GuideStep) -> Un
     val targets = remember { mutableStateMapOf<String, Rect>() }
     var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.boundsInRoot().topLeft }) {
-        CompositionLocalProvider(LocalMobileHelp provides guide?.let { { show = true } },
+        CompositionLocalProvider(LocalMobileHelp provides guide?.let { { step = 0; show = true } },
             LocalGuideStep provides activeStep.takeIf { show }, LocalGuideTargets provides targets) { content() }
         if (show && guide != null) {
             val current = step.coerceIn(0, guide.steps.lastIndex)
             val page = guide.steps[current]
             BackHandler { close() }
-            GuideSpotlight(guide, current, targets[page.target]?.translate(-origin.x, -origin.y),
+            val focus = targets[page.target] ?: page.fallbackTarget?.let(targets::get)
+            GuideSpotlight(guide, current, focus?.translate(-origin.x, -origin.y),
                 onClose = { close() },
                 onPrevious = { step = current - 1; prefs.edit().putInt("$key:step", step).apply() },
                 onNext = { if (current == guide.steps.lastIndex) close() else { step = current + 1; prefs.edit().putInt("$key:step", step).apply() } })
