@@ -58,12 +58,6 @@ public class RetiroSucursalController {
         return entregas.entregarRetiro(sucursal, pedido, in, p.getName());
     }
 
-    @PostMapping("/{pedido}/validar-codigo")
-    public EntregaService.Validacion validarCodigo(@PathVariable UUID sucursal, @PathVariable UUID pedido,
-            @Valid @RequestBody EntregaController.Validar in, Principal p) {
-        return entregas.validarRetiro(sucursal, pedido, in, p.getName());
-    }
-
     @PostMapping("/{pedido}/cobrar-efectivo")
     public EntregaService.Validacion cobrar(@PathVariable UUID sucursal, @PathVariable UUID pedido,
             @Valid @RequestBody EntregaController.CobrarEntregar in, Principal p) {
