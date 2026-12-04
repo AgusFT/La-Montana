@@ -36,6 +36,9 @@ package ar.com.lamontana.archivos;
 
 import java.io.*;
 import java.nio.file.*;
+import java.nio.file.attribute.AclFileAttributeView;
+import java.nio.file.attribute.FileAttribute;
+import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.*;
 import java.util.*;
@@ -45,16 +48,42 @@ import org.springframework.stereotype.Component;
 public class ArchivosPrivados {
     public static final long MAX_BYTES=10L*1024*1024;
     private final Path root;
-    public ArchivosPrivados(Path directorioArchivos)throws IOException{
-        root=directorioArchivos.resolve("pdf");
+    private final FileAttribute<?>[] atributosDirectorio;
+
+    public ArchivosPrivados(Path directorioArchivos) throws IOException {
+        root = directorioArchivos.resolve("pdf");
+        FileStore volumen = Files.getFileStore(directorioArchivos);
+        if (volumen.supportsFileAttributeView(PosixFileAttributeView.class)) {
+            atributosDirectorio = new FileAttribute<?>[]{
+                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"))
+            };
+        } else if (volumen.supportsFileAttributeView(AclFileAttributeView.class)) {
+            // En Windows los originales heredan la ACL de la carpeta privada de datos del servicio.
+            atributosDirectorio = new FileAttribute<?>[0];
+        } else {
+            throw new IOException("El volumen de archivos debe admitir permisos POSIX o listas de control de acceso.");
+        }
     }
-    public record Recibido(long bytes,String sha256,Path path){}
-    public Path carpeta(UUID id)throws IOException{
-        if(!Files.exists(root,LinkOption.NOFOLLOW_LINKS))Files.createDirectories(root,PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
-        verificarDirectorio(root);Path dir=root.resolve(id.toString());
-        if(!Files.exists(dir,LinkOption.NOFOLLOW_LINKS))Files.createDirectory(dir,PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
-        verificarDirectorio(dir);return dir;
+
+    public record Recibido(long bytes, String sha256, Path path) {}
+
+    public Path carpeta(UUID id) throws IOException {
+        asegurarDirectorio(root);
+        Path dir = root.resolve(id.toString());
+        asegurarDirectorio(dir);
+        return dir;
     }
+
+    private void asegurarDirectorio(Path dir) throws IOException {
+        if (Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) return;
+        try {
+            Files.createDirectory(dir, atributosDirectorio);
+        } catch (FileAlreadyExistsException e) {
+            // Otra carga puede haber creado la raíz entre la consulta y la creación.
+            verificarDirectorio(dir);
+        }
+    }
+
     public Recibido recibir(UUID id,InputStream input)throws IOException{
         Path file=carpeta(id).resolve("original.part");MessageDigest digest=sha();long length=0;
         try(var out=Files.newOutputStream(file,StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE)){
