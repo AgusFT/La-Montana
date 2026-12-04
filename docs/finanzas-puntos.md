@@ -67,6 +67,16 @@ La cuenta restringida se identifica por sesión. Las fichas, avisos y comprobant
 
 ## Medios del retiro y acuerdos del punto
 
+### Finanzas y períodos en Mobile
+
+El contador **Entregados hoy** usa la fecha real de entrega y el día de Argentina (`America/Argentina/Buenos_Aires`). Se recalcula al actualizar la pantalla y al cambiar de día; el historial de entregas conserva sus filtros Hoy, Ayer y 7 días. El total histórico continúa disponible en el contrato anterior para los consumidores existentes.
+
+**Rendiciones** muestra el importe disponible para entregar y el acumulado rendido (confirmado más informado aún en conciliación). El formulario agrupa los destinatarios autorizados por sucursal y después permite elegir sus medios habilitados. Al informar una rendición, el importe deja de estar disponible para otro informe.
+
+El historial está en **Movimientos → Ingresos / Egresos**. Los ingresos admiten Hoy, Ayer y 7 días; los egresos admiten Este mes, los seis meses calendario que incluyen al actual y Este año. Cada consulta tiene páginas de 25 registros y límites de fecha explícitos. Los egresos incluyen rendiciones y devoluciones hechas con fondos del punto. En el punto una rendición informada se muestra como **Rendido**; una rechazada muestra **Requiere revisión** y su motivo. Administración conserva los estados y el procedimiento de confirmación originales. Los períodos son filtros de consulta, no una frecuencia obligatoria de rendición.
+
+`GET /api/punto/movimientos?tipo=INGRESOS|EGRESOS&periodo=HOY|AYER|SEMANA|MES|SEMESTRE|ANIO&pagina=0` obtiene la página y su total. Cada dirección sólo admite sus tres períodos. El alcance siempre se obtiene de la cuenta autenticada del punto; no se recibe un identificador de otro punto.
+
 El medio elegido al hacer el pedido no impide usar otro medio admitido por la oferta para cubrir el saldo. En el punto, las transferencias requieren además una cuenta de cobro activa, autorizada por Administración para ese punto o para la sucursal de origen de la cotización. El operador del punto no puede elegir un destinatario arbitrario ni acreditar un ingreso a una cuenta ajena. En **Administración → Puntos de entrega → ficha del punto → Medios de cobro y rendiciones**, configurá los usos **COBRO_PUNTO** y/o **COBRO_ORIGEN** para habilitar la transferencia. Usá instrucciones bancarias verificables del destinatario real. Mientras no exista esa autorización, Mobile muestra por qué sólo puede ofrecer efectivo.
 
 **Habilitar esta opción** controla si la cuenta aparece para nuevos cobros o rendiciones. Podés desmarcarla y dejar vacías las instrucciones, o usar **Quitar esta opción** para desactivarla y limpiar los datos vigentes; la versión anterior permanece en el historial. Los avisos anteriores siguen vinculados a la cuenta original y Administración puede conciliarlos después de desactivarla si estaba autorizada para verificarla. **El responsable puede verificar esta cuenta** permite acreditar ingresos a la cuenta propia del punto cuando puede comprobar el extracto. **Administración puede verificar esta cuenta** autoriza a la imprenta a acreditar las transferencias informadas tras comprobar el ingreso. Para entregas con comprobante que se liberan antes de verificar el banco, habilitá la verificación administrativa: el punto no necesita hacer esa conciliación al entregar.

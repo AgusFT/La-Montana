@@ -25,8 +25,9 @@ public class RetiroSucursalController {
     @GetMapping
     public RetiroSucursalService.Pagina buscar(@PathVariable UUID sucursal,
             @RequestParam(defaultValue="PARA_RETIRAR") RetiroSucursalService.Bandeja bandeja,
-            @RequestParam(defaultValue="") String texto, @RequestParam(defaultValue="0") int pagina, Principal p) {
-        return retiros.buscar(sucursal, bandeja, texto, pagina, p.getName());
+            @RequestParam(defaultValue="") String texto, @RequestParam(defaultValue="0") int pagina,
+            @RequestParam(required=false) String periodo, Principal p) {
+        return retiros.buscar(sucursal, bandeja, texto, pagina, p.getName(),periodo);
     }
 
     @GetMapping("/{pedido}")

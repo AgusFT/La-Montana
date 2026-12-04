@@ -5,6 +5,7 @@ import {money, quoteRead} from "@/lib/quote-types";
 import {MutationError, secureMutation} from "@/lib/secure-mutation";
 import {useNavigationGuard} from "./navigation-boundary";
 import "@/app/branch-cash.css";
+import {BranchCashLedger} from "./branch-cash-ledger";
 
 const labels = {
   PAGO_PUNTO_ENTREGA:"Pago por servicios de un punto", RECEPCION_PUNTO:"Recepción de rendición de punto",
@@ -13,13 +14,14 @@ const labels = {
 } as const;
 const totals = [
   ["efectivoInicial","Efectivo al inicio"], ["efectivoIngresos","Entradas en efectivo"],
-  ["efectivoEgresos","Salidas en efectivo"], ["efectivoFinal","Efectivo al cierre del período"],
+  ["efectivoEgresos","Salidas en efectivo"], ["efectivoApartado","Apartado en cierres de caja"],
+  ["efectivoFinal","Efectivo al cierre del período"],
   ["rendiciones","Rendido a administración"], ["transferenciasIngresos","Transferencias recibidas"],
   ["transferenciasEgresos","Transferencias pagadas"],
 ] as const;
 type Movement = {codigo:string; tipo:keyof typeof labels; medio:"EFECTIVO"|"TRANSFERENCIA"; importe:string;
   fecha:string; actor:string; concepto:string; destinatario:string|null; adjunto:boolean; cotizacion:string|null};
-type Count = {codigo:string; fecha:string; actor:string; esperado:string; contado:string; diferencia:string; observacion:string};
+type Count = {codigo:string; fecha:string; actor:string; esperado:string; contado:string; diferencia:string; observacion:string;cierraCaja:boolean};
 type View = {hoy:string; desde:string; hasta:string; zonaHoraria:string; activa:boolean; resumen:Record<typeof totals[number][0]|"efectivoActual",string>;
   movimientos:Movement[]; total:number; pagina:number; arqueos:Count[]; totalArqueos:number; paginaArqueos:number};
 type Mode = "egreso"|"rendicion"|"arqueo";
@@ -37,7 +39,7 @@ function isView(value:unknown):value is View {
     Array.isArray(value.movimientos) && value.movimientos.every(row=>object(row)&&
       hasText(row,["codigo","fecha","actor","concepto"])&&typeof row.tipo==="string"&&Object.hasOwn(labels,row.tipo)&&
       ["EFECTIVO","TRANSFERENCIA"].includes(String(row.medio))&&amount(row.importe)&&typeof row.adjunto==="boolean") &&
-    Array.isArray(value.arqueos) && value.arqueos.every(row=>object(row)&&hasText(row,["codigo","fecha","actor","observacion"])&&
+    Array.isArray(value.arqueos) && value.arqueos.every(row=>object(row)&&hasText(row,["codigo","fecha","actor","observacion"])&&typeof row.cierraCaja==="boolean"&&
       [row.esperado,row.contado,row.diferencia].every(amount));
 }
 
@@ -91,7 +93,7 @@ export function BranchCash({branch,admin=false}:{branch:string;admin?:boolean}) 
     try {
       await secureMutation(pending.current.path,pending.current.body,"application/json");
       pending.current=null;setUncertain(false);setMode(null);
-      setMessage(mode==="arqueo"?"Arqueo guardado.":mode==="rendicion"?"Rendición registrada.":"Pago registrado en Caja.");
+      setMessage(mode==="arqueo"?"Arqueo y cierre guardados. La nueva caja comienza en $ 0,00.":mode==="rendicion"?"Rendición registrada.":"Pago registrado en Caja.");
       await load();
     } catch(e) {
       const retry=!(e instanceof MutationError)||e.uncertain;
@@ -138,8 +140,8 @@ export function BranchCash({branch,admin=false}:{branch:string;admin?:boolean}) 
     {message&&<p className="client-success" role="status">{message}</p>}
     {!view?<button type="button" className="admin-button secondary" disabled={loading} onClick={()=>void load()}>{loading?"Consultando Caja…":"Volver a consultar"}</button>:<>
       <div className="cash-balance">
-        <div><h3>Efectivo acumulado en caja</h3><strong>{money(view.resumen.efectivoActual)}</strong>
-          <p>Saldo esperado hoy. Las transferencias no forman parte del efectivo a rendir.</p></div>
+        <div><h3>Efectivo desde el último arqueo</h3><strong>{money(view.resumen.efectivoActual)}</strong>
+          <p>El arqueo aparta el efectivo y abre un nuevo ciclo en cero. Las transferencias se muestran aparte.</p></div>
         <div className="cash-actions">
           {view.activa&&<>{(["egreso","arqueo","rendicion"] as const).map(option=><button key={option} type="button"
             className={option==="egreso"?"admin-button":"admin-button secondary"} disabled={disabled||!!mode}
@@ -154,14 +156,15 @@ export function BranchCash({branch,admin=false}:{branch:string;admin?:boolean}) 
             {pointPayment&&<><label>Punto beneficiario<select name="punto" required>{points.map(p=><option key={p.punto} value={p.punto}>{p.nombre}</option>)}</select></label><label>Referencia bancaria<input name="referencia" required maxLength={160}/></label></>}
             <label>Medio<select name="medio" key={String(pointPayment)}>{!pointPayment&&<option value="EFECTIVO">Efectivo</option>}<option value="TRANSFERENCIA">Transferencia</option></select></label></>}
           <label>{mode==="arqueo"?"Efectivo contado":"Importe en pesos"}<input name="importe" required inputMode="decimal" maxLength={20} pattern="[0-9]{1,17}([.,][0-9]{1,2})?"/></label>
-          {mode==="arqueo"?<label>Observación (opcional)<input name="observacion" maxLength={300}/></label>:<>
+          {mode==="arqueo"?<><label>Observación (opcional)<input name="observacion" maxLength={300}/></label>
+            <label className="client-check"><input type="checkbox" required/>Confirmo que conté y aparté el efectivo de este ciclo. Al guardar, la nueva caja comienza en $ 0,00.</label></>:<>
             <label>{mode==="rendicion"?"Quién recibió el efectivo":"Persona o proveedor que recibió el pago"}<input name="destinatario" required maxLength={140}/></label>
             <label>Concepto<input name="concepto" required maxLength={300} placeholder={mode==="rendicion"?"Ej. Rendición del turno tarde":"Ej. Resmas de la semana"}/></label>
             <label>Comprobante opcional (PDF, PNG o JPEG · hasta 2 MiB)<input name="comprobante" type="file" accept=".pdf,.png,.jpg,.jpeg"/></label>
           </>}
           {mode!=="arqueo"&&<label className="client-check"><input type="checkbox" required/>Confirmo que la entrega del dinero o el pago ya se realizó.</label>}
         </fieldset>
-        {mode==="arqueo"&&<p>El arqueo compara el efectivo contado con el esperado. La diferencia queda registrada y no altera el saldo.</p>}
+        {mode==="arqueo"&&<p>Ingresá el efectivo contado antes de apartarlo. La diferencia queda registrada para revisión; el cierre inicia un nuevo ciclo en cero y conserva el historial.</p>}
         {formError&&<p className="admin-warning" role="alert">{formError}</p>}
         <div className="cash-actions">
           {uncertain?<button type="button" className="admin-button" disabled={saving} onClick={()=>void send()}>Recuperar el mismo registro</button>:<>
@@ -171,7 +174,7 @@ export function BranchCash({branch,admin=false}:{branch:string;admin?:boolean}) 
         </div>
       </form>}
       <div className="cash-period">
-        <h3>{admin?"Movimientos e historial":"Movimientos del día"}</h3>
+        <h3>Ingresos, egresos y validaciones</h3>
         {admin&&<form className="client-form cash-actions" key={view.desde+view.hasta} onSubmit={e=>{
           e.preventDefault();const fields=new FormData(e.currentTarget);
           void load({desde:String(fields.get("desde")),hasta:String(fields.get("hasta"))});
@@ -182,23 +185,14 @@ export function BranchCash({branch,admin=false}:{branch:string;admin?:boolean}) 
           <button type="button" className="admin-button secondary" disabled={disabled||!!mode} onClick={()=>void load({desde:view.hoy.slice(0,7)+"-01",hasta:view.hoy})}>Este mes</button>
         </form>}
         <dl className="cash-totals">{totals.map(([key,label])=><div key={key}><dt>{label}</dt><dd>{money(view.resumen[key])}</dd></div>)}</dl>
-        <div className="client-table-wrap"><table className="client-table cash-table">
-          <thead><tr><th>Fecha y hora</th><th>Movimiento</th><th>Importe</th><th>Concepto</th><th>Registró</th><th>Detalle</th></tr></thead>
-          <tbody>{view.movimientos.map(row=><tr key={row.tipo+row.codigo}>
-            <td>{moment(row.fecha)}</td><td>{labels[row.tipo]}<small>{row.medio==="EFECTIVO"?"Efectivo":"Transferencia"}</small></td>
-            <td className={row.importe.startsWith("-")?"cash-negative":"cash-positive"}>{money(row.importe)}</td>
-            <td>{row.concepto}{row.destinatario&&<small>{row.destinatario}</small>}</td><td>{row.actor}</td>
-            <td>{row.adjunto?<a href={`${base}/egresos/${row.codigo}/comprobante`} download>Descargar comprobante</a>:
-              admin&&row.cotizacion?<a href={`/operacion/cotizaciones/${row.cotizacion}/pagos`}>Ver cobros</a>:"—"}</td>
-          </tr>)}</tbody>
-        </table>{!view.movimientos.length&&<p className="admin-empty">No hay movimientos en este período.</p>}</div>
-        <Pages page={view.pagina} total={view.total} disabled={disabled} onPage={page=>void load(view,page,view.paginaArqueos)}/>
+        <BranchCashLedger key={branch} branch={branch} desde={view.desde} hasta={view.hasta} blocked={disabled||!!mode}
+          onSaved={()=>void load(view,0,view.paginaArqueos)}/>
       </div>
       <div className="cash-period">
         <h3>Arqueos registrados</h3>
         <div className="client-table-wrap"><table className="client-table cash-table">
-          <thead><tr><th>Fecha y hora</th><th>Efectivo esperado</th><th>Efectivo contado</th><th>Diferencia</th><th>Registró</th><th>Observación</th></tr></thead>
-          <tbody>{view.arqueos.map(row=><tr key={row.codigo}><td>{moment(row.fecha)}</td><td>{money(row.esperado)}</td>
+          <thead><tr><th>Fecha y hora</th><th>Tipo</th><th>Efectivo esperado</th><th>Efectivo contado</th><th>Diferencia</th><th>Registró</th><th>Observación</th></tr></thead>
+          <tbody>{view.arqueos.map(row=><tr key={row.codigo}><td>{moment(row.fecha)}</td><td>{row.cierraCaja?"Cierre de caja":"Conteo anterior"}</td><td>{money(row.esperado)}</td>
             <td>{money(row.contado)}</td><td>{money(row.diferencia)}</td><td>{row.actor}</td><td>{row.observacion||"—"}</td></tr>)}</tbody>
         </table>{!view.arqueos.length&&<p className="admin-empty">No hay arqueos guardados en este período.</p>}</div>
         <Pages page={view.paginaArqueos} total={view.totalArqueos} disabled={disabled} onPage={page=>void load(view,view.pagina,page)}/>

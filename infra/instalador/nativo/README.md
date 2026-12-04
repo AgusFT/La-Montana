@@ -1,5 +1,7 @@
 # Instaladores nativos de Windows 11 y Ubuntu 26.04 x64
 
+El instalador 0.4.1 de Windows 11 x64 incluye el libro de Caja, el cierre por arqueo y las operaciones de punto y reparto que usa Android. En una VM nueva, ejecutá el instalador y creá la cuenta propietaria desde el asistente.
+
 La versión 0.4.0 incorpora envío a colas locales y un instalador nativo de Ubuntu. Ambos ejecutan la aplicación como servicio, sin requerir Docker. Consultá el [flujo de impresión](../../../docs/impresion-local.md) y la [matriz de controladores](../../../docs/compatibilidad-impresoras.md).
 
 El EXE instala un servicio de Windows por perfil. El propietario se crea durante el asistente. La imprenta comienza con su vidriera genérica en la ruta `/`. Para configurar el acceso técnico se necesita la cuenta propietaria en **Asistencia de YG Soluciones**.

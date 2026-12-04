@@ -29,7 +29,7 @@ public class FinanzasPunto {
         this.jdbc=jdbc;this.puntos=puntos;this.organizacion=organizacion;this.pagos=pagos;
     }
     public enum Uso { COBRO_PUNTO, COBRO_ORIGEN, RENDICION }
-    public record Cuenta(UUID cuenta,String uso,String medio,String nombre,String instrucciones,boolean verificaPunto){}
+    public record Cuenta(UUID cuenta,String uso,String medio,String nombre,String instrucciones,boolean verificaPunto,UUID sucursal){}
     public record Config(@NotNull UUID operacion,@NotNull UUID punto,UUID sucursal,@NotNull Uso uso,@NotNull MedioPago medio,
         @Size(max=500) @NotNull String instrucciones,boolean habilitada,boolean verificaPunto,Boolean verificaAdmin,UUID anterior){}
     public record Aviso(@NotNull UUID operacion,@Positive long version,@NotNull UUID cuenta,@NotNull @Pattern(regexp=IMPORTE) String importe,
@@ -40,17 +40,18 @@ public class FinanzasPunto {
     public record Decision(@NotNull UUID operacion,@NotNull @Pattern(regexp="CONFIRMADA|RECHAZADA") String estado,@Size(max=300) String motivo){}
     public record Saldo(String recibido,String confirmado,String pendiente,String reservado,String disponible){}
     public record Rendiciones(Saldo saldo,List<Map<String,Object>> rendiciones,List<Cuenta> cuentas){}
+    public record HistorialPunto(List<Map<String,Object>> movimientos,long total,int pagina,String desde,String hasta){}
     private void bloquear(){jdbc.execute("SELECT pg_advisory_xact_lock(764004)");}
     private static ResponseStatusException conflicto(String msg){return new ResponseStatusException(HttpStatus.CONFLICT,msg);}
     private static ResponseStatusException prohibido(){return new ResponseStatusException(HttpStatus.FORBIDDEN,"Tu cuenta no tiene autorización para esta operación.");}
     private static boolean vacio(String s){return s==null||s.isBlank();}
     static List<Cuenta> cuentas(JdbcTemplate jdbc,long punto,UUID origen,boolean rendir){
         return jdbc.query("""
-          SELECT i.*,coalesce(s.nombre,pt.codigo) nombre FROM lamontana.instruccion_punto_actual i
+          SELECT i.*,coalesce(s.nombre,pt.codigo) nombre,s.codigo_publico sucursal FROM lamontana.instruccion_punto_actual i
           JOIN lamontana.punto_entrega pt USING(id_punto_entrega) LEFT JOIN lamontana.sucursal s USING(id_sucursal)
           WHERE i.id_punto_entrega=? AND i.habilitada AND (s.id_sucursal IS NULL OR s.estado='ACTIVA') AND
           """+(rendir?" i.uso='RENDICION'":" (i.uso='COBRO_PUNTO' OR i.uso='COBRO_ORIGEN' AND s.codigo_publico=?)")+" ORDER BY nombre,medio",
-          (r,n)->new Cuenta(r.getObject("operacion",UUID.class),r.getString("uso"),r.getString("medio"),r.getString("nombre"),r.getString("instrucciones"),r.getBoolean("verifica_punto")),
+          (r,n)->new Cuenta(r.getObject("operacion",UUID.class),r.getString("uso"),r.getString("medio"),r.getString("nombre"),r.getString("instrucciones"),r.getBoolean("verifica_punto"),r.getObject("sucursal",UUID.class)),
           rendir?new Object[]{punto}:new Object[]{punto,origen});
     }
     @PostMapping("/api/punto/pedidos/{pedido}/avisos")
@@ -92,6 +93,70 @@ public class FinanzasPunto {
     public Rendiciones rendiciones(Principal p){
         var a=puntos.acceso(p.getName());
         return new Rendiciones(saldo(a.punto()),jdbc.queryForList(RENDICIONES+" WHERE i.id_punto_entrega=? ORDER BY r.fecha DESC,r.operacion LIMIT 25",a.punto()),cuentas(jdbc,a.punto(),null,true));
+    }
+    @GetMapping("/api/punto/movimientos")
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    public HistorialPunto movimientos(@RequestParam(defaultValue="INGRESOS") String tipo,
+        @RequestParam(defaultValue="HOY") String periodo,@RequestParam(defaultValue="0") int pagina,Principal p){
+        var a=puntos.acceso(p.getName());
+        if(pagina<0||pagina>100000||!List.of("INGRESOS","EGRESOS").contains(tipo))throw conflicto("Consulta de movimientos inválida.");
+        var zona=ZoneId.of("America/Argentina/Buenos_Aires");var hoy=LocalDate.now(zona);
+        LocalDate desde,hasta=hoy;
+        if(tipo.equals("INGRESOS")){
+            desde=switch(periodo){case "HOY"->hoy;case "AYER"->hoy.minusDays(1);case "SEMANA"->hoy.minusDays(6);default->throw conflicto("Elegí Hoy, Ayer o 7 días para los ingresos.");};
+            if(periodo.equals("AYER"))hasta=desde;
+        }else{
+            desde=switch(periodo){case "MES"->hoy.withDayOfMonth(1);case "SEMESTRE"->hoy.withDayOfMonth(1).minusMonths(5);case "ANIO"->hoy.withDayOfYear(1);default->throw conflicto("Elegí Este mes, 6 meses o Este año para los egresos.");};
+        }
+        String consulta;
+        var argumentos=new ArrayList<Object>();argumentos.add(a.punto());
+        if(tipo.equals("INGRESOS"))consulta="""
+            SELECT m.codigo,(SELECT p.id_pedido FROM lamontana.pedido_actual p
+              WHERE lamontana.cotizacion_descendiente(p.id_cotizacion,c.id_cotizacion) LIMIT 1) pedido,
+             m.importe,m.medio,m.destinatario,m.estado,m.referencia,m.responsable,m.fecha,m.tipo,
+             c.codigo_publico cotizacion,
+             EXISTS(SELECT 1 FROM lamontana.entrega_aviso_punto ep JOIN lamontana.intento_pago ip USING(id_intento_pago)
+               WHERE ip.codigo_publico=m.codigo OR ip.id_intento_pago=(SELECT pg.id_intento_pago FROM lamontana.pago pg WHERE pg.codigo_publico=m.codigo)) entrega_documentada,
+             EXISTS(SELECT 1 FROM lamontana.aviso_punto av JOIN lamontana.intento_pago ip USING(id_intento_pago)
+               JOIN lamontana.instruccion_punto original ON original.operacion=av.instruccion
+               JOIN lamontana.instruccion_punto_actual vigente ON vigente.id_punto_entrega=original.id_punto_entrega
+                AND vigente.uso=original.uso AND vigente.medio=original.medio AND vigente.id_sucursal IS NOT DISTINCT FROM original.id_sucursal
+               WHERE ip.codigo_publico=m.codigo AND vigente.habilitada AND vigente.verifica_punto
+                AND vigente.instrucciones=original.instrucciones AND m.estado='PENDIENTE'
+                AND NOT EXISTS(SELECT 1 FROM lamontana.entrega_aviso_punto ep WHERE ep.id_intento_pago=ip.id_intento_pago)) puede_verificar,
+             ''::text observacion
+            FROM lamontana.movimiento_punto m JOIN lamontana.cotizacion c USING(id_cotizacion)
+            WHERE m.id_punto_entrega=? AND m.tipo IN ('COBRO','AVISO')
+            """;
+        else{
+            consulta="""
+                SELECT r.operacion codigo,null::bigint pedido,r.importe,i.medio,s.nombre destinatario,
+                 CASE WHEN x.estado='RECHAZADA' THEN 'REVISAR' ELSE 'RENDIDO' END estado,
+                 coalesce(r.referencia,r.receptor) referencia,u.nombre||' '||u.apellido responsable,r.fecha,'RENDICION'::text tipo,
+                 null::uuid cotizacion,false entrega_documentada,false puede_verificar,
+                 coalesce(x.motivo,r.observacion,'') observacion
+                FROM lamontana.rendicion_punto r JOIN lamontana.instruccion_punto i ON i.operacion=r.instruccion
+                JOIN lamontana.sucursal s USING(id_sucursal) JOIN lamontana.usuario u ON u.id_usuario=r.id_actor
+                LEFT JOIN lamontana.resolucion_rendicion x ON x.rendicion=r.operacion WHERE i.id_punto_entrega=?
+                UNION ALL
+                SELECT m.codigo,(SELECT p.id_pedido FROM lamontana.pedido_actual p
+                  WHERE lamontana.cotizacion_descendiente(p.id_cotizacion,c.id_cotizacion) LIMIT 1),
+                 -m.importe,m.medio,'Cliente del pedido','DEVUELTO',m.referencia,m.responsable,m.fecha,m.tipo,
+                 c.codigo_publico,false,false,''::text
+                FROM lamontana.movimiento_punto m JOIN lamontana.cotizacion c USING(id_cotizacion)
+                WHERE m.id_punto_entrega=? AND m.tipo='DEVOLUCION' AND m.destino='PUNTO_ENTREGA'
+                """;
+            argumentos.add(a.punto());
+        }
+        String base="WITH registros AS ("+consulta+") ";
+        String filtro=" FROM registros WHERE fecha>=? AND fecha<?";
+        argumentos.add(java.sql.Timestamp.from(desde.atStartOfDay(zona).toInstant()));
+        argumentos.add(java.sql.Timestamp.from(hasta.plusDays(1).atStartOfDay(zona).toInstant()));
+        long total=jdbc.queryForObject(base+"SELECT count(*)"+filtro,Long.class,argumentos.toArray());
+        argumentos.add(pagina*25);
+        var filas=jdbc.queryForList(base+"SELECT codigo,pedido,importe::text,medio,destinatario,estado,referencia,responsable,fecha,tipo,cotizacion,entrega_documentada AS \"entregaDocumentada\",puede_verificar AS \"puedeVerificar\",observacion"+filtro+" ORDER BY fecha DESC,codigo DESC LIMIT 25 OFFSET ?",argumentos.toArray());
+        if(!a.cobros())filas.forEach(fila->fila.put("puedeVerificar",false));
+        return new HistorialPunto(filas,total,pagina,desde.toString(),hasta.toString());
     }
     private String huella(Object in){
         try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(JsonMapper.builder().build().writeValueAsBytes(in)));}

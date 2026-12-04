@@ -30,30 +30,45 @@ public class CajaService {
     private final JsonMapper json = JsonMapper.builder().build();
 
     public CajaService(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    void autorizar(UUID sucursal,String correo){acceso(sucursal,correo);}
 
     public enum Tipo { PAGO_EMPLEADO, PAGO_PROVEEDOR, PAGO_PUNTO_ENTREGA, RENDICION }
     private record EgresoAnterior(UUID operacion,Tipo tipo,Medio medio,String importe,String destinatario,String concepto,byte[] comprobante) {}
     public enum Medio { EFECTIVO, TRANSFERENCIA }
     private record Acceso(long sucursal, long actor, String nombre, ZoneId zona, boolean admin, boolean activa) {}
     private record Periodo(LocalDate hoy, LocalDate desde, LocalDate hasta, Timestamp inicio, Timestamp fin) {}
+    private record Cierres(BigDecimal anteriores, BigDecimal periodo, BigDecimal total) {}
     public record Movimiento(UUID codigo, String tipo, Medio medio, String importe, Instant fecha,
                              String actor, String concepto, String destinatario, boolean adjunto, UUID cotizacion) {}
     public record Arqueo(UUID codigo, Instant fecha, String actor, String esperado, String contado,
-                         String diferencia, String observacion) {}
+                         String diferencia, String observacion, boolean cierraCaja) {}
     public record Resumen(String efectivoInicial, String efectivoIngresos, String efectivoEgresos, String efectivoFinal,
                           String efectivoActual, String transferenciasIngresos, String transferenciasEgresos,
-                          String rendiciones) {}
+                          String rendiciones, String efectivoApartado) {}
     public record Vista(LocalDate hoy, LocalDate desde, LocalDate hasta, String zonaHoraria, boolean activa,
                         Resumen resumen, List<Movimiento> movimientos, long total, int pagina,
-                        List<Arqueo> arqueos, long totalArqueos, int paginaArqueos) {}
+                        List<Arqueo> arqueos, long totalArqueos, int paginaArqueos, Instant ultimoCierre) {}
     public record Comprobante(String extension, byte[] datos) {}
 
     @Transactional(readOnly=true, isolation=Isolation.REPEATABLE_READ)
     public Vista consultar(UUID sucursal, String correo, LocalDate desde, LocalDate hasta, int pagina, int paginaArqueos) {
+        return consultar(sucursal, correo, desde, hasta, pagina, paginaArqueos, false);
+    }
+
+    @Transactional(readOnly=true, isolation=Isolation.REPEATABLE_READ)
+    public Vista consultar(UUID sucursal, String correo, LocalDate desde, LocalDate hasta, int pagina, int paginaArqueos, boolean ciclo) {
         var acceso = acceso(sucursal, correo);
         var ahora = Timestamp.from(clock.instant());
-        var periodo = periodo(acceso, ahora.toInstant(), desde, hasta);
+        var cierre = ultimoCierre(acceso.sucursal(), ahora);
+        var periodo = ciclo ? periodoDesdeCierre(acceso, ahora.toInstant(), cierre) : periodo(acceso, ahora.toInstant(), desde, hasta);
         if (pagina < 0 || paginaArqueos < 0) throw invalido("La página no es válida.");
+        var cierres = jdbc.queryForObject("""
+            SELECT coalesce(sum(esperado) FILTER (WHERE fecha<?),0) AS anteriores,
+              coalesce(sum(esperado) FILTER (WHERE fecha>=? AND fecha<?),0) AS periodo,
+              coalesce(sum(esperado),0) AS total
+            FROM lamontana.caja_arqueo WHERE id_sucursal=? AND cierra_caja AND fecha<=?
+            """, (rs, n) -> new Cierres(rs.getBigDecimal("anteriores"), rs.getBigDecimal("periodo"), rs.getBigDecimal("total")),
+            periodo.inicio(), periodo.inicio(), periodo.fin(), acceso.sucursal(), ahora);
         var resumen = jdbc.queryForObject("""
             SELECT coalesce(sum(importe) FILTER(WHERE medio='EFECTIVO' AND fecha<?),0) AS inicial,
               coalesce(sum(importe) FILTER(WHERE medio='EFECTIVO' AND importe>0 AND fecha>=? AND fecha<?),0) AS entradas,
@@ -64,13 +79,14 @@ public class CajaService {
               coalesce(-sum(importe) FILTER(WHERE tipo='RENDICION' AND fecha>=? AND fecha<?),0) AS rendido
             FROM lamontana.caja_movimiento WHERE id_sucursal=? AND fecha<=?
             """, (rs, n) -> {
-                var inicial = rs.getBigDecimal("inicial");
+                var inicial = rs.getBigDecimal("inicial").subtract(cierres.anteriores());
                 var entradas = rs.getBigDecimal("entradas");
                 var salidas = rs.getBigDecimal("salidas");
                 return new Resumen(inicial.toPlainString(), entradas.toPlainString(), salidas.toPlainString(),
-                    inicial.add(entradas).subtract(salidas).toPlainString(), rs.getBigDecimal("actual").toPlainString(),
+                    inicial.add(entradas).subtract(salidas).subtract(cierres.periodo()).toPlainString(),
+                    rs.getBigDecimal("actual").subtract(cierres.total()).toPlainString(),
                     rs.getBigDecimal("transferencias").toPlainString(), rs.getBigDecimal("pagos").toPlainString(),
-                    rs.getBigDecimal("rendido").toPlainString());
+                    rs.getBigDecimal("rendido").toPlainString(), cierres.periodo().toPlainString());
             }, periodo.inicio(),
             periodo.inicio(), periodo.fin(), periodo.inicio(), periodo.fin(), periodo.inicio(), periodo.fin(),
             periodo.inicio(), periodo.fin(), periodo.inicio(), periodo.fin(), acceso.sucursal(), ahora);
@@ -85,11 +101,11 @@ public class CajaService {
                 + " ORDER BY fecha DESC,id_operacion LIMIT ? OFFSET ?", (rs, n) -> new Arqueo(
                 rs.getObject("id_operacion", UUID.class), rs.getTimestamp("fecha").toInstant(),
                 rs.getString("actor_nombre"), rs.getBigDecimal("esperado").toPlainString(), rs.getBigDecimal("contado").toPlainString(),
-                rs.getBigDecimal("diferencia").toPlainString(), rs.getString("observacion")), acceso.sucursal(),
+                rs.getBigDecimal("diferencia").toPlainString(), rs.getString("observacion"), rs.getBoolean("cierra_caja")), acceso.sucursal(),
                 periodo.inicio(), periodo.fin(), ahora, PAGINA, (long) paginaArqueos * PAGINA);
         return new Vista(periodo.hoy(), periodo.desde(), periodo.hasta(), acceso.zona().getId(), acceso.activa(),
             resumen, movimientos, contar("caja_movimiento", acceso, periodo, ahora), pagina,
-            arqueos, contar("caja_arqueo", acceso, periodo, ahora), paginaArqueos);
+            arqueos, contar("caja_arqueo", acceso, periodo, ahora), paginaArqueos, cierre == null ? null : cierre.toInstant());
     }
 
     @Transactional
@@ -128,17 +144,34 @@ public class CajaService {
         var huella = huella(in);
         if (yaRegistrado("caja_arqueo", in.operacion(), acceso, huella)) return;
         var ahora = Timestamp.from(clock.instant());
-        var esperado = jdbc.queryForObject("""
-            SELECT coalesce(sum(importe),0) FROM lamontana.caja_movimiento
-            WHERE id_sucursal=? AND medio='EFECTIVO' AND fecha<=?
-            """, BigDecimal.class, acceso.sucursal(), ahora);
+        var esperado = saldoEfectivo(acceso.sucursal(), ahora);
         if (esperado.compareTo(new BigDecimal(in.esperado())) != 0)
             throw conflicto("El efectivo esperado cambió. Actualizá Caja y volvé a confirmar el arqueo.");
         jdbc.update("""
             INSERT INTO lamontana.caja_arqueo(id_operacion,id_sucursal,id_actor,actor_nombre,fecha,
-                esperado,contado,observacion,huella) VALUES (?,?,?,?,?,?,?,?,?)
+            esperado,contado,observacion,huella,cierra_caja) VALUES (?,?,?,?,?,?,?,?,?,true)
             """, in.operacion(), acceso.sucursal(), acceso.actor(), acceso.nombre(), ahora, esperado, contado,
             in.observacion() == null ? "" : in.observacion().strip(), huella);
+    }
+
+    private Timestamp ultimoCierre(long sucursal, Timestamp ahora) {
+        return jdbc.queryForObject("SELECT max(fecha) FROM lamontana.caja_arqueo WHERE id_sucursal=? AND cierra_caja AND fecha<=?",
+            Timestamp.class, sucursal, ahora);
+    }
+
+    private BigDecimal saldoEfectivo(long sucursal, Timestamp ahora) {
+        var bruto = jdbc.queryForObject("SELECT coalesce(sum(importe),0) FROM lamontana.caja_movimiento WHERE id_sucursal=? AND medio='EFECTIVO' AND fecha<=?",
+            BigDecimal.class, sucursal, ahora);
+        var apartado = jdbc.queryForObject("SELECT coalesce(sum(esperado),0) FROM lamontana.caja_arqueo WHERE id_sucursal=? AND cierra_caja AND fecha<=?",
+            BigDecimal.class, sucursal, ahora);
+        return bruto.subtract(apartado);
+    }
+
+    private Periodo periodoDesdeCierre(Acceso acceso, Instant ahora, Timestamp cierre) {
+        var hoy = LocalDate.ofInstant(ahora, acceso.zona());
+        var inicio = cierre == null ? Timestamp.from(Instant.EPOCH) : Timestamp.from(cierre.toInstant().plusNanos(1_000));
+        return new Periodo(hoy, LocalDate.ofInstant(inicio.toInstant(), acceso.zona()), hoy, inicio,
+            Timestamp.from(hoy.plusDays(1).atStartOfDay(acceso.zona()).toInstant()));
     }
 
     @Transactional(readOnly=true)

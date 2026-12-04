@@ -17,3 +17,10 @@
 .cash-table small { display:block;margin-top:3px;color:var(--ui-muted,#576b82) }
 .cash-positive { color:var(--ui-success-text,#216247) }
 .cash-negative { color:var(--ui-danger-text,#9d392d) }
+.cash-unified{display:grid;gap:1rem}.cash-ledger-hint{color:var(--ui-muted,#52677e);font-size:.9rem}
+.cash-status{display:inline-block;border-radius:2rem;padding:.3rem .65rem;font-size:.78rem;font-weight:700;white-space:nowrap}
+.cash-status-pendiente{background:#fff1d6;color:#875300}.cash-status-confirmado{background:#e4f6ec;color:#07783b}.cash-status-rechazado{background:#ffe8e6;color:#ac2923}
+.cash-validation-dialog{width:min(92vw,620px);max-height:85dvh;overflow:auto;padding:1.7rem;border:1px solid var(--ui-border,#d6e1ef);border-radius:1.3rem;background:var(--ui-surface,#fff);color:var(--ui-text,#10354e);box-shadow:0 25px 80px #001c3450}
+.cash-validation-dialog::backdrop{background:#001c3477}.cash-validation-dialog h3{margin-top:0}.cash-validation-amount{font-size:2rem}
+.cash-validation-details{display:grid;gap:.8rem;margin:1.3rem 0}.cash-validation-details>div{display:grid;grid-template-columns:8rem 1fr;gap:.6rem}.cash-validation-details dt{color:var(--ui-muted,#52677e);font-size:.85rem}.cash-validation-details dd{margin:0;overflow-wrap:anywhere}
+.cash-validation-form{margin:1.2rem 0}.cash-validation-form fieldset{display:grid;gap:1rem;border:0;padding:0}.cash-validation-form textarea{min-height:5rem}.cash-table td{vertical-align:top}

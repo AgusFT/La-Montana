@@ -1568,6 +1568,34 @@ class ActivacionConfiguracionIntegrationTest {
     void archivosPagoPrevioYSenaPermitenCargaSinDineroReal(String criterion)throws Exception{
         preparar();var m=comando();m.putAll(Map.of("modelo","CONDICIONAL","criterio",criterion));aceptar(put(admin,base()+"/modelo",m));var p=comando();var policy=new HashMap<String,Object>();policy.putAll(conPoliticaArchivos(Map.of("medios",criterion.equals("PAGO_PREVIO")?List.of("TRANSFERENCIA"):List.of("TRANSFERENCIA","EFECTIVO"),"instruccionesTransferencia","Cuenta de prueba","vigenciaCotizacionMinutos",90,"exigirSena",criterion.equals("SENA"))));if(criterion.equals("SENA"))policy.putAll(Map.of("condicionSena","SIEMPRE","tipoSena","PORCENTAJE","valorSena","25"));p.put("pagos",policy);aceptar(put(admin,base()+"/pagos",p));activar();var c=particularCotizacion("puro");var quoteInput=ofertaPdf(pdf(3,false,false,0),3);if(criterion.equals("PAGO_PREVIO"))quoteInput.put("medioPago","TRANSFERENCIA");var q=cotizar(c,quoteInput);String quote=q.get("codigoPublico").asString();status(post(c,"/api/cliente/cotizaciones/"+quote+"/aceptar",decisionCotizacion(q)),200);q=cotizacion(c,quote);var view=JSON.readTree(get(c,archivos(quote)).body());assertThat(view.get("carga").get("habilitada").asBoolean()).isTrue();status(post(c,archivos(quote),inicioArchivo(q)),200);assertThat(contar("archivo_almacenado")).isEqualTo(1);assertThat(antivirus.ultimo).isNull();
     }
+    @Test void cerrarCajaApartaElEfectivoUnaVezYElSiguienteCobroIniciaOtroCiclo() throws Exception {
+        preparar();
+        activar();
+        var cliente = particularCotizacion("ciclo-caja");
+        var cotizacion = ofertaAceptada(cliente, ofertaCliente()).get("codigoPublico").asString();
+        var recibir = pagos(cotizacion, true) + "/recibir";
+        var caja = "/api/operacion/sucursales/" + a + "/caja";
+        status(post(admin, recibir, recibirPago("EFECTIVO", "12.00", "PRIMER-COBRO")), 200);
+        var cierre = Map.of("operacion", UUID.randomUUID(), "esperado", "12.00", "contado", "12.00", "observacion", "Cierre de turno");
+        status(post(admin, caja + "/arqueos", cierre), 204);
+        status(post(admin, caja + "/arqueos", cierre), 204);
+        var segundo = recibirPago("EFECTIVO", "5.00", "SEGUNDO-COBRO");
+        segundo.put("recibidoEn", Instant.now().toString());
+        status(post(admin, recibir, segundo), 200);
+
+        var dia = JSON.readTree(get(admin, caja).body());
+        assertThat(dia.get("totalArqueos").asInt()).isOne();
+        assertThat(dia.get("resumen").get("efectivoApartado").asString()).isEqualTo("12.00");
+        assertThat(dia.get("ultimoCierre").isNull()).isFalse();
+        var ciclo = JSON.readTree(get(admin, caja + "?ciclo=true").body());
+        assertThat(ciclo.get("total").asInt()).isOne();
+        assertThat(ciclo.get("resumen").get("efectivoActual").asString()).isEqualTo("5.00");
+        var libro = get(admin, caja + "/movimientos?vista=INGRESOS&ciclo=true");
+        status(libro, 200);
+        assertThat(JSON.readTree(libro.body()).get("total").asInt()).isOne();
+        status(get(cliente, caja + "/movimientos"), 403);
+    }
+
     @Test void cajaPorSucursalConservaSaldoPermisosYReintentos() throws Exception {
         var encargado = empleadoArchivos("encargado-caja",a);
         var cajero = empleadoArchivos("cobros-caja",a);

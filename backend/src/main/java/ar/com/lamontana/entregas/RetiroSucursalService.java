@@ -43,8 +43,12 @@ public class RetiroSucursalService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Pagina buscar(UUID sucursal, Bandeja bandeja, String texto, int pagina, String correo) {
+        return buscar(sucursal,bandeja,texto,pagina,correo,null);
+    }
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Pagina buscar(UUID sucursal, Bandeja bandeja, String texto, int pagina, String correo,String periodo) {
         organizacion.exigirPermiso(correo, "GESTIONAR_ENTREGAS");
-        organizacion.sucursalAutorizada(correo, sucursal);
+        var sucursalAutorizada = organizacion.sucursalAutorizada(correo, sucursal);
         if (pagina < 0 || pagina > 100000 || texto.length() > 160)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Revisá la búsqueda y la página solicitada.");
         String filtro = switch (bandeja) {
@@ -53,6 +57,15 @@ public class RetiroSucursalService {
             case ENTREGADOS -> "p.estado IN ('ENTREGADO','CERRADO') AND r.estado='CUMPLIDA'";
         };
         String buscar = texto.strip().toLowerCase(Locale.ROOT);
+        var args=new java.util.ArrayList<Object>(java.util.List.of(sucursal,buscar,buscar,buscar));
+        if(periodo!=null){
+            if(bandeja!=Bandeja.ENTREGADOS)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"El período corresponde a Entregados.");
+            var zona = java.time.ZoneId.of(sucursalAutorizada.zonaHoraria());
+            var hoy = java.time.LocalDate.now(zona);
+            var desde=switch(periodo){case "HOY"->hoy;case "SEMANA"->hoy.minusDays(6);case "MES"->hoy.withDayOfMonth(1);default->throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Período inválido.");};
+            filtro+=" AND EXISTS(SELECT 1 FROM lamontana.entrega en WHERE en.id_pedido=p.id_pedido AND en.fecha_entrega>=? AND en.fecha_entrega<?)";
+            args.add(java.sql.Timestamp.from(desde.atStartOfDay(zona).toInstant()));args.add(java.sql.Timestamp.from(hoy.plusDays(1).atStartOfDay(zona).toInstant()));
+        }
         String origen = """
             FROM lamontana.pedido_actual p
             JOIN lamontana.destinatario_cotizacion d USING(id_cotizacion)
@@ -63,16 +76,17 @@ public class RetiroSucursalService {
               AND (strpos(lower(d.nombre),?)>0 OR lower('PED-'||p.id_pedido)=? OR p.id_pedido::text=?)
               AND
             """ + filtro;
-        long total = jdbc.queryForObject("SELECT count(*) " + origen, Long.class, sucursal, buscar, buscar, buscar);
+        long total = jdbc.queryForObject("SELECT count(*) " + origen, Long.class, args.toArray());
+        args.add(pagina*25);
         var filas = jdbc.query("""
             SELECT p.codigo_publico,p.id_pedido,d.nombre,d.invitado,p.estado,c.oferta->>'medioPago' AS medio,
                    greatest(p.total-coalesce((SELECT sum(n.neto) FROM lamontana.aplicacion_pago_neta n
                       WHERE n.id_cotizacion=p.id_cotizacion),0),0) AS saldo
-            """ + origen + " ORDER BY p.id_pedido DESC LIMIT 25 OFFSET ?",
+            """ + origen + (bandeja==Bandeja.ENTREGADOS?" ORDER BY (SELECT max(en.fecha_entrega) FROM lamontana.entrega en WHERE en.id_pedido=p.id_pedido) DESC,p.id_pedido DESC":" ORDER BY p.id_pedido DESC") + " LIMIT 25 OFFSET ?",
             (rs,n) -> new Fila(rs.getObject("codigo_publico", UUID.class), rs.getLong("id_pedido"),
                 rs.getString("nombre"), rs.getBoolean("invitado"), rs.getString("estado"),
                 rs.getBigDecimal("saldo").toPlainString(), rs.getString("medio")),
-            sucursal, buscar, buscar, buscar, pagina * 25);
+            args.toArray());
         return new Pagina(filas, total, pagina);
     }
 }

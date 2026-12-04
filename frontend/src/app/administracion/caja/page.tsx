@@ -7,7 +7,7 @@
 
 import {AdminShell} from "@/components/admin-shell";
 import {PaymentQueue} from "@/components/payment-queue";
-import {PointFinanceAdmin,PointFinanceHistory,RemittanceInbox,ReportForPoint} from "@/components/point-finance-admin";
+import {PointFinanceAdmin,PointFinanceHistory,ReportForPoint} from "@/components/point-finance-admin";
 import {BranchCash} from "@/components/branch-cash";
 import {GlobalCash} from "@/components/global-cash";
 import {IdentityShell} from "@/components/identity-shell";
@@ -33,7 +33,6 @@ export default async function AdminCashPage({searchParams}:{searchParams:Promise
     <nav className="cash-branch-tabs" aria-label="Caja por sucursal">{branches.map(branch=><a key={branch.codigoPublico} href={`/administracion/caja?sucursal=${branch.codigoPublico}`} aria-current={selected?.codigoPublico===branch.codigoPublico?"page":undefined}><strong>{branch.nombre}</strong><small>{branch.estado==="DESACTIVADA"?"Desactivada · ":branch.casaMatrizVigente?"Casa matriz · ":""}{branch.localidad}</small></a>)}</nav>
     {selected&&<div className="cash-selected-branch"><header><div><span>CAJA SELECCIONADA</span><h2>{selected.nombre}</h2><p>{selected.calle} {selected.numero}, {selected.localidad}</p></div>{selected.estado==="ACTIVA"&&<a className="admin-button secondary" href={`/operacion/sucursales/${selected.codigoPublico}`}>Ver operación completa</a>}</header>
      <ReportForPoint key={selected.codigoPublico+"-informe"} branch={selected.codigoPublico}/>
-     <RemittanceInbox key={selected.codigoPublico+"-rendiciones"} branch={selected.codigoPublico}/>
      <BranchCash key={selected.codigoPublico} branch={selected.codigoPublico} admin/>
      {selected.estado==="ACTIVA"&&<details className="workspace-panel"><summary>Gestionar cobros, transferencias y devoluciones de pedidos</summary><PaymentQueue branch={selected.codigoPublico}/></details>}
     </div>}
