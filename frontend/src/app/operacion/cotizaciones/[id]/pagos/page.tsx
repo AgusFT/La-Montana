@@ -38,6 +38,6 @@ export default async function QuotePaymentsPage({params}:{params:Promise<{id:str
  if(session.state!=="authenticated")return <IdentityShell title="Pagos" description="Verificación de acceso."><p role="alert">No pudimos verificar la sesión. Volvé a intentar.</p></IdentityShell>;
  if(session.profile.debeCambiarContrasena)redirect("/cuenta/seguridad");if(session.profile.rol==="CLIENTE")redirect("/cliente");
  const{id}=await params;if(!uuidPattern.test(id))notFound();
- const content=<><PaymentPanel quote={id} internal/><a href="/operacion">Volver a mis sucursales</a></>;
+ const content=<><PaymentPanel quote={id} internal/><a href="/operacion" data-action="back">Volver a mis sucursales</a></>;
  return <AdminShell title="Pagos de la cotización" description="Recepción, aplicación y devolución de dinero por personal autorizado." name={`${session.profile.nombre} ${session.profile.apellido}`} active="operacion" administration={session.profile.rol === "ADMIN_ADMIN"} userRole={session.profile.rol === "EMPLEADO" ? "Empleado" : "Propietario"}>{content}</AdminShell>;
 }

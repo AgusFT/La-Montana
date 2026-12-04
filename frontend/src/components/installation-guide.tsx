@@ -30,9 +30,9 @@ export function InstallationProvider({initial,enabled,children}:{initial:Prepara
   },[refresh]);
   return <Context.Provider value={{data,loading,error,enabled,refresh}}>{children}</Context.Provider>;
 }
-export function GuidedNavLink({area,href,current,children}:{area:string;href:string;current?:boolean;children:ReactNode}){
+export function GuidedNavLink({area,href,current,action,children}:{area:string;href:string;current?:boolean;action?:"orders"|"catalog"|"settings"|"history"|"branch"|"team";children:ReactNode}){
   const {data,enabled,error}=useInstallation(),allowed=!enabled||!error&&installationAllowed(data,area),next=data&&nextStep(data);
-  return allowed?<a href={href} aria-current={current?"page":undefined}>{children}</a>:<span role="link" aria-disabled="true" tabIndex={0} className="guided-link-disabled" title={next?`Primero: ${next.titulo}.`:"Esperá a comprobar el estado de la instalación."}>{children}<span aria-hidden="true">🔒</span></span>;
+  return allowed?<a href={href} data-action={action} aria-current={current?"page":undefined}>{children}</a>:<span role="link" data-action={action} aria-disabled="true" tabIndex={0} className="guided-link-disabled" title={next?`Primero: ${next.titulo}.`:"Esperá a comprobar el estado de la instalación."}>{children}<span aria-hidden="true">🔒</span></span>;
 }
 export function InstallationGate({area,children}:{area:string;children:ReactNode}){
   const {data,enabled,loading,error,refresh}=useInstallation();
@@ -41,10 +41,10 @@ export function InstallationGate({area,children}:{area:string;children:ReactNode
   return <>
     {guided&&area!=="dashboard"&&area!=="catalogo"&&area!=="sucursales"&&<section className="installation-guide" aria-label="Guía de primera instalación">
       <div><strong>Primera instalación · pasos en orden</strong><p>{next?`Próximo paso: ${next.titulo}.`:"Comprobando qué falta para completar tu instalación."} Guardá cada paso antes de continuar. Las simulaciones, los empleados y la página web son opcionales.</p></div>
-      {next&&<a className="admin-button" href={next.enlace}>Continuar instalación →</a>}
+      {next&&<a className="admin-button" href={next.enlace} data-action="next">Continuar instalación</a>}
     </section>}
     {guided&&error&&<div className="admin-warning" role="alert">No pudimos comprobar el avance guardado. <button type="button" className="admin-button secondary" disabled={loading} onClick={()=>void refresh()}>Volver a comprobar instalación</button></div>}
-    {guided&&blocked&&<section className="admin-card installation-blocked"><h2>Este paso todavía no está habilitado</h2><p>{next?`Primero completá «${next.titulo}». Al guardar los datos requeridos se habilitará el paso siguiente.`:"Necesitamos consultar el estado de la instalación para habilitar esta pantalla."}</p>{next&&<a className="admin-button" href={next.enlace}>Ir al paso pendiente →</a>}</section>}
+    {guided&&blocked&&<section className="admin-card installation-blocked"><h2>Este paso todavía no está habilitado</h2><p>{next?`Primero completá «${next.titulo}». Al guardar los datos requeridos se habilitará el paso siguiente.`:"Necesitamos consultar el estado de la instalación para habilitar esta pantalla."}</p>{next&&<a className="admin-button" href={next.enlace} data-action="next">Ir al paso pendiente</a>}</section>}
     <div hidden={guided&&blocked}>{children}</div>
   </>;
 }

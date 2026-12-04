@@ -35,7 +35,7 @@ export const dynamic="force-dynamic";
 export default async function WebsiteConfigurationPage(){
   const session=await getSession();
   if(session.state==="anonymous") redirect("/acceso");
-  if(session.state!=="authenticated") return <main className="shell"><h1>Configurador de página web</h1><p role="alert">No pudimos verificar la sesión. <a href="">Volver a intentar</a></p></main>;
+  if(session.state!=="authenticated") return <main className="shell"><h1>Configurador de página web</h1><p role="alert">No pudimos verificar la sesión. <a href="" data-action="retry">Volver a intentar</a></p></main>;
   if(session.profile.debeCambiarContrasena) redirect("/cuenta/seguridad");
   if(session.profile.rol==="CLIENTE") redirect(roleHome(session.profile.rol));
   const admin=session.profile.rol==="ADMIN_ADMIN";
@@ -43,6 +43,6 @@ export default async function WebsiteConfigurationPage(){
   const state=await getWebsiteState();
   return <AdminShell title="Configurador de página web" description="Prepará la identidad, las fotos y el catálogo público de tu imprenta."
     name={`${session.profile.nombre} ${session.profile.apellido}`} active="web" administration={admin} userRole={admin?"Administración":"Empleado"}>
-    {state?<WebsiteWorkspace initial={state} previewPath={`${base}/vista-previa`}/>:<p className="admin-error" role="alert">No pudimos abrir el borrador con esta cuenta. <a href={base}>Volver a intentar</a></p>}
+    {state?<WebsiteWorkspace initial={state} previewPath={`${base}/vista-previa`}/>:<p className="admin-error" role="alert">No pudimos abrir el borrador con esta cuenta. <a href={base} data-action="retry">Volver a intentar</a></p>}
   </AdminShell>;
 }

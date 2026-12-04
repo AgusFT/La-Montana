@@ -95,7 +95,7 @@ export function RiderDesk({enabled,admin}:{enabled:boolean;admin:boolean}){
     </section>:<>
       <div className="client-actions">
         <button className="admin-button secondary" disabled={busy} onClick={()=>void refresh()}>Actualizar recorridos</button>
-        {admin&&<a className="admin-button" href="/administracion/pedidos?estado=LISTO_PARA_ENTREGA">Asignar pedidos para repartir</a>}
+        {admin&&<a className="admin-button" href="/administracion/pedidos?estado=LISTO_PARA_ENTREGA" data-action="orders">Asignar pedidos para repartir</a>}
       </div>
       {busy&&!selection&&<p role="status">Consultando recorridos…</p>}
       {routes?.length===0&&<p className="admin-empty">Todavía no tenés recorridos asignados.</p>}
@@ -124,7 +124,7 @@ export function RiderDesk({enabled,admin}:{enabled:boolean;admin:boolean}){
               const status=p.estadoLogistico==="EN_VIAJE"?(point&&p.presentadoEn?"Pendiente de recepción en el punto":"En viaje"):
                 ({CLIENTE_AUSENTE:"Visita sin receptor",DISPONIBLE_PUNTO:"Recibido en destino",ENTREGADO:"Entregado",CERRADO:"Entregado",CANCELADO:"Cancelado"} as Record<string,string>)[p.estadoLogistico]??"Sin acción pendiente";
               return <div key={p.codigoPublico}>
-                <p><strong>PED-{p.numero}</strong> · {status}{home&&<> · {p.receptor}{p.telefono&&<> · <a href={`tel:${p.telefono}`}>{p.telefono}</a></>}</>}</p>
+                <p><strong>PED-{p.numero}</strong> · {status}{home&&<> · {p.receptor}{p.telefono&&<> · <a href={`tel:${p.telefono}`} data-action="contact">{p.telefono}</a></>}</>}</p>
                 {!!actions.length&&<div className="client-actions">{actions.map(accion=><button key={accion} className={`admin-button${accion==="CLIENTE_AUSENTE"?" secondary":""}`} disabled={busy} onClick={()=>{setError("");setSelection({pedido:p,accion});}}>{labels[accion]}</button>)}</div>}
               </div>;
             })}

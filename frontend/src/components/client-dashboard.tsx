@@ -76,8 +76,8 @@ export function ClientDashboard(){
                 <p>{data.total?"Tus pedidos anteriores siguen disponibles en el historial.":"Prepará tu primer trabajo y confirmá la cotización para comenzar su seguimiento."}</p>
               </>}
               <div className="client-current-actions">
-                {detailUrl&&<a className="client-button" href={detailUrl}>Ver detalle del pedido <span aria-hidden="true">›</span></a>}
-                <button type="button" className="client-current-refresh" disabled={busy} onClick={()=>void load()}>
+                {detailUrl&&<a className="client-button" href={detailUrl} data-action="view">Ver detalle del pedido </a>}
+                <button type="button" className="client-current-refresh" data-action="retry" disabled={busy} onClick={()=>void load()}>
                   {busy?"Actualizando…":"Actualizar seguimiento"}
                 </button>
               </div>
@@ -93,13 +93,13 @@ export function ClientDashboard(){
               <p>{current.reserva.nombre}</p>
               <p className="client-muted">{current.estadoReserva==="CUMPLIDA"?"Franja registrada":"Franja estimada"} · <time dateTime={current.reserva.fecha}>{current.reserva.fecha.split("-").reverse().join("/")}</time> · {current.reserva.apertura}–{current.reserva.cierre}</p>
             </div>
-            <a href={`${detailUrl}#pedido-entrega`}>Consultar entrega <span aria-hidden="true">›</span></a>
+            <a href={`${detailUrl}#pedido-entrega`} data-action="view">Consultar entrega </a>
           </div>:<p className="client-muted">Acá vas a ver el lugar y el horario de entrega de tu pedido.</p>}
         </section>
       </div>
       <aside className="client-dashboard-column" aria-label="Resumen de la cuenta">
         <section className="client-card client-dashboard-orders">
-          <header><h2>Pedidos activos recientes</h2><a href="/cliente/pedidos">Ver todos <span aria-hidden="true">→</span></a></header>
+          <header><h2>Pedidos activos recientes</h2><a href="/cliente/pedidos" data-action="list">Ver todos </a></header>
           {recent.length?<ul className="client-recent-list">{recent.map(order=><li key={order.codigoPublico}>
             <a className="client-recent-link" href={`/cliente/pedidos/${order.codigoPublico}`}>
               <div className="client-recent-heading"><strong>PED-{order.numero}</strong><span>{money(order.total)}</span><span aria-hidden="true">›</span></div>
@@ -109,7 +109,7 @@ export function ClientDashboard(){
           </li>)}</ul>:<p className="client-muted">No tenés pedidos activos.</p>}
         </section>
         <section className="client-card client-dashboard-summary">
-          <header><h2>Resumen general</h2><a href="/cliente/pedidos?vista=historial">Ver historial <span aria-hidden="true">→</span></a></header>
+          <header><h2>Resumen general</h2><a href="/cliente/pedidos?vista=historial" data-action="history">Ver historial </a></header>
           <dl className="client-dashboard-counts">
             <div><dt>Pedidos realizados</dt><dd data-testid="customer-order-count">{data.total}</dd></div>
             <div><dt>Pedidos en curso</dt><dd data-testid="customer-active-count">{data.activos.total}</dd></div>

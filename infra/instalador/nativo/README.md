@@ -1,5 +1,7 @@
 # Instaladores nativos de Windows 11 y Ubuntu 26.04 x64
 
+La versión 0.4.6 de Windows 11 x64 distingue las acciones de alta, edición, consulta, ayuda y navegación con botones e iconos. El dashboard agrupa los accesos rápidos por tarea.
+
 La versión 0.4.5 confirma cada alta de usuario y sucursal y lleva a su ficha al aceptar. El asistente amplía el botón de confirmación del borrado y reserva la extracción del programa para instalar o reparar.
 
 La versión 0.4.4 de Windows 11 x64 incorpora el panel **Usuarios**. Al crear un empleado, el formulario indica si falta una sucursal activa y permite actualizar la lista después de crearla. El propietario puede crear un administrador sin asignarle sucursales.

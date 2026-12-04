@@ -10,7 +10,7 @@ export default async function BranchPickupPage({searchParams}:{searchParams:Prom
   const session=await getSession();
   if(session.state==='anonymous')redirect('/acceso');
   if(session.state!=='authenticated')return <IdentityShell title="Retiros en sucursal" description="Verificación de acceso">
-    <p role="alert">No pudimos comprobar tu sesión.</p><a href="/operacion/retiros">Volver a intentar</a>
+    <p role="alert">No pudimos comprobar tu sesión.</p><a href="/operacion/retiros" data-action="retry">Volver a intentar</a>
   </IdentityShell>;
   const profile=session.profile;
   if(profile.debeCambiarContrasena)redirect('/cuenta/seguridad');

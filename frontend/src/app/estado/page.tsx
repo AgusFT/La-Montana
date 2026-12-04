@@ -37,7 +37,7 @@ export const dynamic = "force-dynamic";
 export default async function HomePage() {
   const [status, setup, session] = await Promise.all([getSystemStatus(), getSetupState(), getSession()]);
   if (session.state === "anonymous") redirect("/acceso");
-  if (session.state === "unavailable") return <main className="shell"><h1>No pudimos verificar tu sesión</h1><a href="/estado">Volver a intentar</a></main>;
+  if (session.state === "unavailable") return <main className="shell"><h1>No pudimos verificar tu sesión</h1><a href="/estado" data-action="retry">Volver a intentar</a></main>;
   if (session.state === "authenticated" && (session.profile.debeCambiarContrasena || session.profile.rol !== "ADMIN_ADMIN")) redirect(sessionHome(session.profile));
   const errorMessage = !status.ok && status.reason === "not-configured"
     ? "La conexión con el backend todavía no está configurada."
@@ -58,7 +58,7 @@ export default async function HomePage() {
         <p>Este es el panel de inicio del software La Montaña: reúne la instalación y los accesos de propietario, empleados y clientes. La página pública de tu imprenta tiene su propio espacio. Este piloto funciona con producción y pagos registrados manualmente.</p>
       </section>
 
-      <section className="status-panel" aria-labelledby="setup-order"><h2 id="setup-order">Por dónde empezar</h2><ol className="installation-order"><li><strong>Crear al propietario.</strong> El responsable prepara la instalación una sola vez.</li><li><strong>Configurar la imprenta.</strong> Ingresá como propietario y seguí el mapa del dashboard: sucursales, servicios, precios y reglas.</li><li><strong>Revisar y activar.</strong> La activación habilita la operación de pedidos con la configuración guardada.</li><li><strong>Preparar y publicar la página web.</strong> Es opcional e independiente de la activación operativa.</li><li><strong>Ingresar como cliente.</strong> El registro está habilitado desde que se crea al propietario, aunque todavía no se puedan pedir trabajos. El propietario crea las cuentas de empleados.</li></ol><a className="refresh" href="/web">Ver página de la imprenta</a>{session.state==="authenticated"&&<a className="secondary-link" href={sessionHome(session.profile)}>Ir a mi panel</a>}</section>
+      <section className="status-panel" aria-labelledby="setup-order"><h2 id="setup-order">Por dónde empezar</h2><ol className="installation-order"><li><strong>Crear al propietario.</strong> El responsable prepara la instalación una sola vez.</li><li><strong>Configurar la imprenta.</strong> Ingresá como propietario y seguí el mapa del dashboard: sucursales, servicios, precios y reglas.</li><li><strong>Revisar y activar.</strong> La activación habilita la operación de pedidos con la configuración guardada.</li><li><strong>Preparar y publicar la página web.</strong> Es opcional e independiente de la activación operativa.</li><li><strong>Ingresar como cliente.</strong> El registro está habilitado desde que se crea al propietario, aunque todavía no se puedan pedir trabajos. El propietario crea las cuentas de empleados.</li></ol><a className="refresh" href="/web" data-action="next">Ver página de la imprenta</a>{session.state==="authenticated"&&<a className="secondary-link" href={sessionHome(session.profile)} data-action="next">Ir a mi panel</a>}</section>
 
       <section className="status-panel" aria-labelledby="status-title">
         <div className="panel-heading"><h2 id="status-title">Estado del sistema</h2><span className="environment">Entorno local</span></div>
@@ -76,7 +76,7 @@ export default async function HomePage() {
         {setup?.requierePropietario?<p className="form-message error-message">{installationRequired}</p>:status.ok&&!status.data.operacionDisponible&&<p className="empty-note">{operationPending}</p>}
         {!setup && <p className="form-message error-message" role="alert">No pudimos verificar si la instalación necesita un propietario.</p>}
         {setup?.requierePropietario && !setup.altaHabilitada && <p className="empty-note">El operador debe habilitar el token de instalación en el servidor.</p>}
-        <div className="page-actions"><a className="refresh" href="/acceso">Iniciar sesión</a><a className="secondary-link" href="/registro">Crear cuenta de cliente</a>{setup?.requierePropietario && <a className="secondary-link" href="/instalacion">Preparar instalación</a>}<a className="secondary-link" href="/estado">Volver a comprobar <span aria-hidden="true">↗</span></a></div>
+        <div className="page-actions"><a className="refresh" href="/acceso" data-action="new">Iniciar sesión</a><a className="secondary-link" href="/registro" data-action="new">Crear cuenta de cliente</a>{setup?.requierePropietario && <a className="secondary-link" href="/instalacion" data-action="new">Preparar instalación</a>}<a className="secondary-link" href="/estado" data-action="retry">Volver a comprobar </a></div>
       </section>
 
       <footer>La Montaña <span aria-hidden="true">·</span> Preparación de la imprenta</footer>

@@ -48,7 +48,7 @@ function Showroom({disabled, onComplete}: ScenarioProps) {
           .map(([value,label]) => <button type="button" key={value} aria-pressed={filter === value}
             onClick={() => setFilter(value)}>{label}</button>)}
       </div>
-      <button type="button" className="pc-link" aria-expanded={chat} aria-controls="pc-chat" onClick={() => setChat(!chat)}>WhatsApp de muestra</button>
+      <button type="button" className="pc-link" aria-expanded={chat} aria-controls="pc-chat" onClick={() => setChat(!chat)} data-action="contact">WhatsApp de muestra</button>
     </div>
     {chat && <aside id="pc-chat" className="pc-note"><strong>Conversación con Imprenta Ejemplo</strong>
       <p>«¡Hola! ¿Puedo consultar por un folleto?» · «Sí, contanos el tamaño y la cantidad.»</p>
@@ -130,7 +130,7 @@ function PracticeFile({elecciones, disabled, onChoice, onComplete}: ScenarioProp
         <img src="/tutorial/practica.webp" alt="Página del afiche Encuentro de caminantes. Salida el sábado a las 9 desde el Refugio del Valle."/>
         <div><small>Página 1 de 1 · A4</small><h4>{practicePdf.title}</h4>
           <p>Comprobá que el título y los datos de la salida se lean completos en la carilla.</p>
-          <a className="pc-link" href="/tutorial/practica.pdf" download="Encuentro-de-caminantes.pdf">Descargar PDF de práctica</a></div>
+          <a className="pc-link" href="/tutorial/practica.pdf" download="Encuentro-de-caminantes.pdf" data-action="download">Descargar PDF de práctica</a></div>
       </div>
       <button type="button" disabled={disabled} className="pc-primary" data-guide-control {...segment("revisar","Continuá con el PDF","Podés consultar esta carilla si lo necesitás. La vista previa es opcional; **Continuar a opciones** no registra aceptación del PDF.","accion")} onClick={() => onComplete({archivo:"pdf-practica",lectura:"opcional"})}>Continuar a opciones</button>
     </> : <div className="pc-file-picker">
@@ -235,7 +235,7 @@ function PracticeTracking({elecciones, disabled, onChoice, onComplete}: Scenario
         <div><dt>Pago elegido</dt><dd>{elecciones.pago === "efectivo" ? "Efectivo" : "Transferencia"}</dd></div></>}
     </dl>
     <details className="pc-tracking" {...segment("etapas",confirmed ? "Las próximas etapas del pedido" : "Las opciones guardadas",confirmed ? "Desplegá **Ver etapas del pedido**. Primero la imprenta revisa el archivo y el pago, luego produce y controla la calidad antes de entregar." : "Desplegá **Revisar opciones guardadas**. Ahí podés comprobar el papel, las copias y las caras antes de decidir si vas a confirmar.")}>
-      <summary>{confirmed ? "Ver etapas del pedido" : "Revisar opciones guardadas"}</summary>
+      <summary data-action="help">{confirmed ? "Ver etapas del pedido" : "Revisar opciones guardadas"}</summary>
       {confirmed ? <ol>
         <li><strong>Pedido recibido</strong> · Confirmado por Mara Paz</li>
         <li><strong>Revisión del archivo y del pago</strong> · Pendiente en la sucursal</li>

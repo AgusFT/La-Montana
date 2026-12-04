@@ -13,7 +13,7 @@ export default async function SoportePage() {
       <main>
         <p role="alert">
           No pudimos verificar tu sesión.{" "}
-          <a href="/administracion/soporte">Volver a intentar</a>
+          <a href="/administracion/soporte" data-action="retry">Volver a intentar</a>
         </p>
       </main>
     );

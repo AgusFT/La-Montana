@@ -179,19 +179,19 @@ export function PracticeWorkspace({initial,home,account}:{initial:PracticeState;
       <span className="practice-badge">Modo práctica</span>
       <div className="practice-top-actions"><ThemeSwitch/><a href={home} onClick={e=>{
         if (busy || (retry && !window.confirm("Todavía no se confirmó el guardado. ¿Querés salir?"))) e.preventDefault();
-      }}>Volver a mi panel</a></div>
+      }} data-action="back">Volver a mi panel</a></div>
     </div></header>
     <main className="practice-layout">
       <aside className="practice-index">
         <p className="practice-overline">Tutorial de {role.toLocaleLowerCase("es")}</p>
         <h2>Tu recorrido</h2>
-        {progress.recorridos.length>1&&<nav aria-label="Otros recorridos de mi cuenta">{progress.recorridos.filter(r=>r!==progress.recorrido).map(r=><a key={r} href={`/tutorial?recorrido=${r}`} onClick={e=>{if(busy||retry)e.preventDefault();}}>{roleTitles[r]}</a>)}</nav>}
+        {progress.recorridos.length>1&&<nav aria-label="Otros recorridos de mi cuenta">{progress.recorridos.filter(r=>r!==progress.recorrido).map(r=><a key={r} href={`/tutorial?recorrido=${r}`} onClick={e=>{if(busy||retry)e.preventDefault();}} data-action="list">{roleTitles[r]}</a>)}</nav>}
         <p className="practice-counter">{progress.completados.length} de {sequence.length} capítulos completados</p>
         <progress value={progress.completados.length} max={sequence.length} aria-label="Avance del recorrido"/>
         <button ref={topicsButton} disabled={!ready || progress.estado==="NUEVO"} className="practice-topics-toggle" aria-expanded={showIndex} aria-controls="practice-index-body"
           onClick={()=>setShowIndex(!showIndex)}>{showIndex?"Cerrar índice":"Consultar por tema"}</button>
         {showIndex && <nav id="practice-index-body" aria-label="Capítulos de consulta">{renderIndex()}</nav>}
-        {progress.anterior && <details className="practice-archive"><summary>Mi avance en la edición {progress.anterior.version}</summary>
+        {progress.anterior && <details className="practice-archive"><summary data-action="history">Mi avance en la edición {progress.anterior.version}</summary>
           <p>{progress.anterior.completados.length} de {progress.anterior.total} pasos completados.</p>
           {progress.anterior.completados.length>0 && <ul>{progress.anterior.completados.map(title=><li key={title}>{title}</li>)}</ul>}
         </details>}

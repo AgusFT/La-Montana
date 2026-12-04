@@ -28,6 +28,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import "./theme.css";
+import "./action-buttons.css";
 import { EntornoAviso } from "@/components/entorno-aviso";
 import "./account-sidebar.css";
 import {themeBootstrap} from "@/lib/theme";

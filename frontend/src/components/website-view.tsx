@@ -18,8 +18,8 @@ export function WebsiteView({ content, preview = false, unavailable, precios = {
   const whatsapp = number ? `https://wa.me/${number}` : null;
   const image = (id: string) => `/api/${preview ? "admin" : "publico"}/pagina-web/imagenes/${id}`;
   const action = (href: string, text: string, className: string) => preview
-    ? <span className={className}>{text}</span>
-    : <a className={className} href={href}>{text}</a>;
+    ? <span className={className} data-action={className === "pr-register" ? "team" : undefined}>{text}</span>
+    : <a className={className} data-action={className === "pr-register" ? "team" : undefined} href={href}>{text}</a>;
   const chat = whatsapp && (preview
     ? <span className="pr-chat" role="img" aria-label="WhatsApp configurado"><span aria-hidden="true"></span></span>
     : <a className="pr-chat" href={whatsapp} target="_blank" rel="noopener noreferrer" title="Chateá con la imprenta"
@@ -30,7 +30,7 @@ export function WebsiteView({ content, preview = false, unavailable, precios = {
   const hasContact = sections.includes("CONTACTO") && Boolean(content?.correo || content?.direccion || content?.telefono);
   const contact = (icon: string, title: string, info: ReactNode) =>
     <div className="pr-contact-item"><i aria-hidden="true">{icon}</i><div><b>{title}</b><span>{info}</span></div></div>;
-  if (unavailable) return <main className="shell"><h1>La imprenta no está disponible en este momento</h1><p role="alert">{unavailable === "setup" ? "No pudimos comprobar el estado de la instalación." : "No pudimos cargar la página publicada."}</p><a href="/">Volver a intentar</a></main>;
+  if (unavailable) return <main className="shell"><h1>La imprenta no está disponible en este momento</h1><p role="alert">{unavailable === "setup" ? "No pudimos comprobar el estado de la instalación." : "No pudimos cargar la página publicada."}</p><a href="/" data-action="retry">Volver a intentar</a></main>;
   const heading = content?.titulo || "Tus impresiones en línea";
   return <div className="imprenta" id="inicio">
     {preview && <p className="pr-private" role="status">Vista previa privada del borrador</p>}
@@ -53,7 +53,7 @@ export function WebsiteView({ content, preview = false, unavailable, precios = {
         if (section === "CONTACTO" && hasContact) return <section key={section} id="contacto" className="pr-contact" aria-label="Contacto de la imprenta">
           {content?.direccion && contact("","Encontranos",content.direccion)}
           {content?.telefono && contact("","Llamanos",content.telefono)}
-          {content?.correo && contact("","Escribinos",preview ? content.correo : <a href={`mailto:${content.correo}`}>{content.correo}</a>)}
+          {content?.correo && contact("","Escribinos",preview ? content.correo : <a href={`mailto:${content.correo}`} data-action="contact">{content.correo}</a>)}
         </section>;
         if (section === "CATALOGO" && hasCatalog) return <PublicCatalog key={section} cards={cards} preview={preview} precios={precios}/>;
         return null;

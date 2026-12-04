@@ -63,7 +63,7 @@ export function useCreationFeedback(kind: "usuario" | "sucursal") {
     error: failure && <div className="creation-error" role="alert" tabIndex={-1} ref={alert}>
       <strong>No se pudo crear {user ? "el usuario" : "la sucursal"}.</strong>
       <p id={id + "-error"}>{failure.reason}</p>
-      {failure.field && <button type="button" onClick={() => {
+      {failure.field && <button data-action="edit" type="button" onClick={() => {
         if (!failure.field) return;
         const details = failure.field.closest("details");
         if (details) details.open = true;

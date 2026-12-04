@@ -67,8 +67,8 @@ export function ClientOrderSummary({order,actions,onSaved}:{order:Order;actions?
    <section id="pedido-pdf" className="workspace-panel client-order-card client-order-file">
     <CardTitle kind="file">{order.archivos.length===1?"Archivo":"Archivo seleccionado"}</CardTitle>
     {file?<><p>Nombre del archivo:<strong className="client-order-file-name">{file.nombre}</strong></p><p>Tamaño del archivo:<strong className="client-order-file-size">{(file.bytes/(1024*1024)).toLocaleString("es-AR",{maximumFractionDigits:2})} MB</strong></p>
-     {available?<div className="client-order-file-actions"><a className="client-button secondary" href={`/api/cliente/cotizaciones/${order.cotizacion}/archivos/${file.archivo}/original`} download={file.nombre}>Descargar archivo</a><ClientOrderFilePreview quote={order.cotizacion} version={order.version} file={file.archivo}/></div>:<p role={fileError?"alert":"status"} className="client-muted">{fileError?"No pudimos consultar la disponibilidad del archivo.":!files?"Consultando el archivo…":"El contenido ya no está disponible para consultar o descargar."}</p>}
-     {fileError&&<button type="button" className="client-text-action" onClick={()=>setRevision(v=>v+1)}>Volver a consultar el archivo</button>}
+     {available?<div className="client-order-file-actions"><a className="client-button secondary" href={`/api/cliente/cotizaciones/${order.cotizacion}/archivos/${file.archivo}/original`} download={file.nombre} data-action="download">Descargar archivo</a><ClientOrderFilePreview quote={order.cotizacion} version={order.version} file={file.archivo}/></div>:<p role={fileError?"alert":"status"} className="client-muted">{fileError?"No pudimos consultar la disponibilidad del archivo.":!files?"Consultando el archivo…":"El contenido ya no está disponible para consultar o descargar."}</p>}
+     {fileError&&<button type="button" className="client-text-action" onClick={()=>setRevision(v=>v+1)} data-action="retry">Volver a consultar el archivo</button>}
     </>:<p className="client-muted">No encontramos el PDF vinculado a este trabajo.</p>}
    </section>
    <section className="workspace-panel client-order-card client-order-information">
@@ -83,7 +83,7 @@ export function ClientOrderSummary({order,actions,onSaved}:{order:Order;actions?
     {pointPayments.map(p=><p className="client-note" key={p.id}><strong>{p.medio==="EFECTIVO"?"Efectivo recibido":"Transferencia acreditada"} · {money(String(p.amount))}</strong><br/>{p.destino}</p>)}
     {payment?<><dl className="client-order-balances"><div><dt>Acreditado y aplicado</dt><dd>{money(payment.aplicado)}</dd></div><div><dt>Saldo pendiente</dt><dd>{money(payment.pendiente)}</dd></div></dl>{payment.intentos.some(i=>i.estado==="PENDIENTE")&&<p className="client-note">Transferencia informada. La imprenta está verificando el pago.</p>}</>:<p role={paymentError?"alert":"status"}>{paymentError?"No pudimos consultar el saldo. Podés volver a consultarlo en los pagos.":"Consultando el saldo…"}</p>}
     {pendingPayment&&!payment?.intentos.some(i=>i.estado==="PENDIENTE")&&<p className="client-order-payment-notice">{order.cobro!.mensaje}</p>}
-    <details id="pedido-pagos" className="client-order-context-details"><summary>Ver pagos y comprobantes</summary><PaymentPanel quote={order.cotizacion} compact title="Pagos de tu pedido" allowReport={false} refresh={reportRevision} onChange={paymentChanged}/></details>
+    <details id="pedido-pagos" className="client-order-context-details"><summary data-action="view">Ver pagos y comprobantes</summary><PaymentPanel quote={order.cotizacion} compact title="Pagos de tu pedido" allowReport={false} refresh={reportRevision} onChange={paymentChanged}/></details>
    </section>
    <section id="pedido-destino" className="workspace-panel client-order-card client-order-destination">
     <CardTitle kind="destination">{slot.modalidad==="ENVIO_DOMICILIO"?"Dirección de entrega":slot.modalidad==="RETIRO_PUNTO_ENTREGA"?"Punto de entrega":"Lugar de retiro"}</CardTitle>
@@ -93,6 +93,6 @@ export function ClientOrderSummary({order,actions,onSaved}:{order:Order;actions?
    </section>
   </div>
   {transferData&&<ClientTransferDialog data={transferData} onClose={()=>setTransferData(null)} onSaved={view=>{setPayment(view);setTransferData(null);setReportRevision(v=>v+1);onSaved();}}/>}
-  <details className="workspace-panel client-order-history"><summary>Historial y condiciones del pedido</summary><a href={`/cliente/cotizaciones/${order.cotizacion}`}>Ver cotización y condiciones</a><ol className="order-timeline">{order.historial.map((event,index)=><li key={index}><strong>{clientOrderState(event.estado,slot.modalidad)}</strong><span>{date(event.fecha)}</span><p>{event.motivo}</p></li>)}</ol></details>
+  <details className="workspace-panel client-order-history"><summary data-action="history">Historial y condiciones del pedido</summary><a href={`/cliente/cotizaciones/${order.cotizacion}`} data-action="list">Ver cotización y condiciones</a><ol className="order-timeline">{order.historial.map((event,index)=><li key={index}><strong>{clientOrderState(event.estado,slot.modalidad)}</strong><span>{date(event.fecha)}</span><p>{event.motivo}</p></li>)}</ol></details>
  </div>;
 }

@@ -66,15 +66,15 @@ export function LoginForm({card, invite = false, tutorial = false}: {card?: stri
   return <>
     {invite && <><section className="storefront-signup"><h2>¿Es tu primera visita?</h2>
       <p>Con tu cuenta podés cotizar y seguir tus pedidos.</p>
-      <a className="refresh" href={cardPath("/registro", card)}>Crear cuenta de cliente</a>
+      <a className="refresh" href={cardPath("/registro", card)} data-action="new">Crear cuenta de cliente</a>
     </section><h2 className="storefront-existing" id="login-existente">¿Ya tenés cuenta?</h2></>}
     <form method="post" className="identity-form" aria-labelledby={invite ? "login-existente" : undefined} onSubmit={submit}>
     <label>Usuario o correo<input name="correo" type="text" autoComplete="username" required maxLength={254} /></label>
     <label>Contraseña<input name="contrasena" type="password" autoComplete="current-password" required maxLength={128} /></label>
     {message && <p className="form-message error-message" role="alert">{message}</p>}
     <button className="refresh" disabled={!ready || busy}>{busy ? "Ingresando…" : "Iniciar sesión"}</button>
-    {!invite && <a className="secondary-link access-register" href={cardPath("/registro", card)}>Crear una cuenta de cliente</a>}
-    <a className="secondary-link access-recovery" href="/recuperar">Olvidé mi contraseña</a>
+    {!invite && <a className="secondary-link access-register" href={cardPath("/registro", card)} data-action="new">Crear una cuenta de cliente</a>}
+    <a className="secondary-link access-recovery" href="/recuperar" data-action="contact">Olvidé mi contraseña</a>
   </form></>;
 }
 
@@ -95,7 +95,7 @@ export function RegistrationForm({card}: {card?: string} = {}) {
     } catch (error) { setMessage(error instanceof Error ? error.message : "No pudimos crear la cuenta."); }
     finally { setBusy(false); }
   }
-  if (created) return <div role="status"><h2>Cuenta de cliente creada</h2><p className="empty-note">Ya podés iniciar sesión. Después verificá tu correo desde Seguridad de la cuenta.</p><a className="refresh" href={cardPath("/acceso", card)}>Iniciar sesión</a></div>;
+  if (created) return <div role="status"><h2>Cuenta de cliente creada</h2><p className="empty-note">Ya podés iniciar sesión. Después verificá tu correo desde Seguridad de la cuenta.</p><a className="refresh" href={cardPath("/acceso", card)} data-action="new">Iniciar sesión</a></div>;
   return <form method="post" className="identity-form" onSubmit={submit}>
     <p className="empty-note">Registro de clientes particulares. Podrás verificar tu correo después de iniciar sesión.</p>
     <div className="form-columns"><label>Nombre<input name="nombre" autoComplete="given-name" required maxLength={100} /></label><label>Apellido<input name="apellido" autoComplete="family-name" required maxLength={100} /></label></div>
@@ -105,7 +105,7 @@ export function RegistrationForm({card}: {card?: string} = {}) {
     <label>Repetir contraseña<input name="confirmacion" type="password" autoComplete="new-password" required minLength={12} maxLength={128} /></label>
     {message && <p className="form-message error-message" role="alert">{message}</p>}
     <button className="refresh" disabled={busy}>{busy ? "Creando cuenta…" : "Crear cuenta de cliente"}</button>
-    <a className="secondary-link" href={cardPath("/acceso", card)}>Ya tengo cuenta</a>
+    <a className="secondary-link" href={cardPath("/acceso", card)} data-action="back">Ya tengo cuenta</a>
   </form>;
 }
 
@@ -126,7 +126,7 @@ export function InstallationForm() {
     } catch (error) { setMessage(error instanceof Error ? error.message : "No pudimos crear el propietario."); }
     finally { setBusy(false); }
   }
-  if (created) return <div role="status"><h2>Propietario creado</h2><p className="empty-note">Ya podés ingresar con tu correo y contraseña.</p><a className="refresh" href="/acceso">Iniciar sesión</a></div>;
+  if (created) return <div role="status"><h2>Propietario creado</h2><p className="empty-note">Ya podés ingresar con tu correo y contraseña.</p><a className="refresh" href="/acceso" data-action="new">Iniciar sesión</a></div>;
   return <form method="post" className="identity-form" onSubmit={submit}>
     <p className="empty-note">Esta alta se realiza una sola vez. El operador debe ingresar el token de instalación configurado en el archivo .env del servidor.</p>
     <label>Token de instalación<input name="token" type="password" autoComplete="off" required maxLength={512} /></label>

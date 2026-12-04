@@ -28,7 +28,7 @@ import "@/app/client.css";
 type ReceivedQuote={cotizacion:string;numero:number;cliente:string;estado:string;archivos:number;validos:number;aceptados:number;pedido?:string|null};
 type Page={elementos:ReceivedQuote[];total:number;pagina:number};
 export function ReceivedFilesTable({quotes}:{quotes:ReceivedQuote[]}){
- return <div className="client-table-wrap"><table className="client-table"><thead><tr><th>Cotización</th><th>Cliente</th><th>Estado</th><th>PDF vigentes</th><th>Preview aceptadas</th><th>Consulta</th></tr></thead><tbody>{quotes.map(q=><tr key={q.cotizacion}><td>COT-{q.numero}</td><td>{q.cliente}</td><td>{q.estado}</td><td>{q.validos}</td><td>{q.aceptados}</td><td>{q.pedido?<a className="client-button secondary" href={`/operacion/pedidos/${q.pedido}`}>Ver pedido</a>:<a href={`/operacion/cotizaciones/${q.cotizacion}/archivos`}>Ver archivos</a>}</td></tr>)}</tbody></table></div>;
+ return <div className="client-table-wrap"><table className="client-table"><thead><tr><th>Cotización</th><th>Cliente</th><th>Estado</th><th>PDF vigentes</th><th>Preview aceptadas</th><th>Consulta</th></tr></thead><tbody>{quotes.map(q=><tr key={q.cotizacion}><td>COT-{q.numero}</td><td>{q.cliente}</td><td>{q.estado}</td><td>{q.validos}</td><td>{q.aceptados}</td><td>{q.pedido?<a className="client-button secondary" href={`/operacion/pedidos/${q.pedido}`} data-action="view">Ver pedido</a>:<a href={`/operacion/cotizaciones/${q.cotizacion}/archivos`} data-action="file">Ver archivos</a>}</td></tr>)}</tbody></table></div>;
 }
 export function ReceivedFiles({branch}:{branch:string}){
  const[data,setData]=useState<Page|null>(null),[page,setPage]=useState(0),[busy,setBusy]=useState(true),[error,setError]=useState("");

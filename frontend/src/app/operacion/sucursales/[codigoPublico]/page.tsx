@@ -42,7 +42,7 @@ export const dynamic = "force-dynamic";
 export default async function OperationBranchPage({ params, searchParams }: { params: Promise<{ codigoPublico: string }>; searchParams: Promise<{estado?:string}> }) {
   const session = await getSession();
   if (session.state === "anonymous") redirect("/acceso");
-  if (session.state === "unavailable") return <IdentityShell title="Sucursal" description="Verificación de tu sesión."><p className="form-message error-message" role="alert">No pudimos verificar la sesión.</p><a className="secondary-link" href="/operacion">Volver a operación</a></IdentityShell>;
+  if (session.state === "unavailable") return <IdentityShell title="Sucursal" description="Verificación de tu sesión."><p className="form-message error-message" role="alert">No pudimos verificar la sesión.</p><a className="secondary-link" href="/operacion" data-action="back">Volver a operación</a></IdentityShell>;
   if (session.state !== "authenticated") return null;
   if (session.profile.debeCambiarContrasena) redirect("/cuenta/seguridad");
   if (session.profile.rol === "CLIENTE") redirect("/cliente");
@@ -57,10 +57,10 @@ export default async function OperationBranchPage({ params, searchParams }: { pa
   return <AdminShell name={`${session.profile.nombre} ${session.profile.apellido}`} active="operacion" administration={session.profile.rol === "ADMIN_ADMIN"} userRole={session.profile.rol === "EMPLEADO" ? "Empleado" : "Propietario"} title={branch?.nombre ?? (result.state === "forbidden" ? "Acceso denegado" : "Sucursal no disponible")} description="Pedidos confirmados, archivos y pagos de esta sucursal.">
     {branch ? <article className="branch-card"><h2>{branch.nombre}</h2><p>Código: {branch.codigo}</p><p>{branch.calle} {branch.numero}, {branch.localidad}, {branch.provincia} · CP {branch.codigoPostal}</p><p>Hora local: {timeZoneLabel(branch.zonaHoraria)}</p>{branch.correo && <p>Correo: {branch.correo}</p>}{branch.telefono && <p>Teléfono: {branch.telefono}</p>}</article> : <p className="form-message error-message" role="alert">{result.state === "forbidden" ? "No tenés acceso a esta sucursal." : "No pudimos conectar con el sistema para consultar esta sucursal. Intentá nuevamente."}</p>}
     {branch&&<><div className="page-actions">
-      {context?.permisos.includes("CREAR_PEDIDOS")&&<a className="admin-button" href={`/operacion/pedidos/nuevo?sucursal=${codigoPublico}`}>Crear pedido</a>}
-      {context?.permisos.includes("GESTIONAR_ENTREGAS")&&<a className="admin-button secondary" href={`/operacion/sucursales/${codigoPublico}?estado=LISTO_PARA_ENTREGA#despachos`}>Despachos de esta sucursal</a>}
-      {context?.permisos.includes("GESTIONAR_ENTREGAS")&&<a className="admin-button secondary" href={`/operacion/retiros?sucursal=${codigoPublico}`}>Retiros en esta sucursal</a>}
-    </div><OrderListView branch={codigoPublico} initialState={initialState}/><details className="client-card"><summary className="secondary-link">Archivos y cobros de cotizaciones</summary><p>Consulta complementaria de todas las cotizaciones de esta sucursal. Para continuar el trabajo, usá la bandeja de pedidos de arriba.</p><ReceivedFiles branch={codigoPublico}/>{financial&&<PaymentQueue branch={codigoPublico}/>}</details></>}
-    <a className="secondary-link" href="/operacion">Volver a tus sucursales</a>
+      {context?.permisos.includes("CREAR_PEDIDOS")&&<a className="admin-button" href={`/operacion/pedidos/nuevo?sucursal=${codigoPublico}`} data-action="new">Crear pedido</a>}
+      {context?.permisos.includes("GESTIONAR_ENTREGAS")&&<a className="admin-button secondary" href={`/operacion/sucursales/${codigoPublico}?estado=LISTO_PARA_ENTREGA#despachos`} data-action="branch">Despachos de esta sucursal</a>}
+      {context?.permisos.includes("GESTIONAR_ENTREGAS")&&<a className="admin-button secondary" href={`/operacion/retiros?sucursal=${codigoPublico}`} data-action="branch">Retiros en esta sucursal</a>}
+    </div><OrderListView branch={codigoPublico} initialState={initialState}/><details className="client-card"><summary className="secondary-link" data-action="view">Archivos y cobros de cotizaciones</summary><p>Consulta complementaria de todas las cotizaciones de esta sucursal. Para continuar el trabajo, usá la bandeja de pedidos de arriba.</p><ReceivedFiles branch={codigoPublico}/>{financial&&<PaymentQueue branch={codigoPublico}/>}</details></>}
+    <a className="secondary-link" href="/operacion" data-action="back">Volver a tus sucursales</a>
   </AdminShell>;
 }

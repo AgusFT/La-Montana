@@ -56,7 +56,7 @@ export function CatalogRatePapers({catalog,value,occupied,onChange,label}:{catal
     <div className="rate-paper-toolbar">
       <label>Buscar hojas o variantes<input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Desde 2 caracteres: A4, 80, mate…"/></label>
       <button type="button" className="admin-button secondary" disabled={!eligible.length||eligible.every(selected)} onClick={()=>onChange([...value,...eligible.filter(p=>!selected(p)).map(({formato,papel})=>({formato,papel}))])}>Seleccionar todas</button>
-      <button type="button" className="admin-link-button" disabled={!value.length} onClick={()=>onChange([])}>Quitar selección</button>
+      <button type="button" className="admin-link-button" disabled={!value.length} onClick={()=>onChange([])} data-action="remove">Quitar selección</button>
     </div>
     <p className="admin-note" aria-live="polite">{value.length} variantes seleccionadas. Seleccionar todas incluye las {eligible.length} disponibles, aunque uses el buscador. Tocá una tarjeta para seleccionar su tamaño completo o una variante para elegirla individualmente.</p>
     <div className="rate-paper-grid">{visible.map(group=>{

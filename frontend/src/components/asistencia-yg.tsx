@@ -139,7 +139,7 @@ function fileLink(file: FileEntry) {
       key={file.id}
       href={base + "/attachments/" + encodeURIComponent(file.id)}
       download
-    >
+     data-action="file">
       {file.filename}
     </a>
   );
@@ -545,7 +545,7 @@ export function AsistenciaYG({ ownerId }: { ownerId: string }) {
           )}
           {connection.configurada && (
             <details>
-              <summary>Actualizar credencial de integración</summary>
+              <summary data-action="edit">Actualizar credencial de integración</summary>
               <p>
                 Usá esta opción si YG rotó la credencial de esta instalación.
               </p>
@@ -703,7 +703,7 @@ export function AsistenciaYG({ ownerId }: { ownerId: string }) {
                     )}
                   {detail.related.map((row) => (
                     <a
-                      className="help-related"
+                      className="help-related" data-action="view"
                       key={row.id}
                       href={"?registro=" + encodeURIComponent(row.id)}
                       onClick={(e) => {
@@ -841,7 +841,7 @@ export function AsistenciaYG({ ownerId }: { ownerId: string }) {
                     ))}
                     {!!record.quoteHistory?.length && (
                       <details>
-                        <summary>Presupuestos anteriores</summary>
+                        <summary data-action="history">Presupuestos anteriores</summary>
                         {record.quoteHistory.map((old) => (
                           <p key={old.version}>
                             <strong>
@@ -930,7 +930,7 @@ export function AsistenciaYG({ ownerId }: { ownerId: string }) {
                         ))}
                       {msg.author.kind === "installation" && (
                         <details>
-                          <summary>Adjuntar archivo a este mensaje</summary>
+                          <summary data-action="contact">Adjuntar archivo a este mensaje</summary>
                           <form onSubmit={(e) => upload(e, msg.id)}>
                             <label>
                               Archivo (hasta 5 MiB)

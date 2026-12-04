@@ -38,7 +38,7 @@ export const dynamic = "force-dynamic";
 export default async function AccountSecurityPage() {
   const session = await getSession();
   if (session.state === "anonymous") redirect("/acceso");
-  if (session.state === "unavailable") return <IdentityShell title="Seguridad de la cuenta" description="Verificación de tu sesión."><p className="form-message error-message" role="alert">No pudimos verificar la sesión. <a href="/cuenta/seguridad">Volver a comprobar</a></p></IdentityShell>;
+  if (session.state === "unavailable") return <IdentityShell title="Seguridad de la cuenta" description="Verificación de tu sesión."><p className="form-message error-message" role="alert">No pudimos verificar la sesión. <a href="/cuenta/seguridad" data-action="retry">Volver a comprobar</a></p></IdentityShell>;
   if (session.state !== "authenticated") return null;
   const { profile } = session;
   const practice=profile.debeCambiarContrasena?null:await getPractice();
@@ -48,13 +48,13 @@ export default async function AccountSecurityPage() {
     {profile.debeCambiarContrasena && <p className="form-message security-notice" role="status">Antes de continuar, cambiá tu contraseña inicial. Luego podrás volver a ingresar y acceder a tus sucursales.</p>}
     {profile.debeCambiarContrasena && <PasswordChangeForm />}
     {profile.correoLocal ? <p>Tu cuenta usa un correo de prueba local. Pedí al administrador que cambie tu contraseña.</p> : <EmailVerificationForm correo={profile.correo} verified={profile.correoVerificado} />}
-    {profile.rol==="ADMIN_ADMIN" && <details className="edit-details"><summary>Cómo configurar y probar el correo SMTP</summary><ol>
+    {profile.rol==="ADMIN_ADMIN" && <details className="edit-details"><summary data-action="help">Cómo configurar y probar el correo SMTP</summary><ol>
       <li>En la PC de la imprenta, abrí La Montaña → Mantenimiento → Configurar red y correo.</li>
       <li>En Standard, copiá el servidor, puerto y cifrado indicados por el proveedor. Los valores habituales son 587 con STARTTLS y 465 con TLS. Completá el remitente autorizado y, si corresponde, el usuario y la contraseña SMTP o de aplicación.</li>
       <li>Guardá. En Mantenimiento, elegí Comprobar publicación y correo. Enviá la prueba a una dirección real e ingresá el código recibido. Si tarda, revisá el correo no deseado.</li>
       <li>El perfil Desarrollo entrega en su buzón de pruebas. Un empleado con correo de prueba local recibe su clave directamente de un administrador.</li>
     </ol></details>}
     {!profile.correoLocal && !profile.debeCambiarContrasena && <PasswordChangeForm />}
-    <div className="page-actions">{!profile.debeCambiarContrasena && <a className="secondary-link" href={profile.puntoRetiro?"/punto-retiro":roleHome(profile.rol)}>Volver a mi espacio</a>}<LogoutButton /></div>
+    <div className="page-actions">{!profile.debeCambiarContrasena && <a className="secondary-link" href={profile.puntoRetiro?"/punto-retiro":roleHome(profile.rol)} data-action="back">Volver a mi espacio</a>}<LogoutButton /></div>
   </ContextHelp></IdentityShell>;
 }

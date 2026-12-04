@@ -14,7 +14,7 @@ export const dynamic="force-dynamic";
 export default async function RepartoPage(){
   const session=await getSession();
   if(session.state==="anonymous")redirect("/acceso");
-  if(session.state!=="authenticated")return <main className="shell"><p role="alert">No pudimos verificar tu sesión. <a href="/reparto">Reintentar</a></p></main>;
+  if(session.state!=="authenticated")return <main className="shell"><p role="alert">No pudimos verificar tu sesión. <a href="/reparto" data-action="retry">Reintentar</a></p></main>;
   const profile=session.profile;
   const admin=profile.rol==="ADMIN_ADMIN";
   if(profile.debeCambiarContrasena||profile.puntoRetiro||(!admin&&!(profile.rol==="EMPLEADO"&&profile.repartidor)))
@@ -30,9 +30,9 @@ export default async function RepartoPage(){
     <main className="admin-content">
       <h1>Mis repartos</h1>
       <nav className="client-actions" aria-label="Mi cuenta">
-        {!!context?.permisos.length&&<a className="admin-button secondary" href="/operacion">Mi operación</a>}
+        {!!context?.permisos.length&&<a className="admin-button secondary" href="/operacion" data-action="next">Mi operación</a>}
         <TutorialLink recorrido="repartidor"/>
-        <a className="admin-button secondary" href="/cuenta/seguridad">Seguridad de la cuenta</a>
+        <a className="admin-button secondary" href="/cuenta/seguridad" data-action="team">Seguridad de la cuenta</a>
       </nav>
       {desk}
     </main>

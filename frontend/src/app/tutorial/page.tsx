@@ -18,8 +18,8 @@ export default async function TutorialPage({searchParams}:{searchParams:Promise<
     const home=sessionHome(session.profile);
     const result=await getPractice((await searchParams).recorrido);
     if (result.status==="anonymous") redirect("/acceso?tutorial=1");
-    if (result.status==="denied") return <IdentityShell title="Tutorial de práctica" description="Esta cuenta no tiene un recorrido habilitado."><a href={home}>Volver a mi panel</a></IdentityShell>;
+    if (result.status==="denied") return <IdentityShell title="Tutorial de práctica" description="Esta cuenta no tiene un recorrido habilitado."><a href={home} data-action="back">Volver a mi panel</a></IdentityShell>;
     if (result.status==="ok") return <PracticeWorkspace initial={result.progress} home={tutorialHomes[result.progress.recorrido]} account={session.profile.codigoPublico}/>;
   }
-  return <IdentityShell title="Tutorial de práctica" description="No pudimos recuperar tu recorrido."><a href="/tutorial">Volver a intentar</a></IdentityShell>;
+  return <IdentityShell title="Tutorial de práctica" description="No pudimos recuperar tu recorrido."><a href="/tutorial" data-action="retry">Volver a intentar</a></IdentityShell>;
 }

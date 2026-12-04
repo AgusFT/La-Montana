@@ -47,7 +47,7 @@ export function ClientShell({name,title,description,active,children}:{name:strin
   </nav><p className="client-sidebar-note">Piloto v0.1<br/>Clientes particulares</p></aside><div className="client-main"><header className="client-top"><a href="/cliente" className="client-logo">{brand}</a><div><span>{name}</span><LogoutButton/></div></header><main className={active==="home"?"client-content client-home":"client-content"}>
     <div className="client-title">
       <div><h1>{title}</h1><p>{description}</p></div>
-      {active==="home"&&<a className="client-button" href="/cliente/cotizaciones/nueva"><span aria-hidden="true">＋</span> Crear pedido</a>}
+      {active==="home"&&<a className="client-button" href="/cliente/cotizaciones/nueva" data-action="new"> Crear pedido</a>}
     </div>
     <ContextHelp area="cliente" role="cliente">{children}</ContextHelp>
   </main><footer className="client-footer">La Montaña impresiones · Piloto local v0.1</footer></div></div></NavigationBoundary>;

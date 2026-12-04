@@ -13,7 +13,7 @@ export function ContextHelp({area,role,permissions=[],practiceLink=true,children
   const steps=chapters.flatMap(c=>c.facts.map((fact,i)=>({target:id,title:`${c.title} · ${i+1}/${c.facts.length}`,description:fact})));
   return <section className="context-help-panel" aria-label={`Área de ${area}`}>
     <div className="context-help-actions"><GuidedTour steps={steps} storageKey={`lamontana-ayuda-${role}-${area}-v3`} autoStart={false} helpLabel="Ayuda de esta pantalla" completion={{title:"Podés seguir trabajando",description:"La ayuda no modificó el formulario. Revisá los datos y usá la acción correspondiente cuando estés listo."}}/>
-      {practiceLink&&<a href={`/tutorial?recorrido=${role}`}>Practicar con ejemplos</a>}</div>
+      {practiceLink&&<a href={`/tutorial?recorrido=${role}`} data-action="help">Practicar con ejemplos</a>}</div>
     <div className="context-help-content" id={id}>{children}</div>
   </section>;
 }

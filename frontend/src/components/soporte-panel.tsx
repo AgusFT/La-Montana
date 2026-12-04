@@ -101,7 +101,7 @@ export function SoportePanel() {
             </>}
             <ConfirmarIdentidad/><button disabled={asociar&&!tickets.length}>Autorizar acceso técnico</button>
           </fieldset></form></section>}
-        <details className="help-box"><summary>Cambiar la contraseña técnica</summary>
+        <details className="help-box"><summary data-action="edit">Cambiar la contraseña técnica</summary>
           <p>Al guardar la nueva contraseña se revocan la autorización vigente y las sesiones de la cuenta técnica.</p>
           <form onSubmit={e=>enviar(e,"rotar")}><fieldset disabled={ocupado}><ClaveTecnica/><ConfirmarIdentidad/><button>Cambiar contraseña</button></fieldset></form>
         </details>

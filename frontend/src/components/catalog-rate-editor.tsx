@@ -43,7 +43,7 @@ export function CatalogRateEditor({rate,index,rates,catalog,onChange,onRemove,on
         </button>
       </div>
       <span className="pricing-state is-editing">En edición · sin confirmar</span>
-      <button type="button" className="admin-link-button" onClick={onRemove}>Quitar tarifa {index+1}</button>
+      <button type="button" className="admin-link-button" onClick={onRemove} data-action="remove">Quitar tarifa {index+1}</button>
     </header>
     <fieldset id={tutorialTargets?"tariff-tour-service":undefined} className="rate-step"><legend>1. Elegí el modo de impresión</legend>
       <label className="rate-color">Color de tarifa {index+1}<select data-rate-color required value={rate.color} onChange={e=>changeColor(e.target.value as ColorMode)}><option value="" disabled>Elegir color o blanco y negro</option>{Object.entries(colorLabels).map(([key,label])=><option value={key} key={key}>{label}</option>)}</select></label>

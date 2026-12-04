@@ -32,7 +32,7 @@ function SetupMap({choices, openBranch, openPapers}: {choices: Choices; openBran
         <span className="owner-map-marker" aria-hidden="true">{saved ? "✓" : i + 1}</span>
         <div><strong>{chapter.title}</strong><small>{status}</small></div>
         {openBranch && i===0 && <button data-guide-control className="staff-primary" type="button" onClick={openBranch}>Continuar a Sucursales</button>}
-        {openPapers && i===1 && <button className="owner-link" type="button" onClick={openPapers}>Continuar a Papeles</button>}
+        {openPapers && i===1 && <button className="owner-link" type="button" onClick={openPapers} data-action="next">Continuar a Papeles</button>}
       </li>;
     })}</ol>
     <p className="staff-note">Complementos opcionales · Empleados y Página de la imprenta se pueden preparar después de la primera activación.</p>
@@ -48,7 +48,7 @@ function Queues({withOrder, refreshed, findOrder, open}: {withOrder?: boolean; r
         {...(withOrder && i===1 && segment("vacia","Cómo interpretar un cero","Hay **0 correcciones solicitadas**. En esta consulta la bandeja está vacía."))}
         {...(withOrder && i===4 && segment("contador-entrega",refreshed ? "Resumen actualizado" : "Un dato pendiente de actualizar",refreshed ? "Ahora **0** confirma que la bandeja de entregas está vacía." : "El **guion (—)** significa que falta obtener el dato. Más adelante vas a actualizar el resumen para comprobarlo."))}>
         <h4>{s}</h4><strong>{withOrder && i === 0 ? "1" : withOrder && i === 4 && !refreshed ? "—" : "0"}</strong>
-        <button className="owner-link" type="button" id={withOrder && i===0 ? fieldId("pedidoBandeja") : undefined} data-guide-control={findOrder && i===0 || undefined} aria-label={"Ver todos · " + s} onClick={()=>open(i)}>Ver todos →</button></article>)}</div>
+        <button className="owner-link" type="button" id={withOrder && i===0 ? fieldId("pedidoBandeja") : undefined} data-guide-control={findOrder && i===0 || undefined} aria-label={"Ver todos · " + s} onClick={()=>open(i)} data-action="list">Ver todos</button></article>)}</div>
   </div>;
 }
 
@@ -159,7 +159,7 @@ function GuidedChapter({chapter, ...props}: ScenarioProps & {chapter: typeof own
     chapter.id==="tarifa" && (finished || current?.key==="precioRetirado" && !choices.retirarTarifa) ? "catalogo" : undefined;
   return <>
     <div className="owner-intro" {...segment("ubicacion",chapter.title,chapter.intro)}><p className="owner-path">{chapter.path}</p><p>{branchSaved ? "Taller Sur ya figura como sucursal activa en la imprenta de práctica. En la línea de tiempo podés comprobar que se guardó su ubicación y su horario." : chapter.intro}</p></div>
-    {firstSetup && !choices.versionActiva && <details className="owner-map-details" open={chapter.id === "sucursal" && finished || undefined}><summary>Ver línea de tiempo de preparación</summary><SetupMap choices={choices}/></details>}
+    {firstSetup && !choices.versionActiva && <details className="owner-map-details" open={chapter.id === "sucursal" && finished || undefined}><summary data-action="history">Ver línea de tiempo de preparación</summary><SetupMap choices={choices}/></details>}
     {chapter.id === "cotizacion" && <figure className="staff-pdf" {...segment("documento","Qué archivo vas a cotizar","Fijate en el formato **A4** y en la cantidad de páginas. Este PDF tiene **una carilla**: con una copia simple la tarifa se aplica una sola vez.")}><img src="/tutorial/practica.webp" alt="Página A4 del PDF de práctica"/><figcaption>PDF de práctica · <strong>1 carilla · A4</strong></figcaption></figure>}
     {chapter.id === "tablero" && <><Queues withOrder refreshed={!!choices.tableroLeido} findOrder={!choices.pedidoBandeja} open={openQueue}/>
       {queue !== null && <div className="owner-queue-detail" aria-live="polite"><h4>{states[queue]}</h4><p>{queue === 0 ? "PED-24 · Imprenta Ejemplo · Taller Sur · Retiro · $10 ARS" : queue === 4 && !choices.tableroLeido ? "No disponible. Actualizá el resumen para volver a consultar." : "No hay pedidos en este estado."}</p></div>}</>}

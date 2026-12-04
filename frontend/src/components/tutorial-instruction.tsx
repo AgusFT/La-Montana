@@ -179,7 +179,7 @@ export function TutorialInstruction({fallback, saved, busy, onMove, children}: P
   const card=<section className="practice-instruction" aria-label="Guía por segmentos">
     <div className="practice-instruction-head">
       <span className="practice-overline">{current ? `Segmento ${index+1} de ${list.length}` : "Guía de lectura"}</span>
-      <button type="button" aria-controls="tutorial-explicacion" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
+      <button type="button" data-action="help" aria-controls="tutorial-explicacion" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
         {expanded?"Minimizar":"Mostrar explicación"}
       </button>
     </div>

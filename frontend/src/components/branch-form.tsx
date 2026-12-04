@@ -153,7 +153,7 @@ export function BranchForm({ branch, locations }: { branch?: Branch; locations: 
     <h2>{branch ? "Editar sucursal" : "Nueva sucursal"}</h2>
     {creation.error}
     <p className="empty-note">Completá la dirección y después elegí qué días abre y en qué horario atiende.</p>
-    {!locations && <p className="form-message error-message" role="alert">No pudimos cargar las provincias. <a href="/administracion/sucursales">Volver a intentar</a>.</p>}
+    {!locations && <p className="form-message error-message" role="alert">No pudimos cargar las provincias. <a href="/administracion/sucursales" data-action="retry">Volver a intentar</a>.</p>}
     <fieldset className="plain-fieldset" disabled={busy || deleting || !locations}>
       <fieldset id={!branch?"branch-create-location":undefined} className="choice-fieldset branch-form-section"><legend>1. Ubicación y contacto</legend>
         <p className="empty-note">País: Argentina. La zona horaria se calcula sin conexión a Internet.</p>
@@ -199,7 +199,7 @@ export function BranchForm({ branch, locations }: { branch?: Branch; locations: 
               Array.from(new Set(impacto.vinculos.map(v=>v.grupo))).map(grupo=>{
                 const filas=impacto.vinculos.filter(v=>v.grupo===grupo);
                 return <section key={grupo}><h4>{grupo} ({filas.length})</h4><ul>{filas.map((v,i)=><li key={i}>
-                  {manual?<a href={v.destino} target="_blank" rel="noreferrer">{v.nombre} · Abrir gestión</a>:v.nombre}
+                  {manual?<a href={v.destino} target="_blank" rel="noreferrer" data-action="branch">{v.nombre} · Abrir gestión</a>:v.nombre}
                   {v.bloquea && (grupo==="Personal"?" · Reasigná o desactivá al empleado.":grupo==="Casa matriz"?" · Elegí otra matriz o cancelá la programación.":" · Resolvé el pedido antes de continuar.")}
                 </li>)}</ul></section>;})}
             {!!impacto.vinculos.length && <button type="button" className="admin-button secondary" onClick={()=>setManual(true)}>Desvincular manualmente</button>}

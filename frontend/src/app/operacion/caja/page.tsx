@@ -13,7 +13,7 @@ export default async function OperationCashPage() {
   const session=await getSession();
   if(session.state==="anonymous")redirect("/acceso");
   if(session.state!=="authenticated")return <IdentityShell title="Caja" description="Verificación de acceso">
-    <p role="alert">No pudimos verificar tu sesión. <a href="/operacion/caja">Volver a intentar</a></p>
+    <p role="alert">No pudimos verificar tu sesión. <a href="/operacion/caja" data-action="retry">Volver a intentar</a></p>
   </IdentityShell>;
   const {profile}=session;
   if(profile.debeCambiarContrasena)redirect("/cuenta/seguridad");

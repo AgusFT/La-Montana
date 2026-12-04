@@ -138,7 +138,7 @@ export function EmployeeForm({ employee, branches, owner = false }: { employee?:
           {branches.map(branch => <label className="checkbox-label" key={branch.codigoPublico}><input type="checkbox" name="sucursales" value={branch.codigoPublico} defaultChecked={employee?.sucursales.includes(branch.codigoPublico) ?? false} disabled={branch.estado !== "ACTIVA" && !employee?.sucursales.includes(branch.codigoPublico)} /><span>{branch.nombre} ({branch.codigo}){branch.estado !== "ACTIVA" ? " · Desactivada" : ""}</span></label>)}
           {branches.length === 0 && <p className="empty-note">Todavía no hay sucursales registradas.</p>}
         </fieldset>
-        <details className="user-permissions"><summary>Funciones y permisos opcionales</summary>
+        <details className="user-permissions"><summary data-action="settings">Funciones y permisos opcionales</summary>
           <fieldset className="choice-fieldset"><legend>Funciones</legend>
             <label className="checkbox-label"><input type="checkbox" name="repartidor" defaultChecked={employee?.repartidor ?? false}/><span>Habilitar como rider para recibir recorridos y pedidos asignados</span></label>
             <label className="checkbox-label"><input type="checkbox" name="encargadoSucursal" defaultChecked={employee?.encargadoSucursal ?? false}/><span>Designar como encargado de la única sucursal asignada</span></label>
@@ -152,8 +152,8 @@ export function EmployeeForm({ employee, branches, owner = false }: { employee?:
     </fieldset>
     {missingBranches && <div className="user-branch-notice">
       <p id={id + "-sucursal"}>{branches.length ? "Todas las sucursales están desactivadas. Activá una o creá otra para asignársela al empleado." : "Para guardar un empleado activo, primero creá una sucursal y asignásela."}</p>
-      <a href="/administracion/sucursales" target="_blank" rel="noopener noreferrer">Administrar sucursales (otra pestaña)</a>
-      <button type="button" className="secondary-link" disabled={refreshing} onClick={() => startRefresh(() => router.refresh())}>{refreshing ? "Actualizando…" : "Actualizar sucursales"}</button>
+      <a href="/administracion/sucursales" target="_blank" rel="noopener noreferrer" data-action="branch">Administrar sucursales (otra pestaña)</a>
+      <button type="button" className="secondary-link" disabled={refreshing} onClick={() => startRefresh(() => router.refresh())} data-action="retry">{refreshing ? "Actualizando…" : "Actualizar sucursales"}</button>
     </div>}
     {message && <p className="form-message error-message" role="alert">{message}</p>}
     {saved && <p className="form-message" role="status">{saved}</p>}
@@ -181,7 +181,7 @@ function AccountActions({employee}:{employee:Employee}) {
   return <form className="identity-form" onSubmit={submit}>
     {!remove && <><label>Nueva contraseña local<input name="clave" type={visible?"text":"password"} autoComplete="new-password" minLength={12} maxLength={128} required/></label>
       <label className="checkbox-label"><input type="checkbox" checked={visible} onChange={e=>setVisible(e.target.checked)}/>Ver la nueva clave para entregarla antes de guardar</label></>}
-    <button className="admin-button secondary" disabled={busy}>{remove?"Eliminar cuenta":"Reemplazar contraseña y cerrar sesiones"}</button>
+    <button className="admin-button secondary" data-action={remove?"remove":"edit"} disabled={busy}>{remove?"Eliminar cuenta":"Reemplazar contraseña y cerrar sesiones"}</button>
     {message && <p role="status">{message}</p>}
   </form>;
 }

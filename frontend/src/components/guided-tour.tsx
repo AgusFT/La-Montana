@@ -86,7 +86,7 @@ export function GuidedTour({steps,storageKey,autoStart,completion,helpLabel="Gu�
       <div ref={card} className={`guided-tour-card${final||!padded?" is-final":""}`} style={popupStyle}>
         <div className="guided-tour-top"><span>{final?"Recorrido completo":`Paso ${step!+1} de ${steps.length}`}</span><button ref={button} type="button" className="guided-tour-close" aria-label="Cerrar guía" onClick={finish}>×</button></div>
         <h2 id="guided-tour-title">{content?.title}</h2><p id="guided-tour-description">{content?.description}</p>
-        {!final&&step!==null&&steps[step].secondaryTarget&&<button type="button" className="admin-link-button guided-tour-secondary" onClick={()=>setShowSecondary(value=>!value)}>{showSecondary?"← Volver a aplicar la tarifa":steps[step].secondaryLabel??"Ver siguiente bloque →"}</button>}
+        {!final&&step!==null&&steps[step].secondaryTarget&&<button type="button" className="admin-link-button guided-tour-secondary" onClick={()=>setShowSecondary(value=>!value)} data-action="help">{showSecondary?"← Volver a aplicar la tarifa":steps[step].secondaryLabel??"Ver siguiente bloque →"}</button>}
         <div className="guided-tour-actions"><button type="button" className="admin-button secondary" onClick={finish}>Omitir</button><button type="button" className="admin-button" onClick={()=>{if(final||step===steps.length-1&&!completion)finish();else{setShowSecondary(false);setStep(step!+1);}}}>{final?"Aceptar":step===steps.length-1?"Finalizar":"Siguiente →"}</button></div>
       </div>
     </div>}
