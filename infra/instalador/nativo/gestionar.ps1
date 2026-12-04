@@ -290,6 +290,10 @@ function Invoke-Assistant {
             $initial = Join-Path $base ('.alta-' + [Guid]::NewGuid().ToString('N'))
             Private-Directory $initial
             try {
+                if ($cfg.respaldo) {
+                    Restore-NewProfileData "$initial\datos" $cfg
+                }
+                $cfg.Remove('respaldo')
                 $prior=[pscustomobject]@{id=$cfg.id;carpeta=$cfg.leaf;version=$null}
                 Record-Agreement "$initial\licencias" $prior.id $Version $Huella
                 if (!(Test-Agreement "$initial\licencias" $cfg.id $Huella)) { throw 'No se pudo verificar el acuerdo aceptado.' }
@@ -307,6 +311,11 @@ function Invoke-Assistant {
         if (!(Test-Agreement $agreement $cfg.id $Huella)) { throw 'No se pudo verificar la aceptación para esta instalación.' }
         [void][IO.Directory]::CreateDirectory($programBase)
         Show-InstallationProgress 'Preparando la instalación. Si ya existe una base, se hará un respaldo antes de actualizar.'
+        $keys = Join-Path $homeDir 'claves-pagos'
+        $keyFile = Resolve-LmPath (Join-Path $keys 'maestra')
+        if ($prior.version -and [version]$prior.version -ge [version]'0.4.7' -and !(Get-LmItem $keyFile)) {
+            $null = Show-Page 'Falta la clave de Mercado Pago' 'Para conservar la vinculación, cancelá y recuperá el archivo maestra original en claves-pagos. Si continuás, se creará una nueva clave. El propietario deberá volver a vincular la cuenta y verificar el webhook antes de recibir pagos.' @() 'Generar clave y revincular'
+        }
         $oldService = Get-Service $name -ErrorAction SilentlyContinue
         $wasRunning = $oldService -and $oldService.Status -eq 'Running'
         Stop-OwnedService $name $program $data
@@ -325,16 +334,7 @@ function Invoke-Assistant {
         Grant-Path $base "NT SERVICE\$name" 'RX' $false $false
         Grant-Path $homeDir "NT SERVICE\$name" 'RX' $false $false
         Grant-Path $program @("NT SERVICE\$name", '*S-1-5-32-545') 'RX' $true
-        $keys = Join-Path $homeDir 'claves-pagos'
-        Private-Directory $keys
-        $keyFile = Join-Path $keys 'maestra'
-        if (!(Test-Path -LiteralPath $keyFile)) {
-            $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
-            $bytes = New-Object byte[] 32
-            try { $rng.GetBytes($bytes); [IO.File]::WriteAllBytes($keyFile,$bytes) }
-            finally { $rng.Dispose(); [Array]::Clear($bytes,0,$bytes.Length) }
-        }
-        Grant-Path $keys "NT SERVICE\$name" 'RX' $true
+        Protect-PaymentKey $keys $name
         Grant-Path $data "NT SERVICE\$name" 'M' $true
         $prior.version=$Version
         $prior.carpeta=Split-Path -Leaf $program
@@ -350,8 +350,8 @@ function Invoke-Assistant {
         if ($localUrl -notmatch '\Ahttp://(?:\d{1,3}\.){3}\d{1,3}:\d{1,5}/\z') { throw 'Revisá la dirección local de la vidriera.' }
         $response = Invoke-WebRequest -UseBasicParsing -Uri $localUrl -TimeoutSec 20 -MaximumRedirection 0
         if ($response.StatusCode -ne 200) { throw 'La vidriera local todavía no responde.' }
-        Register-Menu $Perfil $program (Get-Entry $cfg) $Version
-        $script:WizardEntry = $localUrl
+        $script:WizardEntry = Get-Entry $cfg
+        Register-Menu $Perfil $program $script:WizardEntry $Version
         return 0
     } finally { Close-InstallationProgress; $lock.ReleaseMutex(); $lock.Dispose() }
 }

@@ -3,7 +3,7 @@ import {useEffect,useRef,useState,type FormEvent} from "react";
 import {secureMutation} from "@/lib/secure-mutation";
 import type {Payment,PaymentView} from "@/lib/payment-types";
 
-type Account={publico:boolean;vendedor:string|null;produccion:boolean;aviso:boolean;activa:boolean;webhook:string|null;cuenta:string|null};
+type Account={requiereVinculacion:boolean;publico:boolean;vendedor:string|null;produccion:boolean;aviso:boolean;activa:boolean;webhook:string|null;cuenta:string|null};
 const accountPath="/api/admin/mercado-pago";
 const ars=(n:string)=>Number(n).toLocaleString("es-AR",{style:"currency",currency:"ARS"});
 async function post(path:string,body:unknown){return (await secureMutation(path,JSON.stringify(body),"application/json")).json();}
@@ -31,6 +31,7 @@ export function MercadoPagoCuenta({onEstado}:{onEstado?:(activa:boolean)=>void})
   if(!account)return error?<p role="alert">{error}</p>:null;
   return <details className="admin-card"><summary data-action="manage">Cuenta de Mercado Pago · {account.activa?(account.produccion?"Producción activa":"Pruebas activas"):"Inactiva"}</summary>
     {!account.publico?<p>Para vincular la cuenta, configurá la URL HTTPS pública en Mantenimiento → Configurar red y correo.</p>:<>
+      {account.requiereVinculacion&&<p role="alert">La clave de esta instalación cambió. Volvé a vincular la cuenta receptora y verificá el webhook para habilitar los cobros.</p>}
       {account.vendedor&&<p>Cuenta receptora {account.vendedor} · {account.produccion?"Producción":"Prueba"} · Todas las sucursales y puntos de entrega</p>}
       {account.webhook&&<><label>URL de Webhooks de esta aplicación<input readOnly value={account.webhook} onFocus={e=>e.target.select()}/></label>
         <p>En Mercado Pago Developers, elegí tu aplicación de Checkout Pro vía Orders, abrí Webhooks, pegá esta URL en el entorno elegido y seleccioná Orders y contracargos. Enviá una prueba firmada.</p>

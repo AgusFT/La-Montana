@@ -46,6 +46,49 @@ function Private-Directory($Path) {
     if ($owner -notin @('S-1-5-18','S-1-5-32-544')) { throw "La carpeta ya existe y pertenece a otra cuenta: $Path" }
 }
 
+# La clave se mantiene fuera de los respaldos. También normalizamos las ACL de perfiles reparados.
+function Protect-PaymentKey($Directory,$Service) {
+    Private-Directory $Directory
+    $path = Resolve-LmPath (Join-Path $Directory 'maestra')
+    foreach ($item in @((Get-LmItem $Directory),(Get-LmItem $path))) {
+        if (!$item) { continue }
+        $acl = if ($item.PSIsContainer) { [Security.AccessControl.DirectorySecurity]::new() }
+               else { [Security.AccessControl.FileSecurity]::new() }
+        $acl.SetAccessRuleProtection($true,$false)
+        $admins = [Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
+        $acl.SetOwner($admins)
+        $inherit = if ($item.PSIsContainer) { 'ContainerInherit, ObjectInherit' } else { 'None' }
+        foreach ($principal in @($admins,[Security.Principal.SecurityIdentifier]::new('S-1-5-18'),[Security.Principal.NTAccount]::new("NT SERVICE\$Service"))) {
+            $rights = if ($principal -is [Security.Principal.NTAccount]) { 'ReadAndExecute' } else { 'FullControl' }
+            $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($principal,$rights,$inherit,'None','Allow'))
+        }
+        $item.SetAccessControl($acl)
+    }
+    if (Get-LmItem $path) {
+        if ((Get-LmItem $path).Length -ne 32) { throw 'La clave de pagos está dañada. Recuperá la clave original o movela a un lugar protegido y volvé a reparar para revincular la cuenta.' }
+        return
+    }
+    $tmp = Join-Path $Directory ([guid]::NewGuid().ToString()+'.tmp')
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    $bytes = New-Object byte[] 32
+    try { $rng.GetBytes($bytes); [IO.File]::WriteAllBytes($tmp,$bytes); [IO.File]::Move($tmp,$path) }
+    finally { $rng.Dispose(); [Array]::Clear($bytes,0,$bytes.Length); [IO.File]::Delete($tmp) }
+}
+
+function Restore-NewProfileData($Data,$Config) {
+    if (Get-LmItem $Data) { throw 'La recuperación en otro equipo requiere un perfil nuevo.' }
+    $backup = Resolve-LmPath $Config.respaldo -External
+    $null = Restore-Installation $Data $backup
+    $original = Read-Properties (Join-Path $Data 'instalacion.properties')
+    $id = [guid]::Empty
+    if ($original.modo -cne $Config.modo -or ![guid]::TryParseExact($original.id,'D',[ref]$id) -or
+        $id -eq [guid]::Empty -or $original.dbPassword -notmatch '\A[^\s\p{Cntrl}]{32,256}\z') {
+        throw 'El respaldo debe corresponder al perfil elegido y conservar su identidad y base de datos.'
+    }
+    $Config.id = $original.id
+    $Config.dbPassword = $original.dbPassword
+}
+
 function Grant-Path($Path, [string[]]$Who, $Rights, [bool]$Recurse = $false, [bool]$Inherit = $true) {
     $argList = @($Path,'/grant:r')
     foreach ($principal in $Who) {
@@ -86,6 +129,9 @@ function Read-Settings($Profile,$Current=$null) {
             @{Key='smtpFrom';Label='Dirección de correo del remitente'},@{Key='smtpUser';Label='Usuario SMTP'},@{Key='smtpPassword';Label='Contraseña SMTP';Type='password'})
     }
     $fields += @{Key='origenProxy';Label='URL pública HTTPS del proxy externo o Funnel (opcional)'}
+    if (!$Current) {
+        $fields += @{Key='respaldo';Label='Recuperar un respaldo en este perfil nuevo (carpeta local, opcional)'}
+    }
     if ($Current) {
         $fields = @($fields | Where-Object { $_.Key -ne 'leaf' })
         foreach ($field in $fields) {

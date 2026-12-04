@@ -347,10 +347,10 @@ Function ComprobarMotor
   ${OrIf} $Operacion == "Reparar"
     Call ComprobarDireccion
     StrCpy $TituloFinal "Tu imprenta está lista para configurar"
-    StrCpy $TextoFinal "Abrí la vidriera e ingresá con la cuenta del propietario para configurar la imprenta y dar de alta al personal.$\r$\n$\r$\nDirección en este equipo$\r$\n$Direccion$\r$\n$\r$\nTambién podés usar el acceso La Montaña - $Perfil de Windows."
+    StrCpy $TextoFinal "Abrí la vidriera e ingresá con la cuenta del propietario para configurar la imprenta y dar de alta al personal.$\r$\n$\r$\nDirección de la vidriera$\r$\n$Direccion$\r$\n$\r$\nTambién podés usar el acceso La Montaña - $Perfil de Windows."
     ${If} $Operacion == "Reparar"
       StrCpy $TituloFinal "La Montaña está lista"
-      StrCpy $TextoFinal "Ya podés volver a la vidriera e ingresar con tu cuenta habitual.$\r$\n$\r$\nDirección en este equipo$\r$\n$Direccion"
+      StrCpy $TextoFinal "Ya podés volver a la vidriera e ingresar con tu cuenta habitual.$\r$\n$\r$\nDirección de la vidriera$\r$\n$Direccion"
     ${EndIf}
     ReadINIStr $Comprobante "$PLUGINSDIR\resultado.ini" "resultado" "comprobante"
     ${If} $Comprobante != ""
@@ -374,18 +374,36 @@ Function ComprobarMotor
 FunctionEnd
 
 Function ComprobarDireccion
-  ; El motor únicamente devuelve la raíz HTTP que comprobó sobre una IPv4 local.
+  ; El motor ya validó el origen. Solo abrir raíces HTTP IPv4 o HTTPS con nombre DNS.
+  StrCpy $4 0
+  StrCpy $1 7
   StrCpy $0 $Direccion 7
-  StrCmp $0 "http://" 0 direccionInvalida
+  StrCmp $0 "http://" direccionEsquemaListo
+  StrCpy $0 $Direccion 8
+  StrCmp $0 "https://" 0 direccionInvalida
+  StrCpy $4 1
+  StrCpy $1 8
+  direccionEsquemaListo:
   StrCpy $0 $Direccion 1 -1
   StrCmp $0 "/" 0 direccionInvalida
   StrLen $0 $Direccion
   IntOp $0 $0 - 1
-  StrCpy $1 7
+  IntCmp $1 $0 direccionInvalida 0 direccionInvalida
   ${DoWhile} $1 < $0
     StrCpy $2 $Direccion 1 $1
     StrCmp $2 "." siguiente
-    StrCmp $2 ":" siguiente
+    ${If} $4 == 1
+      StrCmp $2 "-" siguiente
+      StrCpy $5 "abcdefghijklmnopqrstuvwxyz"
+      StrCpy $6 0
+      ${Do}
+        StrCpy $7 $5 1 $6
+        StrCmp $2 $7 siguiente
+        IntOp $6 $6 + 1
+      ${LoopWhile} $6 < 26
+    ${Else}
+      StrCmp $2 ":" siguiente
+    ${EndIf}
     StrCpy $3 0
     ${Do}
       StrCmp $2 $3 siguiente

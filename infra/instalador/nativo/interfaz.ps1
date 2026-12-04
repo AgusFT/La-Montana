@@ -160,15 +160,17 @@ public sealed class LmWizardPage : Form {
 
 function Complete-Wizard([int]$Result,[string]$Url) {
     if (!$script:WizardHost -or $Result -ne 0 -or !$Url) { return }
-    if ($Url -cnotmatch '^http://((?:[0-9]{1,3}\.){3}[0-9]{1,3}):([0-9]{1,5})/\z') { throw 'La dirección de la vidriera es inválida.' }
-    $port = [int]$Matches[2]
-    $ip = [Net.IPAddress]::Parse($Matches[1])
-    if ($port -lt 1 -or $port -gt 65535 -or $ip.ToString() -cne $Matches[1]) { throw 'La dirección de la vidriera es inválida.' }
-    if (![Net.IPAddress]::IsLoopback($ip)) {
-        $addresses = foreach ($adapter in [Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) {
-            foreach ($address in $adapter.GetIPProperties().UnicastAddresses) { $address.Address }
+    if ($Url -cnotmatch '\Ahttps://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}/\z') {
+        if ($Url -cnotmatch '^http://((?:[0-9]{1,3}\.){3}[0-9]{1,3}):([0-9]{1,5})/\z') { throw 'La dirección de la vidriera es inválida.' }
+        $port = [int]$Matches[2]
+        $ip = [Net.IPAddress]::Parse($Matches[1])
+        if ($port -lt 1 -or $port -gt 65535 -or $ip.ToString() -cne $Matches[1]) { throw 'La dirección de la vidriera es inválida.' }
+        if (![Net.IPAddress]::IsLoopback($ip)) {
+            $addresses = foreach ($adapter in [Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) {
+                foreach ($address in $adapter.GetIPProperties().UnicastAddresses) { $address.Address }
+            }
+            if ($addresses -notcontains $ip) { throw 'La dirección de la vidriera no pertenece a este equipo.' }
         }
-        if ($addresses -notcontains $ip) { throw 'La dirección de la vidriera no pertenece a este equipo.' }
     }
     [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'resultado.ini'),"[resultado]`r`nurl=$Url`r`ncomprobante=$script:WizardReceipt`r`n",[Text.Encoding]::Unicode)
 }

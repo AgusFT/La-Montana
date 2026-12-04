@@ -158,6 +158,7 @@ function New-LmStage([string] $Target, [IO.DirectoryInfo] $InheritFrom = $null) 
         $security.SetSecurityDescriptorSddlForm($acl.GetSecurityDescriptorSddlForm($access), $access)
     } else {
         $security.SetAccessRuleProtection($true, $false)
+        $security.SetOwner([Security.Principal.SecurityIdentifier]::new('S-1-5-32-544'))
         foreach ($principal in ('S-1-5-18', 'S-1-5-32-544')) {
             $sid = [Security.Principal.SecurityIdentifier]::new($principal)
             $rule = [Security.AccessControl.FileSystemAccessRule]::new(

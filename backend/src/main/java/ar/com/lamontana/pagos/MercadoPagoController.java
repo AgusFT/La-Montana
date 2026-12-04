@@ -34,7 +34,7 @@ class MercadoPagoController {
         return mp.conciliarDevolucion(operacion,in.referencia(),p.getName());
     }
     @PostMapping("/api/mercado-pago/avisos/{cuenta}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @ResponseStatus(HttpStatus.OK)
     void aviso(@PathVariable UUID cuenta,@RequestParam("data.id") String id,@RequestHeader(value="x-request-id",required=false) String request,
             @RequestHeader(value="x-signature",required=false) String firma,@RequestBody JsonNode body){mp.aviso(cuenta,id,request,firma,body);}
 }

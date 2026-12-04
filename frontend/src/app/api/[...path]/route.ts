@@ -272,6 +272,7 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
       }
     }
     if (response.status >= 500) return error(response.status === 503 ? 503 : 502, "El sistema no está disponible. Intentá nuevamente.", resultHeaders);
+    if (webhook && response.status === 200) return new Response(null, { status: 200, headers: resultHeaders });
     if (response.status === 204) return new Response(null, { status: 204, headers: resultHeaders });
     if (["setup/propietario", "auth/registro"].includes(route) && response.status === 201) {
       resultHeaders.set("Content-Type", "application/json");

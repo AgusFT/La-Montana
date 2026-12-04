@@ -1661,6 +1661,23 @@ class ActivacionConfiguracionIntegrationTest {
         input=ofertaCliente();var invalidItems=JSON.readTree(JSON.writeValueAsString(input));((tools.jackson.databind.node.ObjectNode)invalidItems.get("items").get(0).get("documento")).put("nombre","a\nb\n.pdf");status(post(c,"/api/cliente/cotizaciones",invalidItems),400);
         input=ofertaCliente();var item=((List<?>)input.get("items")).get(0);input.put("items",List.of(item,item));status(post(c,"/api/cliente/cotizaciones",input),400);assertThat(contar("cotizacion")).isZero();assertThat(contar("cotizacion_item")).isZero();
     }
+    @Test void señaObligatoriaRequiereUnMedioDisponibleAlEmitirLaCotizacion() throws Exception {
+        preparar();
+        String origen="https://imprenta.example.org";
+        org.springframework.test.util.ReflectionTestUtils.setField(app.getBean(ar.com.lamontana.configuracion.PagosConfiguracionService.class),"origenPublico",origen);
+        org.springframework.test.util.ReflectionTestUtils.setField(app.getBean(ar.com.lamontana.cotizaciones.CotizacionService.class),"origenPublico",origen);
+        jdbc.update("INSERT INTO lamontana.mp_cuenta(id,vendedor,produccion,origen,activa,token,firma) VALUES (gen_random_uuid(),'123',false,?,true,?,?)",origen,new byte[32],new byte[32]);
+        var pagos=comando();
+        pagos.put("pagos",conPoliticaArchivos(Map.of("medios",List.of("EFECTIVO","MERCADO_PAGO"),"vigenciaCotizacionMinutos",90,
+            "exigirSena",true,"condicionSena","SUPERAR_UMBRAL_APROBACION","tipoSena","PORCENTAJE","valorSena","25","umbralAprobacion","30")));
+        aceptar(put(admin,base()+"/pagos",pagos));
+        activar();var cliente=particularCotizacion("sena-digital");
+        assertThat(cotizar(cliente,ofertaCliente()).at("/oferta/condiciones/senaRequerida").asString()).isEqualTo("8.00");
+        jdbc.update("UPDATE lamontana.mp_cuenta SET activa=false WHERE actual");
+        var rechazado=post(cliente,"/api/cliente/cotizaciones",ofertaCliente());
+        status(rechazado,400);
+        assertThat(rechazado.body()).contains("medio para acreditar el anticipo");
+    }
     @Test void activarSinSenaNoInventaRevisionHumanaSobreUmbralEnCotizacion()throws Exception{
         preparar();var p=comando();p.put("pagos",conPoliticaArchivos(Map.of("medios",List.of("EFECTIVO"),"vigenciaCotizacionMinutos",90,"exigirSena",false,"umbralAprobacion","30")));aceptar(put(admin,base()+"/pagos",p));
         activar();var cliente=particularCotizacion("sin-sena");var q=cotizar(cliente,ofertaCliente());var condiciones=q.get("oferta").get("condiciones");

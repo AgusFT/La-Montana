@@ -33,4 +33,11 @@ Ingresá por la URL HTTPS configurada. Confirmá que la vidriera y el acceso de 
 
 Al cambiar las credenciales, verificá el receptor, configurá la nueva URL de Webhooks y repetí la activación. Desconectar la cuenta deshabilita los nuevos checkouts. Las operaciones anteriores conservan su identificación y su historial.
 
-El instalador guarda la clave de cifrado en la carpeta protegida `claves-pagos` del perfil, separada de `datos`. Las actualizaciones y la restauración en el mismo equipo conservan esa clave. Los respaldos portables contienen las credenciales cifradas. Después de restaurar en otro equipo, el propietario debe volver a vincular el mismo receptor, verificar los avisos y conciliar operaciones pendientes contra Mercado Pago antes de reabrir la atención.
+El instalador guarda la clave de cifrado en la carpeta protegida `claves-pagos` del perfil, separada de `datos`. Las actualizaciones y la restauración en el mismo equipo conservan esa clave. Los respaldos portables contienen las credenciales cifradas.
+
+### Recuperar la imprenta en otra PC con Windows
+
+1. Guardá una copia de **Mantenimiento → Respaldar** en un medio protegido. Conservá la carpeta completa que contiene `inventario.json` y `datos`. Detené el servidor anterior antes de dirigir el dominio o Funnel al reemplazo.
+2. En la PC nueva, abrí el instalador 0.4.8 o posterior. Elegí **Instalar** en un perfil vacío del mismo tipo que el original. En **Recuperar un respaldo en este perfil nuevo**, ingresá la ruta local de la copia. Configurá la dirección y el correo del equipo de destino. El asistente comprueba el inventario y conserva los usuarios, la identidad de la imprenta, los pedidos y el historial de pagos.
+3. Ingresá con la cuenta propietaria original. Al cambiar la clave del equipo, la vinculación anterior queda inactiva. Configurá el origen HTTPS, vinculá el mismo comercio, verificá la nueva URL de avisos y conciliá los movimientos pendientes antes de activar el checkout. Para restaurar en el mismo perfil, usá **Mantenimiento → Restaurar**.
+4. Si una reparación avisa que falta la clave, podés cancelar y recuperar el archivo `maestra` original de una copia protegida. Si se perdió, elegí **Generar clave y revincular** y repetí la vinculación. El registro de cobros y devoluciones se conserva.
