@@ -32,7 +32,7 @@ try {
     $rechazado=$false
     try { Restore-NewProfileData $data $nueva } catch { $rechazado=$true }
     if (!$rechazado) { throw 'La recuperación aceptó un destino ya ocupado.' }
-    Copy-Item -LiteralPath (Join-Path $Programa 'interfaz.ps1') -Destination $root
+    [IO.File]::WriteAllBytes((Join-Path $root 'interfaz.ps1'),[IO.File]::ReadAllBytes((Join-Path $Programa 'interfaz.ps1')))
     . (Join-Path $root 'interfaz.ps1')
     $script:WizardHost=1
     $entrada=Get-Entry @{origenProxy='https://imprenta.example.org';bind='127.0.0.1';webPuerto='18320'}

@@ -82,7 +82,7 @@ function Restore-NewProfileData($Data,$Config) {
     $original = Read-Properties (Join-Path $Data 'instalacion.properties')
     $id = [guid]::Empty
     if ($original.modo -cne $Config.modo -or ![guid]::TryParseExact($original.id,'D',[ref]$id) -or
-        $id -eq [guid]::Empty -or $original.dbPassword -notmatch '\A[^\s\p{Cntrl}]{32,256}\z') {
+        $id -eq [guid]::Empty -or $original.dbPassword -notmatch '\A[^\s\p{Cc}]{32,256}\z') {
         throw 'El respaldo debe corresponder al perfil elegido y conservar su identidad y base de datos.'
     }
     $Config.id = $original.id
