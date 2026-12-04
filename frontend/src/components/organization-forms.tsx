@@ -28,66 +28,127 @@
 
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { secureMutation } from "@/lib/secure-mutation";
 import { permissionLabels, type Branch, type Employee } from "@/lib/organization-types";
 
 export { BranchForm } from "./branch-form";
 
-export function EmployeeForm({ employee, branches, owner=false }: { employee?: Employee; branches: Branch[]; owner?:boolean }) {
+export function EmployeeForm({ employee, branches, owner = false }: { employee?: Employee; branches: Branch[]; owner?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [saved, setSaved] = useState(false);
-  const [role,setRole]=useState(employee?.rol??"EMPLEADO");
-  const [local,setLocal]=useState(employee?.correoLocal??false);
-  const admin=role==="ADMIN_ADMIN";
-  const helpId = useId();
+  const [saved, setSaved] = useState("");
+  const [role, setRole] = useState(employee?.rol ?? "EMPLEADO");
+  const [local, setLocal] = useState(employee?.correoLocal ?? false);
+  const [estado, setEstado] = useState(employee?.estado ?? "ACTIVO");
+  const [refreshing, startRefresh] = useTransition();
+  const admin = role === "ADMIN_ADMIN";
+  const needsBranch = !admin && estado === "ACTIVO";
+  const activeBranches = branches.filter(branch => branch.estado === "ACTIVA");
+  const missingBranches = needsBranch && activeBranches.length === 0;
+  const id = useId();
   const router = useRouter();
+
+  function clearFeedback() {
+    setMessage("");
+    setSaved("");
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
-    const form = event.currentTarget, data = new FormData(form);
+    if (busy || missingBranches) return;
+    const form = event.currentTarget;
+    const data = new FormData(form);
     const sucursales = data.getAll("sucursales").map(String);
-    const estado = employee ? String(data.get("estado")) : "ACTIVO";
-    if (!admin && estado === "ACTIVO" && !branches.some(branch => branch.estado === "ACTIVA" && sucursales.includes(branch.codigoPublico))) {
-      setMessage("Asigná al menos una sucursal activa al empleado activo."); return;
+    const encargadoSucursal = data.has("encargadoSucursal");
+    clearFeedback();
+
+    function explain(input: HTMLInputElement, reason: string) {
+      setMessage(reason);
+      const group = input.closest("details");
+      if (group) group.open = true;
+      input.setCustomValidity(reason);
+      input.reportValidity();
+      input.setCustomValidity("");
     }
-    const encargadoSucursal=data.get("encargadoSucursal")==="on";
-    if(encargadoSucursal&&(estado!=="ACTIVO"||sucursales.length!==1)){setMessage("Un encargado activo debe tener exactamente una sucursal asignada.");return;}
-    if (!employee && data.get("contrasena") !== data.get("confirmacion")) { setMessage("Las contraseñas no coinciden."); return; }
-    const common = { nombre: String(data.get("nombre")).trim(), apellido: String(data.get("apellido")).trim(), correo: String(data.get("correo")).trim(), sucursales, permisos: data.getAll("permisos").map(String), repartidor: data.get("repartidor")==="on",encargadoSucursal };
-    const payload = employee ? { ...common, estado, version: employee.version } : { ...common, rol:role, correoLocal:!admin && local, contrasena: String(data.get("contrasena")) };
-    setBusy(true); setMessage(""); setSaved(false);
+    const invalid = form.querySelector<HTMLInputElement>("input:invalid");
+    if (invalid) {
+      const label = invalid.labels?.[0]?.textContent?.trim() ?? invalid.name;
+      let reason = `Completá el campo «${label}».`;
+      if (invalid.validity.typeMismatch) reason = "Escribí una dirección de correo con el formato usuario@dominio.";
+      if (invalid.validity.tooShort) reason = `«${label}» debe tener entre ${invalid.minLength} y ${invalid.maxLength} caracteres.`;
+      if (invalid.validity.tooLong) reason = `«${label}» admite hasta ${invalid.maxLength} caracteres.`;
+      explain(invalid, reason);
+      return;
+    }
+    if (!employee && data.get("contrasena") !== data.get("confirmacion")) {
+      explain(form.elements.namedItem("confirmacion") as HTMLInputElement, "Las contraseñas no coinciden. Volvé a escribir la confirmación.");
+      return;
+    }
+    if (needsBranch && !activeBranches.some(branch => sucursales.includes(branch.codigoPublico))) {
+      const firstActive = form.querySelector<HTMLInputElement>(`input[name="sucursales"][value="${activeBranches[0].codigoPublico}"]`)!;
+      explain(firstActive, "Elegí al menos una sucursal activa para este empleado.");
+      return;
+    }
+    if (encargadoSucursal && (estado !== "ACTIVO" || sucursales.length !== 1)) {
+      explain(form.elements.namedItem("encargadoSucursal") as HTMLInputElement, "Para designar un encargado, dejá su cuenta activa y asignale exactamente una sucursal.");
+      return;
+    }
+
+    const common = { nombre: String(data.get("nombre")).trim(), apellido: String(data.get("apellido")).trim(), correo: String(data.get("correo")).trim(), sucursales, permisos: data.getAll("permisos").map(String), repartidor: data.has("repartidor"), encargadoSucursal };
+    const payload = employee ? { ...common, estado, version: employee.version } : { ...common, rol: role, correoLocal: !admin && local, contrasena: String(data.get("contrasena")) };
+    setBusy(true);
     try {
       await secureMutation(`/api/admin/empleados${employee ? `/${employee.codigoPublico}` : ""}`, JSON.stringify(payload), "application/json", employee ? "PUT" : "POST");
-      if (!employee) { form.reset(); setRole("EMPLEADO"); setLocal(false); }
-      setSaved(true); router.refresh();
-    } catch (error) { setMessage(error instanceof Error ? error.message : "No pudimos guardar el empleado."); }
-    finally { setBusy(false); }
+      if (!employee) {
+        form.reset();
+        setRole("EMPLEADO");
+        setLocal(false);
+      }
+      setSaved(employee ? "Cambios guardados." : `Cuenta de ${common.nombre} ${common.apellido} creada.`);
+      router.refresh();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "No pudimos guardar el usuario.");
+    } finally { setBusy(false); }
   }
-  return <><form className="identity-form" onSubmit={submit}>
-    <h2>{employee ? "Editar cuenta" : "Nueva cuenta de personal"}</h2>
+
+  return <><form className="identity-form user-form" noValidate onSubmit={submit} onChange={clearFeedback}>
+    <h2 id={employee ? undefined : "nuevo-usuario"}>{employee ? "Editar usuario" : "Nuevo usuario"}</h2>
     <fieldset className="plain-fieldset" disabled={busy}>
-      {!employee && owner && <label>Tipo de cuenta<select value={role} onChange={e=>setRole(e.target.value as Employee["rol"])}><option value="EMPLEADO">Empleado</option><option value="ADMIN_ADMIN">Administrador</option></select></label>}
-      {!employee && !admin && <label className="checkbox-label"><input type="checkbox" checked={local} onChange={e=>setLocal(e.target.checked)}/>Correo de prueba local</label>}
-      {!admin && local && <p>El empleado podrá ingresar sin recibir correo. Solo un administrador podrá reemplazar su contraseña.</p>}
-      <div className="form-columns"><label>Nombre<input name="nombre" required maxLength={100} defaultValue={employee?.nombre ?? ""} /></label><label>Apellido<input name="apellido" required maxLength={100} defaultValue={employee?.apellido ?? ""} /></label></div>
-      <label>Correo electrónico<input name="correo" type="email" required maxLength={254} defaultValue={employee?.correo ?? ""} /></label>
-      {!employee && <><label>Contraseña inicial<input name="contrasena" type="password" autoComplete="new-password" required minLength={12} maxLength={128} aria-describedby={helpId} /></label><p id={helpId} className="field-help">Entre 12 y 128 caracteres. {(!local||admin) && "Deberá cambiarla en su primer ingreso."}</p><label>Repetir contraseña<input name="confirmacion" type="password" autoComplete="new-password" required minLength={12} maxLength={128} /></label></>}
-      {employee && <label>Estado<select name="estado" defaultValue={employee.estado}><option value="ACTIVO">Activo</option><option value="DESACTIVADO">Desactivado</option></select></label>}
-      {!admin && <><fieldset className="choice-fieldset"><legend>Reparto y recorridos</legend><label className="checkbox-label"><input type="checkbox" name="repartidor" defaultChecked={employee?.repartidor??false}/><span>Habilitar como rider para recibir recorridos y pedidos asignados</span></label><p className="empty-note">Asignale pedidos desde Entregas pendientes al iniciar el reparto. Sólo aparecen riders activos.</p></fieldset>
-      <fieldset className="choice-fieldset"><legend>Responsabilidad de sucursal</legend><label className="checkbox-label"><input type="checkbox" name="encargadoSucursal" defaultChecked={employee?.encargadoSucursal??false}/><span>Designar como encargado de la única sucursal asignada</span></label><p className="empty-note">Cada sucursal admite un encargado. Si ya tenía otro, esta designación lo reemplaza.</p></fieldset>
-      <fieldset className="choice-fieldset"><legend>Sucursales asignadas</legend><p className="empty-note">Un empleado activo necesita al menos una sucursal activa.</p>
-        {branches.length === 0 ? <p className="empty-note">Primero creá una sucursal.</p> : branches.map(branch => <label className="checkbox-label" key={branch.codigoPublico}><input type="checkbox" name="sucursales" value={branch.codigoPublico} defaultChecked={employee?.sucursales.includes(branch.codigoPublico) ?? false} disabled={branch.estado !== "ACTIVA" && !employee?.sucursales.includes(branch.codigoPublico)} /><span>{branch.nombre} ({branch.codigo}){branch.estado !== "ACTIVA" ? " · Desactivada" : ""}</span></label>)}
-      </fieldset>
-      <fieldset className="choice-fieldset"><legend>Permisos</legend><p className="empty-note">Estos permisos habilitan acciones sobre los pedidos, pagos y entregas de las sucursales asignadas.</p>
-        {Object.entries(permissionLabels).map(([code, label]) => <label className="checkbox-label" key={code}><input type="checkbox" name="permisos" value={code} defaultChecked={employee?.permisos.some(permission => permission === code) ?? false} /><span>{label}</span></label>)}
-      </fieldset></>}
+      {!employee && owner && <label>Tipo de cuenta<select value={role} onChange={e => setRole(e.target.value as Employee["rol"])}><option value="EMPLEADO">Empleado</option><option value="ADMIN_ADMIN">Administrador</option></select></label>}
+      <div className="form-columns"><label>Nombre<input name="nombre" required pattern=".*\S.*" title="Escribí el nombre." maxLength={100} defaultValue={employee?.nombre ?? ""} /></label><label>Apellido<input name="apellido" required pattern=".*\S.*" title="Escribí el apellido." maxLength={100} defaultValue={employee?.apellido ?? ""} /></label></div>
+      {!employee && !admin && <label className="checkbox-label"><input type="checkbox" checked={local} onChange={e => setLocal(e.target.checked)}/>Correo de prueba local</label>}
+      <label>Correo electrónico<input name="correo" type="email" required maxLength={254} defaultValue={employee?.correo ?? ""} aria-describedby={!admin && local ? id + "-correo" : undefined}/></label>
+      {!admin && local && <p id={id + "-correo"} className="field-help">Podés usar una dirección como prueba@prueba. El empleado podrá ingresar de inmediato y pedirle al administrador un cambio de contraseña.</p>}
+      {!employee && <><label>Contraseña inicial<input name="contrasena" type="password" autoComplete="new-password" required minLength={12} maxLength={128} aria-describedby={id + "-clave"} /></label><p id={id + "-clave"} className="field-help">Entre 12 y 128 caracteres. {(!local || admin) && "Deberá cambiarla en su primer ingreso."}</p><label>Repetir contraseña<input name="confirmacion" type="password" autoComplete="new-password" required minLength={12} maxLength={128} /></label></>}
+      {employee && <label>Estado<select name="estado" value={estado} onChange={e => setEstado(e.target.value as Employee["estado"])}><option value="ACTIVO">Activo</option><option value="DESACTIVADO">Desactivado</option></select></label>}
+      {!admin && <>
+        <fieldset className="choice-fieldset"><legend>Sucursales asignadas</legend>
+          {branches.length > 0 && <p className="empty-note">Un empleado activo necesita al menos una sucursal activa.</p>}
+          {branches.map(branch => <label className="checkbox-label" key={branch.codigoPublico}><input type="checkbox" name="sucursales" value={branch.codigoPublico} defaultChecked={employee?.sucursales.includes(branch.codigoPublico) ?? false} disabled={branch.estado !== "ACTIVA" && !employee?.sucursales.includes(branch.codigoPublico)} /><span>{branch.nombre} ({branch.codigo}){branch.estado !== "ACTIVA" ? " · Desactivada" : ""}</span></label>)}
+          {branches.length === 0 && <p className="empty-note">Todavía no hay sucursales registradas.</p>}
+        </fieldset>
+        <details className="user-permissions"><summary>Funciones y permisos opcionales</summary>
+          <fieldset className="choice-fieldset"><legend>Funciones</legend>
+            <label className="checkbox-label"><input type="checkbox" name="repartidor" defaultChecked={employee?.repartidor ?? false}/><span>Habilitar como rider para recibir recorridos y pedidos asignados</span></label>
+            <label className="checkbox-label"><input type="checkbox" name="encargadoSucursal" defaultChecked={employee?.encargadoSucursal ?? false}/><span>Designar como encargado de la única sucursal asignada</span></label>
+            <p className="empty-note">Cada sucursal admite un encargado. Si ya tenía otro, esta designación lo reemplaza.</p>
+          </fieldset>
+          <fieldset className="choice-fieldset"><legend>Permisos</legend><p className="empty-note">Elegí las acciones que puede realizar en sus sucursales.</p>
+            {Object.entries(permissionLabels).map(([code, label]) => <label className="checkbox-label" key={code}><input type="checkbox" name="permisos" value={code} defaultChecked={employee?.permisos.includes(code as keyof typeof permissionLabels) ?? false} /><span>{label}</span></label>)}
+          </fieldset>
+        </details>
+      </>}
     </fieldset>
+    {missingBranches && <div className="user-branch-notice">
+      <p id={id + "-sucursal"}>{branches.length ? "Todas las sucursales están desactivadas. Activá una o creá otra para asignársela al empleado." : "Para guardar un empleado activo, primero creá una sucursal y asignásela."}</p>
+      <a href="/administracion/sucursales" target="_blank" rel="noopener noreferrer">Administrar sucursales (otra pestaña)</a>
+      <button type="button" className="secondary-link" disabled={refreshing} onClick={() => startRefresh(() => router.refresh())}>{refreshing ? "Actualizando…" : "Actualizar sucursales"}</button>
+    </div>}
     {message && <p className="form-message error-message" role="alert">{message}</p>}
-    {saved && <p className="form-message" role="status">Cuenta guardada.</p>}
-    <button className="refresh" disabled={busy || (!admin && !employee && !branches.some(branch => branch.estado === "ACTIVA"))}>{busy ? "Guardando…" : employee ? "Guardar cambios" : admin ? "Crear administrador" : "Crear empleado"}</button>
+    {saved && <p className="form-message" role="status">{saved}</p>}
+    <button className="refresh" disabled={busy || missingBranches} aria-busy={busy} aria-describedby={missingBranches ? id + "-sucursal" : undefined}>{busy ? "Guardando…" : employee ? "Guardar cambios" : admin ? "Crear administrador" : "Crear empleado"}</button>
   </form>{employee && <AccountActions employee={employee}/>}</>;
 }
 

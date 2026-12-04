@@ -96,7 +96,7 @@
       "propietario"
     ],
     "title": "Asignar encargado, permisos y reparto",
-    "path": "Administración › Empleados",
+    "path": "Administración › Usuarios",
     "intro": "Un empleado puede combinar funciones autorizadas. Asignar una sucursal, nombrar un encargado y habilitar reparto son decisiones distintas.",
     "facts": [
       "El encargado activo tiene exactamente una sucursal asignada; cada sucursal tiene su responsable de Caja.",

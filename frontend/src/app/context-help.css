@@ -1,7 +1,13 @@
 .context-help-panel,.context-help-content {min-width:0;max-width:100%;}
-.context-help-actions {display:flex;align-items:center;flex-wrap:wrap;gap:.65rem;margin-block:0 1rem;}
+.context-help-actions {display:flex;align-items:center;flex-wrap:wrap;gap:.25rem;margin-block:0 1rem;}
 .context-help-actions>a {color:var(--ui-link,#19584b);text-underline-offset:.15em;}
-.context-help-actions>.guided-tour-help {position:static;flex:none;}
+.context-help-actions>.guided-tour-help {
+  position:relative;inset:auto;z-index:auto;flex:none;width:44px;height:44px;
+  background:transparent;box-shadow:none;color:var(--ui-link,#075bff);font-size:14px;
+}
+.context-help-actions>.guided-tour-help::before {
+  content:"";position:absolute;inset:11px;border:1.5px solid currentColor;border-radius:50%;
+}
 .context-help-content .client-table-wrap {max-width:100%;overflow-x:auto;}
 .context-help-panel .guided-tour-actions button {min-height:44px;padding:.6rem .9rem;border:1px solid var(--ui-border,#c5daf2);border-radius:.45rem;font:600 .9rem/1.3 system-ui;cursor:pointer;background:var(--ui-link,#075bff);color:white;}
 .context-help-panel .guided-tour-actions button.secondary {background:var(--ui-surface,#fff);color:var(--ui-link,#075bff);}
