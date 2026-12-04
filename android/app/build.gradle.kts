@@ -14,7 +14,6 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "API_BASE_URL", "\"${providers.gradleProperty("LAMONTANA_API_URL").orNull ?: "http://10.0.2.2:8180"}\"")
     }
 
     buildTypes {

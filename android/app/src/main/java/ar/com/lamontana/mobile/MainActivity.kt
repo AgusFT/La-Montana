@@ -163,7 +163,8 @@ fun LaMontanaApp(vm: AppViewModel = viewModel()) {
     }) {
     CompositionLocalProvider(LocalAdminNavigation provides admin) {
     when (state.destination) {
-        MobileDestination.LOGIN -> LoginScreen(state.loading, state.error, vm::login)
+        MobileDestination.LINK -> LinkScreen(state.loading, state.error, vm::linkPrinter)
+        MobileDestination.LOGIN -> LoginScreen(state.loading, state.error, state.printerUrl, vm::login, vm::changePrinter)
         MobileDestination.POINT -> PointDeskScreen(
             state, vm::refreshPoint, vm::loadPointOrders, vm::openPointOrder,
             vm::closePointOrder, vm::receivePointOrders, vm::deliverPointOrder, vm::logout, vm::loadFinance,vm::sendPoint,vm::retryPoint,vm::releasePointOrderWithNotice,
@@ -196,7 +197,35 @@ fun LaMontanaApp(vm: AppViewModel = viewModel()) {
 }
 
 @Composable
-private fun LoginScreen(loading: Boolean, error: String?, onLogin: (String, String) -> Unit) {
+private fun LinkScreen(loading: Boolean, error: String?, onLink: (String) -> Unit) {
+    var address by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().background(Canvas).padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Brand(dark = false)
+        Spacer(Modifier.height(32.dp))
+        Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Column(Modifier.padding(24.dp)) {
+                Text("Vinculá tu imprenta", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text("Pedile a la imprenta la dirección de su web. La comprobaremos antes de iniciar sesión.",
+                    color = Color(0xFF52677E), modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
+                OutlinedTextField(value = address, onValueChange = { address = it.trim().take(240) },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("Dirección de la web") },
+                    placeholder = { Text("https://imprenta.ejemplo.com") }, singleLine = true, enabled = !loading)
+                if (error != null) Text(error, color = Color(0xFFB3261E), modifier = Modifier.padding(top = 12.dp))
+                Button(onClick = { onLink(address) }, enabled = !loading && address.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth().padding(top = 18.dp).height(52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
+                    if (loading) CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.dp)
+                    else Text("Comprobar y vincular", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoginScreen(loading: Boolean, error: String?, printerUrl: String?,
+                        onLogin: (String, String) -> Unit, onChangePrinter: () -> Unit) {
     var user by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var visible by remember { mutableStateOf(false) }
@@ -211,6 +240,8 @@ private fun LoginScreen(loading: Boolean, error: String?, onLogin: (String, Stri
             Column(Modifier.padding(24.dp)) {
                 Text("Ingresá a tu espacio", fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 Text("Usá la cuenta que te entregó la imprenta.", color = Color(0xFF52677E), modifier = Modifier.padding(top = 6.dp, bottom = 20.dp))
+                printerUrl?.let { Text("Imprenta vinculada: $it", color = Blue, fontSize = 12.sp) }
+                TextButton(onClick = onChangePrinter, enabled = !loading) { Text("Cambiar imprenta") }
                 OutlinedTextField(
                     value = user,
                     onValueChange = { user = it },
@@ -877,7 +908,7 @@ internal fun money(value: String): String = value.toBigDecimalOrNull()?.let { am
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
-private fun LoginPreview() = LaMontanaTheme { LoginScreen(false, null) { _, _ -> } }
+private fun LoginPreview() = LaMontanaTheme { LoginScreen(false, null, "https://imprenta.ejemplo.com", { _, _ -> }, {}) }
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)
 @Composable

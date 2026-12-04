@@ -2,6 +2,8 @@
 
 Base nativa Android de la rama `android`. No registra ni administra usuarios: autentica las cuentas creadas desde la Web y abre la experiencia permitida por el backend.
 
+Al instalarse por primera vez, solicita la dirección principal de la web de la imprenta (por ejemplo, `https://imprenta.ejemplo.com`), consulta `/api/setup/estado` y guarda la vinculación en el dispositivo. El login y todas las operaciones usan esa dirección; la web redirige internamente `/api` hacia el backend de la misma instalación. Desde el login se puede tocar **Cambiar imprenta** para descartar la vinculación y elegir otra antes de ingresar. La sesión anterior no se reutiliza. El APK público exige HTTPS; las compilaciones debug permiten HTTP para pruebas locales. Las cuentas y permisos siempre los decide el servidor seleccionado.
+
 ## Estado v0.1
 
 - Login real contra `POST /api/auth/login` y consulta de `GET /api/auth/me`.
@@ -32,17 +34,11 @@ Base nativa Android de la rama `android`. No registra ni administra usuarios: au
 
 Abrir la carpeta `android/`. El proyecto usa Java 17, Android Gradle Plugin 9.5, Kotlin 2.4.10, `compileSdk 37` y Compose BOM `2026.09.00`.
 
-El desarrollo Android usa de forma predeterminada el entorno `pruebas`: la Web se abre en `http://localhost:3100` y su backend se publica en `http://localhost:8180`. Desde el emulador, la PC anfitriona se alcanza como `10.0.2.2`, por lo que la app utiliza `http://10.0.2.2:8180`.
+Para probar con el entorno `pruebas`, levantá la Web en `http://localhost:3100`. Desde el emulador vinculá `http://10.0.2.2:3100` (la dirección de la Web vista desde Android). Para un teléfono físico de prueba usá la dirección de red accesible de la Web; la versión pública requiere HTTPS.
 
 Para probar la recepción de lotes, levantá primero la rama `pruebas` actualizada desde la copia web.
 
-La URL puede reemplazarse en `~/.gradle/gradle.properties` cuando sea necesario apuntar a otro entorno:
-
-```properties
-LAMONTANA_API_URL=http://10.0.2.2:8180
-```
-
-El tráfico HTTP sin cifrar sólo está habilitado en `debug`; `release` exige HTTPS. La primera sincronización desde Android Studio descargará Gradle y las dependencias. El repositorio incorporará el wrapper cuando se genere desde una instalación local de Android Studio/Gradle compatible.
+La vinculación se elige desde la app y ya no se compila una URL por imprenta. El tráfico HTTP sin cifrar sólo está habilitado en `debug`; `release` exige HTTPS. La primera sincronización desde Android Studio descargará Gradle y las dependencias. El repositorio incorporará el wrapper cuando se genere desde una instalación local de Android Studio/Gradle compatible.
 
 ## Límites deliberados
 

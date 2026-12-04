@@ -1,6 +1,5 @@
 package ar.com.lamontana.mobile.data
 
-import ar.com.lamontana.mobile.BuildConfig
 import ar.com.lamontana.mobile.model.ActionResult
 import ar.com.lamontana.mobile.model.OrderVersion
 import ar.com.lamontana.mobile.model.PointContext
@@ -25,7 +24,7 @@ import org.json.JSONObject
 
 class ApiException(message: String, val status: Int) : Exception(message)
 
-class LaMontanaApi(private val baseUrl: String = BuildConfig.API_BASE_URL.trimEnd('/')) {
+class LaMontanaApi(private val baseUrl: String) {
     private val cookies = CookieManager(null, CookiePolicy.ACCEPT_ORIGINAL_SERVER)
     val finance = PointFinanceApi { request(it) }
     val branchDesk = BranchDeskApi(read = { request(it) }, post = { path, body -> secureRequest(path, "POST", body) })
@@ -33,6 +32,16 @@ class LaMontanaApi(private val baseUrl: String = BuildConfig.API_BASE_URL.trimEn
 
     init {
         CookieHandler.setDefault(cookies)
+    }
+
+    fun checkInstallation() {
+        val status = try { JSONObject(request("/api/setup/estado")) }
+        catch (e: ApiException) { throw e }
+        catch (_: Exception) { throw IllegalArgumentException("La dirección no corresponde a una instalación de La Montaña.") }
+        if (!status.has("requierePropietario") || !status.has("altaHabilitada"))
+            throw IllegalArgumentException("La dirección no corresponde a una instalación de La Montaña.")
+        if (status.getBoolean("requierePropietario"))
+            throw IllegalArgumentException("La imprenta todavía no terminó su configuración inicial.")
     }
 
     fun login(user: String, password: String): Profile {

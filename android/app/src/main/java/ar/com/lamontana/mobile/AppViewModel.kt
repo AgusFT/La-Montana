@@ -1,5 +1,7 @@
 package ar.com.lamontana.mobile
 
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import ar.com.lamontana.mobile.data.*
 import org.json.JSONObject
 import androidx.lifecycle.ViewModel
@@ -29,8 +31,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class AppUiState(
-    val destination: MobileDestination = MobileDestination.LOGIN,
+    val destination: MobileDestination = MobileDestination.LINK,
     val loading: Boolean = false,
+    val printerUrl: String? = null,
     val profile: Profile? = null,
     val point: PointContext? = null,
     val pointPage: PointPage = PointPage(emptyList(), 0, 0),
@@ -76,8 +79,12 @@ data class AppUiState(
     val error: String? = null,
 )
 
-class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel() {
-    private val mutableState = MutableStateFlow(AppUiState())
+class AppViewModel(application: Application) : AndroidViewModel(application) {
+    private val settings = application.getSharedPreferences("imprenta_vinculada", 0)
+    private var api = LaMontanaApi(settings.getString("url", null) ?: "https://unlinked.invalid")
+    private val mutableState = MutableStateFlow(AppUiState(
+        destination = if (settings.getString("url", null) == null) MobileDestination.LINK else MobileDestination.LOGIN,
+        printerUrl = settings.getString("url", null)))
     val state: StateFlow<AppUiState> = mutableState.asStateFlow()
     private var retry: Pair<Any, String>? = null
     private data class PendingBranch(val command: BranchCommand, val branch: String, val order: BranchOrder)
@@ -162,11 +169,33 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
     }
 
     fun login(user: String, password: String) {
+        if (state.value.printerUrl == null || state.value.destination != MobileDestination.LOGIN) return
         if (user.isBlank() || password.isBlank()) {
             mutableState.value = mutableState.value.copy(error = "Ingresá tu usuario y contraseña.")
             return
         }
         request({ api.login(user, password) }, ::openProfile)
+    }
+
+    fun linkPrinter(input: String) {
+        if (state.value.destination != MobileDestination.LINK || state.value.loading) return
+        val url = try { printerAddress(input, BuildConfig.DEBUG) }
+        catch (e: IllegalArgumentException) { mutableState.value = state.value.copy(error = e.message); return }
+        request({ LaMontanaApi(url).apply { checkInstallation() } }) { connected ->
+            if (!settings.edit().putString("url", url).commit()) {
+                mutableState.value = state.value.copy(error = "No se pudo guardar la vinculación. Intentá nuevamente.")
+                return@request
+            }
+            api = connected
+            mutableState.value = AppUiState(destination = MobileDestination.LOGIN, printerUrl = url)
+        }
+    }
+
+    fun changePrinter() {
+        if (state.value.destination != MobileDestination.LOGIN || state.value.loading) return
+        settings.edit().remove("url").apply()
+        api = LaMontanaApi("https://unlinked.invalid")
+        mutableState.value = AppUiState()
     }
 
     fun refreshPoint() {
@@ -617,7 +646,7 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
             pendingDispatch = null
             pendingCash = null
             pendingAdmin = null
-            mutableState.value = AppUiState()
+            mutableState.value = AppUiState(destination = MobileDestination.LOGIN, printerUrl = settings.getString("url", null))
         }
     }
 
@@ -661,23 +690,25 @@ class AppViewModel(private val api: LaMontanaApi = LaMontanaApi()) : ViewModel()
     private fun openProfile(profile: Profile) {
         when (destinationFor(profile)) {
             MobileDestination.POINT -> {
-                mutableState.value = AppUiState(destination = MobileDestination.POINT, profile = profile)
+                mutableState.value = AppUiState(destination = MobileDestination.POINT, profile = profile, printerUrl = settings.getString("url", null))
                 refreshPoint()
             }
             MobileDestination.RIDER -> {
-                mutableState.value = AppUiState(destination = MobileDestination.RIDER, profile = profile)
+                mutableState.value = AppUiState(destination = MobileDestination.RIDER, profile = profile, printerUrl = settings.getString("url", null))
                 refreshRider()
             }
             MobileDestination.BRANCH -> {
-                mutableState.value = AppUiState(destination = MobileDestination.BRANCH, profile = profile)
+                mutableState.value = AppUiState(destination = MobileDestination.BRANCH, profile = profile, printerUrl = settings.getString("url", null))
                 refreshBranch()
             }
             MobileDestination.UNSUPPORTED -> mutableState.value = AppUiState(
                 destination = MobileDestination.UNSUPPORTED,
                 profile = profile,
+                printerUrl = settings.getString("url", null),
                 error = if (profile.debeCambiarContrasena) "Cambiá la contraseña inicial desde la Web antes de usar Android." else null,
             )
-            MobileDestination.LOGIN -> mutableState.value = AppUiState()
+            MobileDestination.LOGIN -> mutableState.value = AppUiState(destination = MobileDestination.LOGIN, printerUrl = settings.getString("url", null))
+            MobileDestination.LINK -> mutableState.value = AppUiState()
             MobileDestination.PRINTERS, MobileDestination.PAUSES -> error("El acceso administrativo se abre desde el menú.")
         }
     }

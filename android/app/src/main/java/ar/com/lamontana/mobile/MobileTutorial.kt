@@ -156,7 +156,8 @@ internal fun MobileTutorialHost(state: AppUiState, onNavigate: (GuideStep) -> Un
         state.profile?.rol == "ADMIN_ADMIN", state.pointSection, state.branchSection, state.riderSection)
     val prefs = remember { context.getSharedPreferences("mobile-help", android.content.Context.MODE_PRIVATE) }
     val account = state.profile?.correo.orEmpty()
-    val accountKey = remember(account) { java.security.MessageDigest.getInstance("SHA-256").digest(account.toByteArray()).joinToString("") { "%02x".format(it) } }
+    val accountKey = remember(account, state.printerUrl) { java.security.MessageDigest.getInstance("SHA-256")
+        .digest("${state.printerUrl}:$account".toByteArray()).joinToString("") { "%02x".format(it) } }
     val key = "$accountKey:${guide?.key}:v1"
     val firstPointGuideKey = "$accountKey:punto:v1"
     val firstBranchGuideKey = "$accountKey:sucursal-onboarding:v1"

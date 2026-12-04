@@ -83,4 +83,4 @@ enum class MovementDirection(val title: String) {
     INCOME("Ingresos"), OUTGOING("Egresos")
 }
 
-enum class MobileDestination { LOGIN, POINT, RIDER, BRANCH, PRINTERS, PAUSES, UNSUPPORTED }
+enum class MobileDestination { LINK, LOGIN, POINT, RIDER, BRANCH, PRINTERS, PAUSES, UNSUPPORTED }
