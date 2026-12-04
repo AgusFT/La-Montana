@@ -109,7 +109,12 @@ function Get-LmChildPath([string] $Root, [string] $Relative) {
 }
 
 function Get-LmSha256([string] $Path) {
-    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256 -ErrorAction Stop).Hash
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try { return [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '') }
+        finally { $sha.Dispose() }
+    } finally { $stream.Dispose() }
 }
 
 function Read-LmUtf8([string] $Path) {
@@ -203,7 +208,7 @@ function Expand-LmPayload([string] $Zip, [string] $Stage, $Inventory, [scriptblo
         while ($parent.Contains('/')) {
             $parent = $parent.Substring(0, $parent.LastIndexOf('/'))
             if ($Inventory.ContainsKey($parent)) { throw "Una ruta del inventario es archivo y carpeta: $parent" }
-            $null = $expectedDirectories.Add($parent)
+            if (!$expectedDirectories.Add($parent)) { break }
         }
     }
     $archive = [IO.Compression.ZipFile]::OpenRead($Zip)

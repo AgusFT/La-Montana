@@ -33,6 +33,7 @@ Var TituloFinal
 Var TextoFinal
 Var BotonFinal
 
+!define MUI_CUSTOMFUNCTION_GUIINIT AjustarBotones
 !define MUI_CUSTOMFUNCTION_ABORT Cancelar
 !define MUI_ICON "montana.ico"
 !define MUI_WELCOMEFINISHPAGE_BITMAP "lateral.bmp"
@@ -276,10 +277,13 @@ Function Trabajar
   ${NSD_AddStyle} $Panel ${WS_CLIPCHILDREN}
   ${NSD_AddExStyle} $Panel ${WS_EX_CONTROLPARENT}
   System::Call 'user32::SetWindowLongPtrW(p $Panel, i -12, p 1999)'
-  ${IfNot} ${FileExists} "$PLUGINSDIR\contenido.zip"
-    SetOutPath "$PLUGINSDIR"
-    File /oname=inventario.sha256 "${INVENTARIO}"
-    File /oname=contenido.zip "${CONTENIDO}"
+  SetOutPath "$PLUGINSDIR"
+  File /oname=inventario-instalador.sha256 "${INVENTARIO}"
+  ${If} $Operacion == "Instalar"
+  ${OrIf} $Operacion == "Reparar"
+    ${IfNot} ${FileExists} "$PLUGINSDIR\contenido.zip"
+      File /oname=contenido.zip "${CONTENIDO}"
+    ${EndIf}
   ${EndIf}
   Delete "$PLUGINSDIR\resultado.ini"
   Call IniciarMotor
@@ -398,25 +402,34 @@ Function ComprobarDireccion
   Quit
 FunctionEnd
 
+Function AjustarBotones
+  ; Las medidas las proporciona el diálogo nativo con su fuente y DPI actuales.
+  ; Cancelar conserva su posición. Dejamos margen para el redondeo de DPI.
+  System::Alloc 16
+  Pop $0
+  System::Call 'user32::GetWindowRect(p $mui.Button.Next, p r0)'
+  System::Call 'user32::MapWindowPoints(p 0, p $HWNDPARENT, p r0, i 2)'
+  System::Call '*$0(i.r1, i.r2, i.r3, i.r4)'
+  IntOp $5 $3 - $1
+  IntOp $1 $1 - $5
+  IntOp $3 $5 + $5
+  IntOp $4 $4 - $2
+  System::Call 'user32::MoveWindow(p $mui.Button.Next, i r1, i r2, i r3, i r4, i 1)'
+  System::Call 'user32::GetWindowRect(p $mui.Button.Back, p r0)'
+  System::Call 'user32::MapWindowPoints(p 0, p $HWNDPARENT, p r0, i 2)'
+  System::Call '*$0(i.r1, i.r2, i.r3, i.r4)'
+  System::Free $0
+  IntOp $3 $3 - $1
+  IntOp $4 $4 - $2
+  IntOp $1 $1 - $5
+  IntOp $6 $5 / 8
+  IntOp $1 $1 - $6
+  System::Call 'user32::MoveWindow(p $mui.Button.Back, i r1, i r2, i r3, i r4, i 1)'
+FunctionEnd
+
 Function AjustarCierre
-  ; Una vez aplicada la operación no hay pasos editables. Usar el espacio de
-  ; Atrás permite leer la acción completa incluso con escalado de pantalla.
   ShowWindow $mui.Button.Back ${SW_HIDE}
   EnableWindow $mui.Button.Back 0
-  ${If} $Direccion != ""
-    System::Alloc 16
-    Pop $0
-    System::Call 'user32::GetWindowRect(p $mui.Button.Next, p r0)'
-    System::Call 'user32::MapWindowPoints(p 0, p $HWNDPARENT, p r0, i 2)'
-    System::Call '*$0(i.r1, i.r2, i.r3, i.r4)'
-    System::Free $0
-    IntOp $3 $3 - $1
-    IntOp $4 $4 - $2
-    IntOp $5 $3 / 2
-    IntOp $1 $1 - $5
-    IntOp $3 $3 + $5
-    System::Call 'user32::MoveWindow(p $mui.Button.Next, i r1, i r2, i r3, i r4, i 1)'
-  ${EndIf}
 FunctionEnd
 
 Function AbrirVidriera

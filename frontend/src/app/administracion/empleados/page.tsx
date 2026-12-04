@@ -47,11 +47,11 @@ export default async function EmployeesPage() {
   const employees=staff && admins ? [...admins,...staff] : null;
   return <AdminShell name={`${session.profile.nombre} ${session.profile.apellido}`} active="empleados" title="Usuarios" description="Administrá las cuentas, sus permisos y las sucursales asignadas.">
     <nav className="page-actions" aria-label="Administración">{branches !== null && <a className="secondary-link" href="#nuevo-usuario">Ir al alta de usuario</a>}<a className="secondary-link" href="/administracion">Volver al dashboard</a><a className="secondary-link" href="/administracion/sucursales">Administrar sucursales</a></nav>
-    <section className="branch-list" aria-labelledby="employees-heading"><h2 id="employees-heading">Usuarios registrados</h2>
+    <section className="branch-list" aria-labelledby="employees-heading"><h2 id="employees-heading" tabIndex={-1}>Usuarios registrados</h2>
       {employees === null || branches === null ? <p className="form-message error-message" role="alert">No pudimos consultar los usuarios o las sucursales. <a href="/administracion/empleados">Volver a intentar</a></p>
         : employees.length === 0 ? <p className="empty-note">Todavía no hay cuentas adicionales registradas.</p>
-          : employees.map(employee => <article className="branch-card" key={employee.codigoPublico} id={"cuenta-"+employee.codigoPublico}>
-            <h3>{employee.nombre} {employee.apellido}</h3><p>{employee.rol==="ADMIN_ADMIN"?"Administrador":"Empleado"} · {employee.correo}{employee.correoLocal?" (correo de prueba local)":""} · {employee.estado === "ACTIVO" ? "Activo" : "Desactivado"}</p>
+          : employees.map(employee => <article className="branch-card" key={employee.codigoPublico} id={"cuenta-"+employee.codigoPublico} aria-labelledby={"nombre-cuenta-"+employee.codigoPublico} tabIndex={-1}>
+            <h3 id={"nombre-cuenta-"+employee.codigoPublico}>{employee.nombre} {employee.apellido}</h3><p>{employee.rol==="ADMIN_ADMIN"?"Administrador":"Empleado"} · {employee.correo}{employee.correoLocal?" (correo de prueba local)":""} · {employee.estado === "ACTIVO" ? "Activo" : "Desactivado"}</p>
             {employee.encargadoSucursal&&<p><span className="environment">Encargado de sucursal</span></p>}
             {employee.repartidor&&<p><span className="environment">Rider de reparto</span></p>}
             {employee.rol === "EMPLEADO" && <><p>Sucursales: {employee.sucursales.map(id => branches.find(branch => branch.codigoPublico === id)?.nombre ?? "Sucursal no disponible").join(", ") || "Sin asignaciones"}</p>

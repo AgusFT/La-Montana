@@ -35,6 +35,7 @@
 //#endregion
 
 "use client";
+import { useCreationFeedback } from "./creation-feedback";
 import {SaveNotice} from "./save-notice";
 import {useInstallation} from "./installation-guide";
 
@@ -51,6 +52,7 @@ const week = (branch?: Branch): BranchDay[] => weekDays.map((_, i) => branch?.ho
   ?? { dia: i + 1, habilitado: false, apertura: null, cierre: null });
 
 export function BranchForm({ branch, locations }: { branch?: Branch; locations: BranchLocation[] | null }) {
+  const creation = useCreationFeedback("sucursal");
   const guide=useInstallation();
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(""), [saved, setSaved] = useState(false);
   type Impacto={version:number;huella:string;vinculos:{grupo:string;nombre:string;destino:string;bloquea:boolean;revision:string}[]};
@@ -82,20 +84,43 @@ export function BranchForm({ branch, locations }: { branch?: Branch; locations: 
     event.preventDefault();
     if (busy) return;
     setSaved(false); setMessage(""); setCopyNotice("");
-    if (!location) { setMessage("Seleccioná la provincia o Ciudad Autónoma de Buenos Aires."); return; }
-    if (!hours.some(d => d.habilitado)) { setMessage("Seleccioná al menos un día de atención."); return; }
-    const invalid = hours.find(d => d.habilitado && (!d.apertura || !d.cierre || d.apertura >= d.cierre));
-    if (invalid) { setMessage(`${weekDays[invalid.dia - 1]}: completá Desde y Hasta; la apertura debe ser anterior al cierre, dentro del mismo día.`); return; }
     const form = event.currentTarget, data = new FormData(form);
+    function fail(reason: string, field?: HTMLElement | null) {
+      if (branch) setMessage(reason);
+      else creation.fail(reason, field);
+    }
+    if (!branch) {
+      creation.clear();
+      const field = form.querySelector<HTMLInputElement | HTMLSelectElement>("input:invalid, select:invalid");
+      if (field) {
+        const label = field.getAttribute("aria-label") ?? field.labels?.[0]?.firstChild?.textContent?.trim() ?? field.name;
+        const reason = field.validity.valueMissing ? `Completá el campo «${label}».` :
+          field.name === "codigo" ? "Usá letras sin tilde, números, guion o guion bajo para el código." :
+          field.name === "correo" ? "Escribí una dirección de correo con el formato usuario@dominio." : field.validationMessage;
+        fail(reason, field);
+        return;
+      }
+    }
+    if (!location) { fail("Seleccioná la provincia o Ciudad Autónoma de Buenos Aires.", form.querySelector<HTMLSelectElement>('[name="provincia"]')); return; }
+    if (!hours.some(d => d.habilitado)) { fail("Seleccioná al menos un día de atención.", form.querySelector<HTMLInputElement>(".branch-day-toggle input")); return; }
+    const invalid = hours.find(d => d.habilitado && (!d.apertura || !d.cierre || d.apertura >= d.cierre));
+    if (invalid) { fail(`Revisá el horario del ${weekDays[invalid.dia - 1]}. La apertura debe ser anterior al cierre, dentro del mismo día.`, document.getElementById(`${id}-${invalid.dia}-from`)); return; }
     const values = { ...Object.fromEntries(fields.map(([key]) => [key, String(data.get(key) ?? "").trim()])),
       provincia: province, localidad: locality.trim(), horarioAtencion: hours, propuestaMatriz:proposedMain };
     const payload = branch ? { ...values, codigo: branch.codigo, estado: data.get("estado"), version: branch.version } : values;
     setBusy(true);
     try {
-      await secureMutation(`/api/admin/sucursales${branch ? `/${branch.codigoPublico}` : ""}`, JSON.stringify(payload), "application/json", branch ? "PUT" : "POST");
-      if (!branch) { form.reset(); setProvince(""); setLocality(""); setHours(week()); setProposedMain(false); window.dispatchEvent(new Event("lamontana:branch-created")); }
-      setSaved(true); router.refresh();
-    } catch (error) { setMessage(error instanceof Error ? error.message : "No pudimos guardar la sucursal."); }
+      const response = await secureMutation(`/api/admin/sucursales${branch ? `/${branch.codigoPublico}` : ""}`, JSON.stringify(payload), "application/json", branch ? "PUT" : "POST");
+      if (!branch) {
+        form.reset(); setProvince(""); setLocality(""); setHours(week()); setProposedMain(false);
+        await creation.success(response, String(data.get("nombre") ?? "").trim());
+      } else {
+        setSaved(true); router.refresh();
+      }
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "No pudimos guardar la sucursal.";
+      fail(reason, reason === "Ya existe una sucursal con ese código." ? form.querySelector<HTMLInputElement>('[name="codigo"]') : null);
+    }
     finally { setBusy(false); }
   }
   async function consultarImpacto() {
@@ -124,8 +149,9 @@ export function BranchForm({ branch, locations }: { branch?: Branch; locations: 
       type={key === "correo" ? "email" : key === "telefono" ? "tel" : "text"} defaultValue={branch?.[key] ?? ""}
       /></label>;
   }
-  return <form className="identity-form branch-form" onSubmit={submit}>
+  return <><form className="identity-form branch-form" noValidate={!branch} onChange={creation.clear} onSubmit={submit}>
     <h2>{branch ? "Editar sucursal" : "Nueva sucursal"}</h2>
+    {creation.error}
     <p className="empty-note">Completá la dirección y después elegí qué días abre y en qué horario atiende.</p>
     {!locations && <p className="form-message error-message" role="alert">No pudimos cargar las provincias. <a href="/administracion/sucursales">Volver a intentar</a>.</p>}
     <fieldset className="plain-fieldset" disabled={busy || deleting || !locations}>
@@ -186,5 +212,5 @@ export function BranchForm({ branch, locations }: { branch?: Branch; locations: 
         </div>}
       {deleteMessage && <p role="alert">{deleteMessage}</p>}
     </section>}
-  </form>;
+  </form>{creation.modal}</>;
 }

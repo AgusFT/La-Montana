@@ -129,7 +129,8 @@ function Register-Menu($Profile,$Program,$Url,$Version) {
 }
 
 function Invoke-Assistant {
-    $package = [IO.File]::Exists("$PSScriptRoot\contenido.zip")
+    $inventory = Join-Path $PSScriptRoot 'inventario-instalador.sha256'
+    $package = [IO.File]::Exists($inventory)
     $admin = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
     if (!$admin.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
         if (!$Perfil -or $package -or $Asistente) { throw 'Iniciá el instalador con permisos de administración de Windows.' }
@@ -273,7 +274,7 @@ function Invoke-Assistant {
             return 0
         }
         if (!$package -or $Version -notmatch '\A\d+\.\d+\.\d+\z' -or $Huella -notmatch '\A[a-f0-9]{64}\z' -or
-            !(Get-LmItem "$PSScriptRoot\inventario.sha256") -or (Get-LmSha256 "$PSScriptRoot\EULA.txt") -ne $Huella) { throw 'No se pudo verificar el paquete y su acuerdo de licencia.' }
+            !(Get-LmItem "$PSScriptRoot\contenido.zip") -or (Get-LmSha256 "$PSScriptRoot\EULA.txt") -ne $Huella) { throw 'No se pudo verificar el paquete y su acuerdo de licencia.' }
         if ($prior -and $prior.version -and [version]$Version -lt [version]$prior.version) { throw 'Esta versión es anterior a la de tu instalación.' }
         if (($Aceptado -and $Aceptado -ne $Huella) -or (!$state.SameAgreement -and $Aceptado -ne $Huella)) {
             throw 'Confirmá que aceptás el acuerdo de licencia para instalar, reparar o actualizar La Montaña.'
@@ -314,7 +315,7 @@ function Invoke-Assistant {
                 Private-Directory $store
                 Backup-Installation $data (Join-Path $store ([DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss-fff')))
             }
-            Install-Payload $program $data "$PSScriptRoot\contenido.zip" "$PSScriptRoot\inventario.sha256" { param($message) Show-InstallationProgress $message }
+            Install-Payload $program $data "$PSScriptRoot\contenido.zip" $inventory { param($message) Show-InstallationProgress $message }
         } catch {
             if ($wasRunning) { Start-Service $name }
             throw
@@ -323,8 +324,7 @@ function Invoke-Assistant {
         Register-LocalService $name $program $data
         Grant-Path $base "NT SERVICE\$name" 'RX' $false $false
         Grant-Path $homeDir "NT SERVICE\$name" 'RX' $false $false
-        Grant-Path $program "NT SERVICE\$name" 'RX' $true
-        Grant-Path $program '*S-1-5-32-545' 'RX' $true
+        Grant-Path $program @("NT SERVICE\$name", '*S-1-5-32-545') 'RX' $true
         Grant-Path $data "NT SERVICE\$name" 'M' $true
         $prior.version=$Version
         $prior.carpeta=Split-Path -Leaf $program

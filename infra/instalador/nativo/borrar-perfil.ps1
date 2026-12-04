@@ -14,10 +14,12 @@ function Get-LmDeletionItems([string]$Path) {
     # Enumerar por nivel impide atravesar enlaces antes de validarlos.
     while ($pending.Count) {
         $directory = $pending.Pop()
-        $null = Get-LmItem $directory
-        foreach ($entry in [IO.Directory]::EnumerateFileSystemEntries($directory)) {
-            $item = Get-LmItem $entry
-            if ($item.PSIsContainer) { $pending.Push($entry) }
+        $folder = Get-LmItem $directory
+        foreach ($item in $folder.EnumerateFileSystemInfos()) {
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                throw "La ruta contiene un punto de reanálisis: $($item.FullName)"
+            }
+            if ($item -is [IO.DirectoryInfo]) { $pending.Push($item.FullName) }
             $item
         }
     }
@@ -28,7 +30,7 @@ function Remove-LmDirectoryContents([string]$Path,[string]$KeepFile='') {
     foreach ($item in $items | Sort-Object { $_.FullName.Length } -Descending) {
         if ($item.FullName -ieq $KeepFile) { continue }
         $null = Resolve-LmPath $item.FullName
-        if ($item.PSIsContainer) { [IO.Directory]::Delete($item.FullName) }
+        if ($item -is [IO.DirectoryInfo]) { [IO.Directory]::Delete($item.FullName) }
         else {
             [IO.File]::SetAttributes($item.FullName,($item.Attributes -band (-bnot [IO.FileAttributes]::ReadOnly)))
             [IO.File]::Delete($item.FullName)

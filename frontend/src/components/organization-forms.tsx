@@ -30,6 +30,7 @@
 
 import { useId, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { useCreationFeedback } from "./creation-feedback";
 import { secureMutation } from "@/lib/secure-mutation";
 import { permissionLabels, type Branch, type Employee } from "@/lib/organization-types";
 
@@ -43,6 +44,7 @@ export function EmployeeForm({ employee, branches, owner = false }: { employee?:
   const [local, setLocal] = useState(employee?.correoLocal ?? false);
   const [estado, setEstado] = useState(employee?.estado ?? "ACTIVO");
   const [refreshing, startRefresh] = useTransition();
+  const creation = useCreationFeedback("usuario");
   const admin = role === "ADMIN_ADMIN";
   const needsBranch = !admin && estado === "ACTIVO";
   const activeBranches = branches.filter(branch => branch.estado === "ACTIVA");
@@ -53,6 +55,7 @@ export function EmployeeForm({ employee, branches, owner = false }: { employee?:
   function clearFeedback() {
     setMessage("");
     setSaved("");
+    creation.clear();
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -65,6 +68,7 @@ export function EmployeeForm({ employee, branches, owner = false }: { employee?:
     clearFeedback();
 
     function explain(input: HTMLInputElement, reason: string) {
+      if (!employee) { creation.fail(reason, input); return; }
       setMessage(reason);
       const group = input.closest("details");
       if (group) group.open = true;
@@ -100,21 +104,26 @@ export function EmployeeForm({ employee, branches, owner = false }: { employee?:
     const payload = employee ? { ...common, estado, version: employee.version } : { ...common, rol: role, correoLocal: !admin && local, contrasena: String(data.get("contrasena")) };
     setBusy(true);
     try {
-      await secureMutation(`/api/admin/empleados${employee ? `/${employee.codigoPublico}` : ""}`, JSON.stringify(payload), "application/json", employee ? "PUT" : "POST");
+      const response = await secureMutation(`/api/admin/empleados${employee ? `/${employee.codigoPublico}` : ""}`, JSON.stringify(payload), "application/json", employee ? "PUT" : "POST");
       if (!employee) {
         form.reset();
         setRole("EMPLEADO");
         setLocal(false);
+        await creation.success(response, `${common.nombre} ${common.apellido}`);
+      } else {
+        setSaved("Cambios guardados.");
+        router.refresh();
       }
-      setSaved(employee ? "Cambios guardados." : `Cuenta de ${common.nombre} ${common.apellido} creada.`);
-      router.refresh();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "No pudimos guardar el usuario.");
+      const reason = error instanceof Error ? error.message : "No pudimos guardar el usuario.";
+      if (employee) setMessage(reason);
+      else creation.fail(reason, reason === "Ya existe una cuenta con ese correo." ? form.querySelector<HTMLInputElement>('[name="correo"]') : null);
     } finally { setBusy(false); }
   }
 
   return <><form className="identity-form user-form" noValidate onSubmit={submit} onChange={clearFeedback}>
     <h2 id={employee ? undefined : "nuevo-usuario"}>{employee ? "Editar usuario" : "Nuevo usuario"}</h2>
+    {creation.error}
     <fieldset className="plain-fieldset" disabled={busy}>
       {!employee && owner && <label>Tipo de cuenta<select value={role} onChange={e => setRole(e.target.value as Employee["rol"])}><option value="EMPLEADO">Empleado</option><option value="ADMIN_ADMIN">Administrador</option></select></label>}
       <div className="form-columns"><label>Nombre<input name="nombre" required pattern=".*\S.*" title="Escribí el nombre." maxLength={100} defaultValue={employee?.nombre ?? ""} /></label><label>Apellido<input name="apellido" required pattern=".*\S.*" title="Escribí el apellido." maxLength={100} defaultValue={employee?.apellido ?? ""} /></label></div>
@@ -149,7 +158,7 @@ export function EmployeeForm({ employee, branches, owner = false }: { employee?:
     {message && <p className="form-message error-message" role="alert">{message}</p>}
     {saved && <p className="form-message" role="status">{saved}</p>}
     <button className="refresh" disabled={busy || missingBranches} aria-busy={busy} aria-describedby={missingBranches ? id + "-sucursal" : undefined}>{busy ? "Guardando…" : employee ? "Guardar cambios" : admin ? "Crear administrador" : "Crear empleado"}</button>
-  </form>{employee && <AccountActions employee={employee}/>}</>;
+  </form>{creation.modal}{employee && <AccountActions employee={employee}/>}</>;
 }
 
 function AccountActions({employee}:{employee:Employee}) {

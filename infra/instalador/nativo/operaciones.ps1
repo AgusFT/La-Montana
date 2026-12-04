@@ -46,9 +46,11 @@ function Private-Directory($Path) {
     if ($owner -notin @('S-1-5-18','S-1-5-32-544')) { throw "La carpeta ya existe y pertenece a otra cuenta: $Path" }
 }
 
-function Grant-Path($Path, $Who, $Rights, [bool]$Recurse = $false, [bool]$Inherit = $true) {
-    $rule = if ($Inherit) { "${Who}:(OI)(CI)$Rights" } else { "${Who}:$Rights" }
-    $argList = @($Path,'/grant:r',$rule)
+function Grant-Path($Path, [string[]]$Who, $Rights, [bool]$Recurse = $false, [bool]$Inherit = $true) {
+    $argList = @($Path,'/grant:r')
+    foreach ($principal in $Who) {
+        $argList += if ($Inherit) { "${principal}:(OI)(CI)$Rights" } else { "${principal}:$Rights" }
+    }
     if ($Recurse) { $argList += '/T' }
     & "$env:SystemRoot\System32\icacls.exe" @argList | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "No se pudo conceder el acceso necesario en $Path." }

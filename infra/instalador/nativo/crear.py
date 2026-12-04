@@ -12,7 +12,7 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
-VERSION = '0.4.4'
+VERSION = '0.4.5'
 
 
 def digest(path):
