@@ -1,5 +1,7 @@
 # Instaladores nativos de Windows 11 y Ubuntu 26.04 x64
 
+La versión 0.4.4 de Windows 11 x64 incorpora el panel **Usuarios**. Al crear un empleado, el formulario indica si falta una sucursal activa y permite actualizar la lista después de crearla. El propietario puede crear un administrador sin asignarle sucursales.
+
 El instalador 0.4.3 de Windows 11 x64 reconoce la ruta registrada del perfil al actualizar. Si la ubicación guardada y la del servicio difieren, el asistente muestra el conflicto antes de crear carpetas. Esta versión incorpora la gestión de administradores, empleados con correo de prueba local y bajas de sucursales con revisión de vínculos. También mejora la carga del logotipo de la vidriera y la ayuda para configurar SMTP.
 
 El instalador 0.4.2 de Windows 11 x64 corrige la carga de originales PDF en volúmenes NTFS. Los archivos heredan los permisos privados de la carpeta de datos del servicio. Incluye el libro de Caja, el cierre por arqueo y las operaciones de punto y reparto que usa Android. En una VM nueva, ejecutá el instalador y creá la cuenta propietaria desde el asistente.
