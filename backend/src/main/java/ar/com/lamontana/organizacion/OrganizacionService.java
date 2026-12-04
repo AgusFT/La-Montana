@@ -307,7 +307,7 @@ public class OrganizacionService {
         validarEncargado(encargado,estado,sucursales);
     }
 
-    private void exigirAdministrador(String actor,boolean propietario) {
+    public void exigirAdministrador(String actor,boolean propietario) {
         var permitido=jdbc.queryForObject("""
             SELECT EXISTS(SELECT 1 FROM lamontana.usuario u JOIN lamontana.rol r USING(id_rol)
             WHERE u.correo=? AND u.estado='ACTIVO' AND r.activo AND r.codigo='ADMIN_ADMIN'

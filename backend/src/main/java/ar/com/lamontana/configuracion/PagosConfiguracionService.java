@@ -52,6 +52,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class PagosConfiguracionService {
+    @org.springframework.beans.factory.annotation.Value("${LM_PUBLIC_ORIGIN:}") private String origenPublico="";
     private final JdbcTemplate jdbc;
     private final ConfiguracionService configuracion;
     private final EvaluadorFinanciero evaluador;
@@ -68,6 +69,8 @@ public class PagosConfiguracionService {
         // Desactivar el anticipo de «Seña previa» conserva la aprobación humana.
         if(criterio==Criterio.SENA&&p!=null&&Boolean.FALSE.equals(p.exigirSena())) {modelo=Modelo.MANUAL;criterio=null;}
         var valores=validar(modelo,criterio,p);
+        if(p.medios().contains(MedioPago.MERCADO_PAGO)&&(borrador.pagos()==null||!borrador.pagos().medios().contains(MedioPago.MERCADO_PAGO)))
+            exigir(Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.mp_cuenta WHERE actual AND activa AND origen=?)",Boolean.class,origenPublico)),"Activá la cuenta de Mercado Pago antes de ofrecerla.");
         long id=jdbc.queryForObject("SELECT id_configuracion_version FROM lamontana.configuracion_version WHERE codigo_publico=?",Long.class,codigo);
         jdbc.update("""
                 INSERT INTO lamontana.configuracion_financiera(id_configuracion_version,vigencia_cotizacion_minutos,instrucciones_transferencia,
@@ -102,7 +105,7 @@ public class PagosConfiguracionService {
     void comprobar(ConfiguracionService.Borrador b){validar(b.modelo(),b.criterio(),b.pagos());if(!Set.of("ACTIVA","HISTORICA").contains(b.estado()))exigir(b.pagos().politicaArchivos()!=null&&b.pagos().politicaArchivos().valida(),"Completá el plazo comercial, recordatorio y retención certificada en Fase 3.");}
     private record Valores(BigDecimal umbralSena,BigDecimal valorSena,BigDecimal umbralAprobacion) {}
     private Valores validar(Modelo modelo,Criterio criterio,Pagos p) {
-        exigir(p!=null&&p.medios()!=null&&!p.medios().isEmpty()&&p.medios().size()<=2,"Elegí al menos un medio de pago habilitado.");
+        exigir(p!=null&&p.medios()!=null&&!p.medios().isEmpty()&&p.medios().size()<=MedioPago.values().length,"Elegí al menos un medio de pago habilitado.");
         exigir(p.medios().stream().allMatch(Objects::nonNull)&&new HashSet<>(p.medios()).size()==p.medios().size(),"No puede haber medios de pago nulos ni repetidos.");
         exigir(p.vigenciaCotizacionMinutos()!=null&&p.vigenciaCotizacionMinutos()>0,"Ingresá la vigencia de cotización en minutos, mayor que cero.");
         exigir(p.exigirSena()!=null,"Indicá explícitamente si se exige seña.");
@@ -113,7 +116,7 @@ public class PagosConfiguracionService {
             exigir(p.umbralAprobacion()==null,"El modelo manual no usa umbral de aprobación.");
             exigir(p.condicionSena()!=CondicionSena.SUPERAR_UMBRAL_APROBACION,"Elegí una condición de seña del modelo manual.");
         } else {
-            if(criterio==Criterio.PAGO_PREVIO||p.exigirSena())exigir(transferencia,"Habilitá transferencia para acreditar el pago previo o la seña del modelo condicional.");
+            if(criterio==Criterio.PAGO_PREVIO||p.exigirSena())exigir(transferencia||p.medios().contains(MedioPago.MERCADO_PAGO),"Habilitá transferencia o Mercado Pago para acreditar el pago previo o la seña del modelo condicional.");
             switch(criterio) {
                 case PAGO_PREVIO -> {
                     exigir(!p.medios().contains(MedioPago.EFECTIVO),"El pago total previo debe acreditarse por transferencia antes de aprobar y producir; el PDF puede cargarse antes.");

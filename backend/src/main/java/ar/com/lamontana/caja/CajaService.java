@@ -34,7 +34,7 @@ public class CajaService {
 
     public enum Tipo { PAGO_EMPLEADO, PAGO_PROVEEDOR, PAGO_PUNTO_ENTREGA, RENDICION }
     private record EgresoAnterior(UUID operacion,Tipo tipo,Medio medio,String importe,String destinatario,String concepto,byte[] comprobante) {}
-    public enum Medio { EFECTIVO, TRANSFERENCIA }
+    public enum Medio { EFECTIVO, TRANSFERENCIA, MERCADO_PAGO }
     private record Acceso(long sucursal, long actor, String nombre, ZoneId zona, boolean admin, boolean activa) {}
     private record Periodo(LocalDate hoy, LocalDate desde, LocalDate hasta, Timestamp inicio, Timestamp fin) {}
     private record Cierres(BigDecimal anteriores, BigDecimal periodo, BigDecimal total) {}
@@ -112,6 +112,7 @@ public class CajaService {
     public void egreso(UUID sucursal, String correo, CajaController.NuevoEgreso in) {
         var acceso = accesoActivo(sucursal, correo);
         bloquearLibro();
+        if (in.medio() == Medio.MERCADO_PAGO) throw invalido("Este medio se registra desde la pasarela.");
         var importe = importe(in.importe(), false);
         String destinatario = in.destinatario().strip(), concepto = in.concepto().strip();
         if (in.tipo() == Tipo.RENDICION && in.medio() != Medio.EFECTIVO)

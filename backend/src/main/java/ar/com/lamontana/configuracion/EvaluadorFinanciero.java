@@ -59,7 +59,7 @@ public class EvaluadorFinanciero {
             }
         }
         BigDecimal anticipo=previo.add(sena);
-        var medios=anticipo.signum()==0?List.<MedioPago>of():modelo==Modelo.MANUAL?pagos.medios():List.of(MedioPago.TRANSFERENCIA);
+        var medios=anticipo.signum()==0?List.<MedioPago>of():modelo==Modelo.MANUAL?pagos.medios():pagos.medios().stream().filter(m->m!=MedioPago.EFECTIVO).toList();
         if(anticipo.signum()>0)instrucciones.add("Se puede completar el pedido con sus PDF validados. Antes de aprobar y producir debe acreditarse y aplicarse "+(previo.signum()>0?"el pago total previo.":"la seña requerida."));
         else instrucciones.add("No hay anticipo exigible en este ejemplo; se mantienen las validaciones técnicas y las demás condiciones.");
         if(revision)instrucciones.add("El control manual siempre requiere revisión y aprobación humanas; pagar no aprueba el trabajo.");

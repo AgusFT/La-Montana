@@ -141,11 +141,17 @@ public class CotizacionService {
         return new Opciones(!modalidades.isEmpty(),modalidades.isEmpty()&&mostrador!=null?"La sucursal necesita opciones de impresión y un destino de retiro habilitado.":"Los importes y las condiciones se calculan al cotizar. La cotización no reserva capacidad.",b.codigoPublico(),c.catalogo().actual().codigoPublico(),c.sucursales(),combinaciones,
             c.catalogo().formatos().stream().filter(f->formatos.contains(f.codigoPublico())).map(f->new Nombre(f.codigoPublico(),f.nombre())).toList(),
             c.catalogo().papeles().stream().filter(p->papeles.contains(p.codigoPublico())).map(p->new Nombre(p.codigoPublico(),p.nombre(),p.gramaje(),p.terminacion())).toList(),
-            c.catalogo().actual().servicios().stream().filter(s->servicios.contains(s.servicio())).map(s->new Nombre(s.servicio(),s.nombreVisible())).toList(),modalidades,puntos,b.pagos().medios(),c.sucursales().stream().filter(x->x.codigoPublico().equals(b.entrega().casaMatriz())).findFirst().orElse(null),destinos,operativa.destinos(c,mostrador));
+            c.catalogo().actual().servicios().stream().filter(s->servicios.contains(s.servicio())).map(s->new Nombre(s.servicio(),s.nombreVisible())).toList(),modalidades,puntos,mediosDisponibles(b.pagos().medios()),c.sucursales().stream().filter(x->x.codigoPublico().equals(b.entrega().casaMatriz())).findFirst().orElse(null),destinos,operativa.destinos(c,mostrador));
     }
 
     @Transactional
     public Detalle crear(Crear in,String correo){long cliente=cliente(correo);return crear(in,cliente,cliente,null,null,false);}
+    @org.springframework.beans.factory.annotation.Value("${LM_PUBLIC_ORIGIN:}") private String origenPublico="";
+    private List<MedioPago> mediosDisponibles(List<MedioPago> medios){
+        if(!medios.contains(MedioPago.MERCADO_PAGO))return medios;
+        if(!origenPublico.isEmpty()&&jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.mp_cuenta WHERE actual AND activa AND origen=?)",Boolean.class,origenPublico))return medios;
+        return medios.stream().filter(m->m!=MedioPago.MERCADO_PAGO).toList();
+    }
     @Transactional public Detalle crearCorreccion(Crear in,String correo,UUID correccion){long cliente=cliente(correo);return crear(in,cliente,cliente,correccion,null,false);}
     Detalle crearPreparada(Crear in,PreparacionClienteStore.Datos d){return crear(in,d.usuario(),d.actor(),null,d.preparacionInterna(),true);}
     private Detalle crear(Crear in,long propietario,long actor,UUID correccion,Long preparacionInterna,boolean preparada){
@@ -156,7 +162,7 @@ public class CotizacionService {
         if(!b.codigoPublico().equals(in.configuracion())||!c.catalogo().actual().codigoPublico().equals(in.revisionComercial()))throw conflicto("Cambiaron las opciones o tarifas. Actualizalas antes de solicitar la cotización.");
         var sucursal=c.sucursales().stream().filter(s->s.codigoPublico().equals(in.sucursal())).findFirst().orElseThrow(()->conflicto("La sucursal ya no está disponible para cotizar."));
         if(in.origenGlobal())exigir((preparada||matriz(c).equals(in.sucursal()))&&(in.modalidad()!=Modalidad.RETIRO_SUCURSAL||in.destinoRetiro()!=null),"El origen productivo no corresponde a esta solicitud; actualizá la entrega.");
-        exigir(b.pagos().medios().contains(in.medioPago()),"El medio de pago no está habilitado.");
+        exigir(mediosDisponibles(b.pagos().medios()).contains(in.medioPago()),"El medio de pago no está habilitado.");
         exigir((in.modalidad()==Modalidad.ENVIO_DOMICILIO)==(in.direccion()!=null),"Completá la dirección sólo para envío a domicilio.");
         Long solicitud=null,baseCorreccion=null;
         if(correccion!=null){
@@ -176,10 +182,10 @@ public class CotizacionService {
         BigDecimal total=subtotal.add(new BigDecimal(costo));precios.limite(total);
         var economica=finanzas.evaluar(b.modelo(),b.criterio(),b.pagos(),b.version(),total,carillas);
         var instrucciones=economica.instrucciones().stream().filter(x->!x.startsWith("La simulación evalúa")).map(x->x.replace("Este ejemplo","Esta cotización").replace("este ejemplo","esta cotización")).toList();
-        var condiciones=new Condiciones(economica.revisionHumana(),economica.cargaRequiereAcreditacion(),economica.pagoPrevioRequerido(),economica.senaRequerida(),economica.saldo(),economica.momento().name(),economica.mediosAcreditacion(),instrucciones,economica.politicaArchivos());
+        var condiciones=new Condiciones(economica.revisionHumana(),economica.cargaRequiereAcreditacion(),economica.pagoPrevioRequerido(),economica.senaRequerida(),economica.saldo(),economica.momento().name(),mediosDisponibles(economica.mediosAcreditacion()),instrucciones,economica.politicaArchivos());
         String destino=in.origenGlobal()&&in.modalidad()==Modalidad.RETIRO_SUCURSAL?c.sucursales().stream().filter(x->x.codigoPublico().equals(in.destinoRetiro())).findFirst().orElseThrow(()->conflicto("El destino de retiro no está habilitado.")).direccion():sucursal.direccion();if(in.punto()!=null){var punto=b.entrega().puntos().stream().filter(x->x.codigoPublico().equals(in.punto())).findFirst().orElseThrow();destino=punto.nombre()+" · "+punto.calle()+" "+punto.numero()+", "+punto.localidad()+", "+punto.provincia();}
         if(in.direccion()!=null)destino=in.direccion().calle().strip()+" "+in.direccion().numero().strip()+", "+in.direccion().territorio().localidad()+", "+in.direccion().territorio().provincia();
-        var oferta=new Oferta(b.codigoPublico(),b.numero(),c.catalogo().actual().codigoPublico(),c.catalogo().actual().numero(),sucursal,List.copyOf(items),in.modalidad(),in.punto(),in.direccion(),destino,in.medioPago(),subtotal.toPlainString(),costo,total.toPlainString(),condiciones,temporal,List.copyOf(b.pagos().medios()),in.origenGlobal(),in.punto()==null?null:new RedPuntosRepositorio(jdbc).revision(in.punto()));
+        var oferta=new Oferta(b.codigoPublico(),b.numero(),c.catalogo().actual().codigoPublico(),c.catalogo().actual().numero(),sucursal,List.copyOf(items),in.modalidad(),in.punto(),in.direccion(),destino,in.medioPago(),subtotal.toPlainString(),costo,total.toPlainString(),condiciones,temporal,mediosDisponibles(b.pagos().medios()),in.origenGlobal(),in.punto()==null?null:new RedPuntosRepositorio(jdbc).revision(in.punto()));
         UUID codigo=UUID.randomUUID();long id=jdbc.queryForObject("""
             INSERT INTO lamontana.cotizacion(codigo_publico,id_usuario_creador,id_sucursal,id_configuracion_version,id_catalogo_revision,id_cotizacion_reemplazada,estado,generada_en,vigente_hasta,subtotal,costo_entrega,total,oferta,id_preparacion_interna)
             VALUES (?,?,(SELECT id_sucursal FROM lamontana.sucursal WHERE codigo_publico=?),(SELECT id_configuracion_version FROM lamontana.configuracion_version WHERE codigo_publico=?),(SELECT id_catalogo_revision FROM lamontana.catalogo_revision WHERE codigo_publico=?),?,'VIGENTE',?,?,?,?,?,?::jsonb,?) RETURNING id_cotizacion

@@ -111,7 +111,7 @@ public class ConfiguracionController {
 
     public enum Modelo { MANUAL, CONDICIONAL }
     public enum Criterio { PAGO_PREVIO, SENA, MONTO_TOTAL }
-    public enum MedioPago { TRANSFERENCIA, EFECTIVO }
+    public enum MedioPago { TRANSFERENCIA, EFECTIVO, MERCADO_PAGO }
     public enum CondicionSena { SIEMPRE, DESDE_CARILLAS, DESDE_MONTO, SUPERAR_UMBRAL_APROBACION }
     public enum TipoSena { PORCENTAJE, FIJA }
     public record Pagos(@NotNull @Size(min=1,max=2) List<@NotNull MedioPago> medios,

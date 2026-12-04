@@ -68,7 +68,7 @@ function error(status: number, mensaje: string, headers?: Headers) {
 
 const maxUploadBytes = 10 * 1024 * 1024;
 
-async function readUpload(request: Request, name: string) {
+async function readUpload(request: Request, name: string, limite=maxUploadBytes) {
   const reader = request.body?.getReader();
   if (!reader) return error(400, `Falta ${name}.`);
   const chunks: Uint8Array[] = [];
@@ -78,9 +78,9 @@ async function readUpload(request: Request, name: string) {
       const chunk = await reader.read();
       if (chunk.done) break;
       size += chunk.value.length;
-      if (size > maxUploadBytes) {
+      if (size > limite) {
         await reader.cancel();
-        return error(413, "El archivo supera el máximo de 10 MiB.");
+        return error(413, limite===maxUploadBytes ? "El archivo supera el máximo de 10 MiB." : "La solicitud supera el tamaño permitido.");
       }
       chunks.push(chunk.value);
     }
@@ -99,6 +99,10 @@ async function readUpload(request: Request, name: string) {
 async function proxy(request: Request, context: { params: Promise<{ path: string[] }> }) {
   const { path } = await context.params;
   const route = path.join("/");
+  if (process.env.LM_PUBLIC_ORIGIN && ["instalador","setup"].includes(path[0])) return error(404,"Ruta privada de instalación.");
+  const webhook = path.length===3 && path[0]==="mercado-pago" && path[1]==="avisos" && uuidPattern.test(path[2]);
+  const mpAccount = route==="admin/mercado-pago" ? ["GET","POST"] : ["activar","desconectar"].some(action=>route==="admin/mercado-pago/"+action) ? ["POST"] : null;
+  const mpOrder = path.length===4 && ["cliente","admin"].includes(path[0]) && path[1]==="mercado-pago" && uuidPattern.test(path[2]) && (path[0]==="cliente"?path[3]==="checkout":["devolver","conciliar"].includes(path[3]));
   const configDraft = path[0] === "admin" && path[1] === "configuracion" && path[2] === "borradores" && uuidPattern.test(path[3] ?? "");
   const resourceMethods = configDraft && path.length === 5 && ["recursos", "entrega"].includes(path[4]) ? ["PUT"]
     : configDraft && path.length === 5 && path[4] === "impresoras" ? ["POST"]
@@ -187,7 +191,7 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   const remittanceMethods=remittance&&(path.length===4||remittanceProof||path.length===5&&path[4]==="cuentas")?["GET"]:remittance&&(path.length===5&&uuidPattern.test(path[4])||path.length===6&&path[4]==="informes"&&uuidPattern.test(path[5]))?["POST"]:null;
   const beneficiaryMethods=path.length===4&&path[0]==="operacion"&&path[1]==="sucursales"&&uuidPattern.test(path[2])&&path[3]==="puntos-beneficiarios"?["GET"]:null;
   const pointProof=path[0]==="punto"&&path[1]==="avisos"&&uuidPattern.test(path[2]??"")&&path.length===4&&path[3]==="comprobante";
-  const methods = supportMethods ?? (pointProof?["POST"]:null) ?? beneficiaryMethods ?? remittanceMethods ?? pointNetwork ?? cashMethods ?? branchPickupMethods ?? riderAction ?? accountPoint ?? counterOrder ?? dailyPrinter ?? dailyPoint ?? preparedMethods ?? collectionResolution ?? catalogServiceMethods ?? branchDeletion ?? websiteMethods ?? rescheduleMethods ?? fulfillmentMethods ?? productionMethods ?? correctionMethods ?? orderAction ?? orderReview ?? orderMethods ?? orderQueue ?? proofMethods ?? paymentMethods ?? paymentQueue ?? receivedMethods ?? fileMethods ?? quoteMethods ?? rollbackMethods ?? copyMethods ?? historyMethods ?? scheduledReview ?? scheduledActivation ?? scheduleCancellation ?? activationMethods ?? reviewMethods ?? availabilityMethods ?? pointMethods ?? deliveryMethods ?? resourceMethods ?? (Object.hasOwn(allowed, route) ? allowed[route]
+  const methods = mpAccount ?? (webhook || mpOrder ? ["POST"] : null) ?? supportMethods ?? (pointProof?["POST"]:null) ?? beneficiaryMethods ?? remittanceMethods ?? pointNetwork ?? cashMethods ?? branchPickupMethods ?? riderAction ?? accountPoint ?? counterOrder ?? dailyPrinter ?? dailyPoint ?? preparedMethods ?? collectionResolution ?? catalogServiceMethods ?? branchDeletion ?? websiteMethods ?? rescheduleMethods ?? fulfillmentMethods ?? productionMethods ?? correctionMethods ?? orderAction ?? orderReview ?? orderMethods ?? orderQueue ?? proofMethods ?? paymentMethods ?? paymentQueue ?? receivedMethods ?? fileMethods ?? quoteMethods ?? rollbackMethods ?? copyMethods ?? historyMethods ?? scheduledReview ?? scheduledActivation ?? scheduleCancellation ?? activationMethods ?? reviewMethods ?? availabilityMethods ?? pointMethods ?? deliveryMethods ?? resourceMethods ?? (Object.hasOwn(allowed, route) ? allowed[route]
     : path.length === 3 && uuidPattern.test(path[2]) && path[0] === "admin" && ["empleados", "sucursales"].includes(path[1]) ? ["PUT"]
       : path.length === 3 && uuidPattern.test(path[2]) && path[0] === "operacion" && path[1] === "sucursales" ? ["GET"]
         : path.length === 4 && path[0] === "admin" && path[1] === "catalogo" && path[2] === "revisiones" && uuidPattern.test(path[3]) ? ["GET"] : path.length === 5 && path[0] === "admin" && path[1] === "catalogo" && path[2] === "programaciones" && uuidPattern.test(path[3]) && path[4] === "cancelar" ? ["POST"] : path.length === 5 && path[0] === "admin" && path[1] === "configuracion" && path[2] === "borradores" && uuidPattern.test(path[3]) && ["modelo", "pagos"].includes(path[4]) ? ["PUT"] : path.length === 6 && path[0] === "admin" && path[1] === "configuracion" && path[2] === "borradores" && uuidPattern.test(path[3]) && ((path[4] === "cancelacion" && ["solicitar", "confirmar", "revocar"].includes(path[5])) || (path[4] === "pagos" && path[5] === "simular")) ? ["POST"] : null);
@@ -198,7 +202,7 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   let responseHeaders: Headers | undefined;
   try {
     const headers = new Headers();
-    for (const name of ["Cookie", "Content-Type", "X-CSRF-TOKEN"]) {
+    for (const name of webhook ? ["Content-Type","X-Request-Id","X-Signature"] : ["Cookie", "Content-Type", "X-CSRF-TOKEN"]) {
       const value = request.headers.get(name);
       if (value) headers.set(name, value);
     }
@@ -219,7 +223,12 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
       if (request.headers.get("Content-Type")?.split(";")[0] !== "application/octet-stream") return error(415, "Enviá la imagen como archivo binario.");
       if (Number(request.headers.get("Content-Length") ?? 0) > maxUploadBytes) return error(413, "La imagen supera los 10 MiB.");
     }
-    if (binaryUpload || websiteUpload || supportReceipt) {
+    if ((webhook || mpAccount || mpOrder) && request.method==="POST") {
+      if(request.headers.get("Content-Type")?.split(";")[0]!=="application/json")return error(415,"Se requiere JSON.");
+      const data=await readUpload(request,"la solicitud",webhook?65536:4096);
+      if(data instanceof Response)return data;
+      body=data;
+    } else if (binaryUpload || websiteUpload || supportReceipt) {
       const upload = await readUpload(request, supportReceipt ? "el comprobante" : websiteUpload ? "la imagen" : "el PDF");
       if (upload instanceof Response) return upload;
       body = upload;
@@ -244,9 +253,9 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
     }
     const maxBytes = cashExpense||pointDocument||pointProof||remittance||route==="punto/rendiciones"?2_810_000:route==="admin/pagina-web/borrador"?1048576:(route === "admin/catalogo/revisiones" || pointNetwork || route==="admin/red-puntos" || pointMethods || quoteMethods || correctionQuote || preparedMethods) ? 131072 : 16384;
     if (typeof body==="string" && new TextEncoder().encode(body).length > maxBytes) return error(413, "Los datos enviados son demasiado extensos.");
-    const query = route==="tutorial" || supportRoute || cashRoute&&path.length===4 || cashLedger || route==="punto/movimientos" || route==="rider/recorridos" || branchPickupMethods || route==="punto/finanzas" || route==="admin/finanzas-puntos/historial" || route==="admin/caja/resumen" || route==="admin/pedidos" || websiteMethods || rescheduleMethods || orderMethods || orderQueue || historyMethods || quoteMethods || receivedMethods || paymentQueue || proofRoute ? new URL(request.url).search : "";
+    const query = webhook || route==="tutorial" || supportRoute || cashRoute&&path.length===4 || cashLedger || route==="punto/movimientos" || route==="rider/recorridos" || branchPickupMethods || route==="punto/finanzas" || route==="admin/finanzas-puntos/historial" || route==="admin/caja/resumen" || route==="admin/pedidos" || websiteMethods || rescheduleMethods || orderMethods || orderQueue || historyMethods || quoteMethods || receivedMethods || paymentQueue || proofRoute ? new URL(request.url).search : "";
     const response = await fetch(`${base.replace(/\/+$/, "")}/api/${route}${query}`, {
-      method: request.method, headers, body, redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(binaryUpload||supportReceipt?90000:binaryDownload||websiteMethods||supportRoute?30000:8000),
+      method: request.method, headers, body, redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(binaryUpload||supportReceipt?90000:mpAccount||mpOrder||webhook||binaryDownload||websiteMethods||supportRoute?30000:8000),
     });
     const resultHeaders = new Headers({ "Cache-Control": "no-store" });
     responseHeaders = resultHeaders;

@@ -37,6 +37,7 @@
 //#endregion
 
 "use client";
+import {nombreMedio} from "@/lib/medio-pago";
 import {PaymentArchiveSummary} from "./payment-archive-summary";
 import {commercialConfigurationText} from "@/lib/catalog-wording";
 import {useEffect,useState,useRef,type FormEvent} from "react";
@@ -70,7 +71,7 @@ export function ConfigurationReview({draft,onNavigate,onSnapshot,onLockChange,on
  function date(v:string|null){return v&&result?new Intl.DateTimeFormat("es-AR",{dateStyle:"medium",timeStyle:"long",hourCycle:"h23",timeZone:result.entrega.zonaHoraria}).format(new Date(v)):"Sin disponibilidad";}
  const cards=b&&catalog?[
   {area:"modelo",title:"Modelo operativo y aprobación",phase:2,lines:[b.modelo?modelLabels[b.modelo]:"Sin modelo",b.criterio?criterionLabels[b.criterio]:"Revisión humana según modelo",...(b.pagos?.umbralAprobacion?[`Umbral de aprobación: ARS ${b.pagos.umbralAprobacion}`]:[])]},
-  {area:"pagos",title:"Pagos y reglas de seña",phase:3,lines:[b.pagos?.medios.map(m=>m==="EFECTIVO"?"Efectivo":"Transferencia").join(" · ")??"Sin medios",b.pagos?`Vigencia: ${b.pagos.vigenciaCotizacionMinutos} minutos` :"Falta configuración financiera",b.pagos?.exigirSena?`Seña ${b.pagos.tipoSena==="PORCENTAJE"?"porcentual":"fija"}: ${b.pagos.valorSena}${b.pagos.tipoSena==="PORCENTAJE"?"%":" ARS"} · ${depositConditions[b.pagos.condicionSena!]}${b.pagos.umbralSena?`: ${b.pagos.umbralSena}${b.pagos.condicionSena==="DESDE_MONTO"?" ARS":" carillas"}`:""}`:"Sin seña configurada"]},
+  {area:"pagos",title:"Pagos y reglas de seña",phase:3,lines:[b.pagos?.medios.map(m=>nombreMedio(m)).join(" · ")??"Sin medios",b.pagos?`Vigencia: ${b.pagos.vigenciaCotizacionMinutos} minutos` :"Falta configuración financiera",b.pagos?.exigirSena?`Seña ${b.pagos.tipoSena==="PORCENTAJE"?"porcentual":"fija"}: ${b.pagos.valorSena}${b.pagos.tipoSena==="PORCENTAJE"?"%":" ARS"} · ${depositConditions[b.pagos.condicionSena!]}${b.pagos.umbralSena?`: ${b.pagos.umbralSena}${b.pagos.condicionSena==="DESDE_MONTO"?" ARS":" carillas"}`:""}`:"Sin seña configurada"]},
   {area:"recursos",title:"Impresoras y producción",phase:4,lines:[`${b.recursos.impresoras.filter(p=>p.estado==="OPERATIVA").length} impresoras operativas distribuidas por sucursal`,b.recursos.metodoAsignacion?"Asignación manual":"Método pendiente"]},
   {area:"horarios",title:"Horarios y tiempos",phase:5,lines:[`Casa matriz: ${review?.sucursales.find(s=>s.codigoPublico===b.entrega.casaMatriz)?.nombre??"Sin definir"} · ${b.entrega.matrizConfirmada?"Confirmada":"Falta confirmar"}`,`${b.entrega.horariosPorSucursal.length} calendarios de preparación / retiro`,`Preparación: ${b.entrega.preparacionHoras??"Sin definir"} h`,`Traslado: ${b.entrega.trasladoHoras??"Sin definir"} h`]},
   {area:"entrega",title:"Entrega y puntos",phase:5,lines:[b.entrega.modalidades.map(m=>modes[m]).join(" · ")||"Sin modalidades",`${b.entrega.puntos.length} puntos definidos · ${b.entrega.zonas.length} zonas definidas`,"Disponibilidad y cupos se revalidan; no son reservas"]},

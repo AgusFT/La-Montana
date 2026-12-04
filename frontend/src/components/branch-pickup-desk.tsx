@@ -1,5 +1,6 @@
 'use client';
 
+import {nombreMedio} from "@/lib/medio-pago";
 import {useEffect, useRef, useState, type FormEvent} from 'react';
 import {date, money, quoteRead} from '@/lib/quote-types';
 import {MutationError, secureMutation} from '@/lib/secure-mutation';
@@ -96,7 +97,7 @@ function PickupQueue({branch}:{branch:string}) {
         <tbody>{list.pedidos.map(item=><tr key={item.pedido}>
           <td><strong>PED-{item.numero}</strong></td>
           <td>{item.cliente}{item.invitado&&<small>Invitado de mostrador</small>}</td>
-          <td><strong>{money(item.saldo)}</strong><small>{item.medio==='EFECTIVO'?'Efectivo':'Transferencia'}</small></td>
+          <td><strong>{money(item.saldo)}</strong><small>{nombreMedio(item.medio)}</small></td>
           <td><button type="button" className={`admin-button ${tab==='PARA_RETIRAR'?'':'secondary'}`} onClick={() => {setMessage('');setRow(item);}}>
             {tab==='PARA_RETIRAR'?'Entregar / cobrar':tab==='EN_CAMINO'?'Registrar llegada':item.estado==='CERRADO'?'Ver cierre':'Ver entrega'}
           </button></td>

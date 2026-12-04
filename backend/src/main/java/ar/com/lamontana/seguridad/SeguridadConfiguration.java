@@ -51,8 +51,11 @@ public class SeguridadConfiguration {
     @Bean
     SecurityFilterChain seguridad(HttpSecurity http, IdentidadService identidad, org.springframework.jdbc.core.JdbcTemplate jdbc) throws Exception {
         return http
-                .csrf(csrf -> csrf.ignoringRequestMatchers("/api/instalador/cuentas","/api/instalador/correo"))
+                .csrf(csrf -> csrf.ignoringRequestMatchers("/api/mercado-pago/avisos/*","/api/instalador/cuentas","/api/instalador/correo"))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.POST,"/api/mercado-pago/avisos/*").permitAll()
+                        .requestMatchers("/api/admin/mercado-pago","/api/admin/mercado-pago/**").hasRole("ADMIN_ADMIN")
+                        .requestMatchers("/api/cliente/mercado-pago/**").hasRole("CLIENTE")
                         .requestMatchers(HttpMethod.GET,"/api/instalador/estado").permitAll()
                         .requestMatchers(HttpMethod.POST,"/api/instalador/cuentas","/api/instalador/correo").permitAll()
                         .requestMatchers("/api/admin/asistencia/**").hasRole("ADMIN_ADMIN")

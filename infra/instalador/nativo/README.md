@@ -1,5 +1,7 @@
 # Instaladores nativos de Windows 11 y Ubuntu 26.04 x64
 
+La versión 0.4.7 incorpora Checkout Pro vía Orders para las imprentas publicadas por HTTPS. El asistente admite un origen público provisto por un proxy externo como Tailscale Funnel. Consultá la [guía de cobros y devoluciones](../../../docs/mercado-pago.md).
+
 La versión 0.4.6 de Windows 11 x64 distingue las acciones de alta, edición, consulta, ayuda y navegación con botones e iconos. El dashboard agrupa los accesos rápidos por tarea.
 
 La versión 0.4.5 confirma cada alta de usuario y sucursal y lleva a su ficha al aceptar. El asistente amplía el botón de confirmación del borrado y reserva la extracción del programa para instalar o reparar.

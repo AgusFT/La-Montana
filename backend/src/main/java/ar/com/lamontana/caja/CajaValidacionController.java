@@ -51,8 +51,11 @@ public class CajaValidacionController {
             m.cotizacion,(SELECT pa.id_pedido FROM lamontana.pedido_actual pa WHERE pa.id_cotizacion=c.id_cotizacion LIMIT 1) pedido,
             (m.adjunto OR r.comprobante IS NOT NULL OR EXISTS(SELECT 1 FROM lamontana.comprobante_pago cp JOIN lamontana.archivo_almacenado ar USING(id_archivo_almacenado)
               WHERE cp.id_intento_pago=ip.id_intento_pago AND ar.estado='VALIDO')) adjunto,
-            null::bigint autor,true autoriza_admin,coalesce(r.observacion,'') detalle
+            null::bigint autor,true autoriza_admin,CASE WHEN m.medio='MERCADO_PAGO' AND m.tipo='COBRO' THEN
+              concat_ws(' · ','Bruto ARS '||m.importe,'Comisión ARS '||digital.comision,'Neto liquidado ARS '||digital.neto)
+              ELSE coalesce(r.observacion,'') END detalle
           FROM lamontana.caja_movimiento m JOIN suc USING(id_sucursal)
+          LEFT JOIN lamontana.mp_orden digital ON digital.pago=m.codigo
           LEFT JOIN lamontana.resolucion_rendicion rr ON rr.operacion=m.codigo AND m.tipo='RECEPCION_PUNTO'
           LEFT JOIN lamontana.rendicion_punto r ON r.operacion=rr.rendicion
           LEFT JOIN lamontana.instruccion_punto ri ON ri.operacion=r.instruccion

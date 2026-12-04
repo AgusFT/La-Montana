@@ -1,4 +1,5 @@
 "use client";
+import {nombreMedio} from "@/lib/medio-pago";
 import {useEffect,useRef,useState} from "react";
 import {money,date} from "@/lib/quote-types";
 import {financeRead,useFinanceCommand} from "./point-finance";
@@ -49,7 +50,7 @@ export function BranchCashLedger({branch,desde,hasta,blocked,onSaved}:{branch:st
   {loading&&<p role="status">Consultando movimientos…</p>}
   {view&&<><div className="client-table-wrap"><table className="client-table cash-table"><thead><tr><th>Fecha</th><th>Movimiento</th><th>Origen / destinatario</th><th>Medio</th><th>Importe</th><th>Referencia</th><th>Estado</th><th>Detalle</th></tr></thead>
   <tbody>{view.movimientos.map(row=><tr key={row.clase+row.codigo}>
-   <td>{date(row.fecha)}</td><td>{labels[row.tipo]??row.tipo}{row.pedido&&<small>PED-{row.pedido}</small>}</td><td>{row.origen}</td><td>{row.medio==="EFECTIVO"?"Efectivo":"Transferencia"}</td>
+   <td>{date(row.fecha)}</td><td>{labels[row.tipo]??row.tipo}{row.pedido&&<small>PED-{row.pedido}</small>}</td><td>{row.origen}</td><td>{nombreMedio(row.medio)}</td>
    <td className={row.importe.startsWith("-")?"cash-negative":"cash-positive"}>{money(row.importe)}</td><td>{row.referencia||"—"}</td>
    <td><span className={`cash-status cash-status-${row.estado.toLowerCase()}`}>{status[row.estado]}</span></td>
    <td><button className="admin-button secondary" type="button" disabled={locked} onClick={()=>choose(row)}>{row.puedeValidar?"Revisar y validar":"Ver detalle"}</button></td>
@@ -58,7 +59,7 @@ export function BranchCashLedger({branch,desde,hasta,blocked,onSaved}:{branch:st
   <dialog ref={dialog} className="cash-validation-dialog" onCancel={e=>{e.preventDefault();if(!locked)S(null);}}>
    {selected&&<><h3>{labels[selected.tipo]??selected.tipo} · {selected.origen}</h3><strong className="cash-validation-amount">{money(selected.importe)}</strong>
     <p><span className={`cash-status cash-status-${selected.estado.toLowerCase()}`}>{status[selected.estado]}</span></p>
-    <dl className="cash-validation-details"><div><dt>Fecha</dt><dd>{date(selected.fecha)}</dd></div><div><dt>Medio</dt><dd>{selected.medio==="EFECTIVO"?"Efectivo":"Transferencia"}</dd></div>
+    <dl className="cash-validation-details"><div><dt>Fecha</dt><dd>{date(selected.fecha)}</dd></div><div><dt>Medio</dt><dd>{nombreMedio(selected.medio)}</dd></div>
      {selected.pedido&&<div><dt>Pedido</dt><dd>PED-{selected.pedido}</dd></div>}<div><dt>Referencia</dt><dd>{selected.referencia||"Sin referencia"}</dd></div>
      <div><dt>Informó</dt><dd>{selected.responsable}</dd></div>{selected.verificador&&<div><dt>{selected.estado==="RECHAZADO"?"Revisó":"Confirmó recepción"}</dt><dd>{selected.verificador}</dd></div>}
      {selected.detalle&&<div><dt>Observación</dt><dd>{selected.detalle}</dd></div>}</dl>

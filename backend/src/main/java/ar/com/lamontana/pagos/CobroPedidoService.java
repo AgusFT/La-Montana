@@ -68,7 +68,7 @@ public class CobroPedidoService {
     public void exigirInformable(long cotizacion){var p=pedido(cotizacion);if(p==null)return;var v=vista(p,false);if(v!=null&&!v.puedeInformar())throw conflicto("El período de recuperación terminó o el pedido fue cancelado definitivamente. Consultá a la imprenta; los pagos reales requieren resolución administrativa.");}
 
     /** Se llama dentro de la misma transacción/locks de la escritura financiera existente. */
-    public void movimiento(long cotizacion,UUID operacion,long actor,String tipo,String motivo){
+    public void movimiento(long cotizacion,UUID operacion,Long actor,String tipo,String motivo){
         Long p=pedido(cotizacion);if(p==null||fila(p)==null)return;var f=fila(p);Instant ahora=Instant.now();
         boolean cubierto=consulta("produccion_cubierta",p),tardio=f.limite()!=null&&!ahora.isBefore(f.limite());
         boolean revision=tipo.equals("DESCARTAR")||tipo.equals("INFORMAR")&&tardio||tipo.equals("APLICAR")&&cubierto&&f.cobertura()==null&&tardio&&!f.excepcion();
@@ -115,9 +115,9 @@ public class CobroPedidoService {
             return "Falta acreditar y aplicar la condición económica del pedido antes de aprobar.";
         },pedido);
     }
-    private void aprobarCondicional(long pedido,long actor){
+    private void aprobarCondicional(long pedido,Long actor){
         if(!consulta("produccion_cubierta",pedido)||consulta("cobro_bloquea_produccion",pedido))return;
-        var datos=jdbc.query("SELECT p.*,u.nombre||' '||u.apellido AS actor_nombre,r.codigo AS actor_rol FROM lamontana.pedido p JOIN lamontana.usuario u ON u.id_usuario=? JOIN lamontana.rol r USING(id_rol) WHERE p.id_pedido=? AND p.estado='PENDIENTE_REVISION' AND p.modo_aprobacion='AUTOMATICA' AND NOT EXISTS(SELECT 1 FROM lamontana.solicitud_correccion s WHERE s.id_pedido=p.id_pedido AND s.estado IN ('PENDIENTE','RESPONDIDA'))",(r,n)->new Object[]{r.getLong("version"),r.getString("actor_nombre"),r.getString("actor_rol")},actor,pedido);
+        var datos=jdbc.query("SELECT p.*,coalesce(u.nombre||' '||u.apellido,'Mercado Pago') AS actor_nombre,coalesce(r.codigo,'SISTEMA') AS actor_rol FROM lamontana.pedido p LEFT JOIN lamontana.usuario u ON u.id_usuario=? LEFT JOIN lamontana.rol r USING(id_rol) WHERE p.id_pedido=? AND p.estado='PENDIENTE_REVISION' AND p.modo_aprobacion='AUTOMATICA' AND NOT EXISTS(SELECT 1 FROM lamontana.solicitud_correccion s WHERE s.id_pedido=p.id_pedido AND s.estado IN ('PENDIENTE','RESPONDIDA'))",(r,n)->new Object[]{r.getLong("version"),r.getString("actor_nombre"),r.getString("actor_rol")},actor,pedido);
         if(datos.isEmpty())return;
         // Ni un anticipo ni una resolución administrativa omiten la inspección técnica guardada.
         if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.pedido_archivo_actual WHERE id_pedido=?) AND NOT EXISTS(SELECT 1 FROM lamontana.pedido_archivo_actual p JOIN lamontana.archivo_almacenado a USING(id_archivo_almacenado) WHERE p.id_pedido=? AND (a.estado<>'VALIDO' OR EXISTS(SELECT 1 FROM lamontana.eliminacion_archivo e WHERE e.id_archivo_almacenado=a.id_archivo_almacenado)))",Boolean.class,pedido,pedido)))return;

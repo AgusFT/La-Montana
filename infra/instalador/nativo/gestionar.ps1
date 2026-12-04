@@ -245,7 +245,7 @@ function Invoke-Assistant {
                 Wait-LocalService $name $data
                 throw $failure
             }
-            $entry = Get-LocalEntry $next
+            $entry = Get-Entry $next
             Register-Menu $Perfil $program $entry $prior.version
             Close-InstallationProgress
             Message "La vidriera está disponible en $entry. Podés comprobar HTTPS y el correo desde Mantenimiento."
@@ -257,9 +257,9 @@ function Invoke-Assistant {
             return 0
         }
         if ($op -eq 'Comprobar') {
-            if (!$cfg.dominio) { Message 'Esta instalación usa la vidriera local. La comprobación de HTTPS público requiere un dominio configurado.' }
+            if (!$cfg.dominio -and !$cfg.origenProxy) { Message 'Esta instalación usa la vidriera local. La comprobación de HTTPS público requiere un dominio configurado.' }
             else {
-                $health=Invoke-WebRequest -UseBasicParsing -Uri ("https://"+$cfg.dominio+'/health') -MaximumRedirection 0 -TimeoutSec 15
+                $health=Invoke-WebRequest -UseBasicParsing -Uri ((Get-Entry $cfg)+'health') -MaximumRedirection 0 -TimeoutSec 15
                 if ($health.StatusCode -eq 200) { Message 'HTTPS responde desde este equipo con un certificado válido. La accesibilidad desde una red externa requiere una comprobación desde esa red.' }
             }
             if ($Perfil -eq 'Standard' -and $cfg.smtpHost) {
@@ -325,6 +325,16 @@ function Invoke-Assistant {
         Grant-Path $base "NT SERVICE\$name" 'RX' $false $false
         Grant-Path $homeDir "NT SERVICE\$name" 'RX' $false $false
         Grant-Path $program @("NT SERVICE\$name", '*S-1-5-32-545') 'RX' $true
+        $keys = Join-Path $homeDir 'claves-pagos'
+        Private-Directory $keys
+        $keyFile = Join-Path $keys 'maestra'
+        if (!(Test-Path -LiteralPath $keyFile)) {
+            $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+            $bytes = New-Object byte[] 32
+            try { $rng.GetBytes($bytes); [IO.File]::WriteAllBytes($keyFile,$bytes) }
+            finally { $rng.Dispose(); [Array]::Clear($bytes,0,$bytes.Length) }
+        }
+        Grant-Path $keys "NT SERVICE\$name" 'RX' $true
         Grant-Path $data "NT SERVICE\$name" 'M' $true
         $prior.version=$Version
         $prior.carpeta=Split-Path -Leaf $program
@@ -340,7 +350,7 @@ function Invoke-Assistant {
         if ($localUrl -notmatch '\Ahttp://(?:\d{1,3}\.){3}\d{1,3}:\d{1,5}/\z') { throw 'Revisá la dirección local de la vidriera.' }
         $response = Invoke-WebRequest -UseBasicParsing -Uri $localUrl -TimeoutSec 20 -MaximumRedirection 0
         if ($response.StatusCode -ne 200) { throw 'La vidriera local todavía no responde.' }
-        Register-Menu $Perfil $program $localUrl $Version
+        Register-Menu $Perfil $program (Get-Entry $cfg) $Version
         $script:WizardEntry = $localUrl
         return 0
     } finally { Close-InstallationProgress; $lock.ReleaseMutex(); $lock.Dispose() }

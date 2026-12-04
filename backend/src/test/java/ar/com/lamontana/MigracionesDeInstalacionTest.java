@@ -43,7 +43,7 @@ class MigracionesDeInstalacionTest {
                 assertThat(jdbc.queryForList("""
                     SELECT version::integer FROM lamontana.flyway_schema_history
                     WHERE version IS NOT NULL AND success ORDER BY installed_rank
-                    """, Integer.class)).containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1, 77).boxed().toList());
+                    """, Integer.class)).containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1, 78).boxed().toList());
                 for (String tabla : java.util.List.of("sucursal","usuario","impresora","punto_entrega","cuenta_punto",
                         "configuracion_version","cotizacion","pedido","pago","caja_movimiento","caja_arqueo","rendicion_punto","conexion_impresora_local","envio_impresion_local","evento_envio_impresion_local")) {
                     assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana." + tabla, Integer.class)).as(tabla).isZero();

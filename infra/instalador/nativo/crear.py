@@ -12,7 +12,7 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
-VERSION = '0.4.6'
+VERSION = '0.4.7'
 
 
 def digest(path):
@@ -131,7 +131,7 @@ def build(deps, dest, tmp):
                      'operaciones.ps1', 'mantenimiento.ps1', 'borrar-perfil.ps1', 'primer-acceso.ps1', 'gestionar.ps1'):
         shutil.copyfile(HERE/resource, app/resource)
     (app/'docs').mkdir()
-    for name in ('impresion-local.md', 'compatibilidad-impresoras.md'):
+    for name in ('impresion-local.md', 'compatibilidad-impresoras.md', 'mercado-pago.md'):
         shutil.copyfile(REPO/'docs'/name, app/'docs'/name)
     with zipfile.ZipFile(app/'backend.jar') as jar:
         libs = sorted(n for n in jar.namelist() if n.startswith('BOOT-INF/lib/') and n.endswith('.jar'))

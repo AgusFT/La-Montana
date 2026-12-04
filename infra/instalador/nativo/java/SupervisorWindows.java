@@ -152,7 +152,7 @@ public final class SupervisorWindows {
         arrancarBackend();
         servicio("frontend", programa.resolve("web"), Map.of(
             "PORT", Integer.toString(config.web()), "HOSTNAME", config.webBind(),
-            "BACKEND_INTERNAL_URL", "http://" + LOCAL + ":" + config.control(), "NEXT_TELEMETRY_DISABLED", "1"),
+            "LM_PUBLIC_ORIGIN", config.origen(), "BACKEND_INTERNAL_URL", "http://" + LOCAL + ":" + config.control(), "NEXT_TELEMETRY_DISABLED", "1"),
             bin(programa, "node/node.exe").toString(), "server.js");
         esperar("frontend", 90, () -> httpBien(config.webBind(), config.web(), "/health"));
         estado = "SALUDABLE";
@@ -235,7 +235,9 @@ public final class SupervisorWindows {
         env.put("SERVER_PORT", Integer.toString(config.control()));
         env.put("LAMONTANA_MODO", config.standard() ? "STANDARD" : "DESARROLLO");
         env.put("SETUP_TOKEN", config.token());
-        env.put("SESSION_COOKIE_SECURE", Boolean.toString(!config.dominio().isEmpty()));
+        env.put("SESSION_COOKIE_SECURE", Boolean.toString(!config.origen().isEmpty()));
+        env.put("LM_PUBLIC_ORIGIN", config.origen());
+        env.put("LM_MP_KEY_FILE", datos.resolveSibling("claves-pagos").resolve("maestra").toString());
         env.put("CLAMAV_HOST", LOCAL);
         env.put("CLAMAV_PORT", Integer.toString(config.clam()));
         env.put("FILES_DIR", Files.createDirectories(datos.resolve("archivos")).toString());
@@ -548,7 +550,7 @@ public final class SupervisorWindows {
     }
 
     record Config(boolean standard, String webBind, int web, int control, int pg, int clam, int smtpPrueba,
-                  int buzon, String dominio, String token, String dbPassword, boolean smtpConfigurado,
+                  int buzon, String dominio, String origen, String token, String dbPassword, boolean smtpConfigurado,
                   String smtpHost, int smtpPuerto, String smtpFrom, String smtpUser, String smtpPassword,
                   boolean smtpTls, boolean smtpSsl, String urlYg) {
         static Config leer(Path archivo) throws IOException {
@@ -566,6 +568,9 @@ public final class SupervisorWindows {
             int web = puerto(p, "webPuerto"), interna = puerto(p, "puertoInternoWeb");
             int control = puerto(p, "controlPuerto"), pg = puerto(p, "pgPuerto"), clam = puerto(p, "clamPuerto");
             int smtpPrueba = puerto(p, "smtpPruebaPuerto"), buzon = puerto(p, "buzonPuerto");
+            String proxy = p.getProperty("origenProxy", "").strip().toLowerCase(Locale.ROOT);
+            if (!proxy.isEmpty() && (!dominio.isEmpty() || !proxy.startsWith("https://") || !DOMINIO.matcher(proxy.substring(8)).matches())) throw invalido("origenProxy");
+            String origen = dominio.isEmpty() ? proxy : "https://" + dominio;
             boolean publica = !dominio.isEmpty();
             int webActivo = publica ? interna : web;
             var activos = new ArrayList<>(List.of(control, pg, clam, webActivo));
@@ -586,7 +591,7 @@ public final class SupervisorWindows {
             if (usuario.isEmpty() != contrasena.isEmpty()) throw invalido("credenciales SMTP incompletas");
             int smtpPuerto = standard ? puerto(p, "smtpPuerto", ssl ? 465 : 587) : smtpPrueba;
             return new Config(standard, publica ? LOCAL : bind, webActivo, control, pg, clam, smtpPrueba, buzon,
-                dominio, token, clave, !host.isEmpty(), host.isEmpty() ? "smtp-sin-configurar.invalid" : host, smtpPuerto,
+                dominio, origen, token, clave, !host.isEmpty(), host.isEmpty() ? "smtp-sin-configurar.invalid" : host, smtpPuerto,
                 remitente.isEmpty() ? "noreply@lamontana.local" : remitente, usuario, contrasena, tls, ssl,
                 p.getProperty("lmYgUrl", ""));
         }

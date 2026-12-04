@@ -1,4 +1,5 @@
 "use client";
+import {nombreMedio} from "@/lib/medio-pago";
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {useRouter} from 'next/navigation';
 import {ClientJourney} from './client-journey';
@@ -112,7 +113,7 @@ export function PreparedCheckout({id,internal=false}:{id:string;internal?:boolea
         <p>{prep?.sucursalMostrador?'Los puntos disponibles tienen una ruta habilitada desde la sucursal que atiende.':mode==='RETIRO_SUCURSAL'?'El pedido se asigna inicialmente a la planta de esa sucursal.':'El sistema elige la sucursal compatible con mayor prioridad para ese destino.'}</p>
        </section>
        <section className="workspace-panel"><h2>Pago</h2>
-        <label>Medio de pago<select aria-label="Medio de pago" required value={payment} onChange={e=>{setPayment(e.target.value);}}><option value="">Elegí un medio</option>{options?.medios.map(m=><option key={m} value={m}>{m==='EFECTIVO'?'Efectivo':'Transferencia'}</option>)}</select></label>
+        <label>Medio de pago<select aria-label="Medio de pago" required value={payment} onChange={e=>{setPayment(e.target.value);}}><option value="">Elegí un medio</option>{options?.medios.map(m=><option key={m} value={m}>{nombreMedio(m)}</option>)}</select></label>
         <p>Podés crear el pedido antes de pagar. La aprobación y producción dependen de las condiciones indicadas en el resumen.</p><p>{internal?'Una vez creado el pedido, registrá en Caja el efectivo recibido o la transferencia acreditada.':'Una transferencia informada no es un pago acreditado. Podrás informarla desde tu pedido.'}</p>
        </section>
        <div className="workspace-recalculate"><p>{summary?'Entrega y total actualizados. El cupo se reserva al crear el pedido.':busy?'Actualizando entrega y total…':'Elegí entrega y pago. El total se actualizará automáticamente.'}</p><button className="client-button secondary" disabled={!valid}>Actualizar entrega y total</button></div>

@@ -63,6 +63,12 @@ function Assert-Port($Address,$Port) {
     finally { $listener.Stop() }
 }
 
+function Get-Entry($Config) {
+    $origin = if ($Config.origenProxy) { $Config.origenProxy } elseif ($Config.dominio) { 'https://' + $Config.dominio }
+    if (!$origin) { return Get-LocalEntry $Config }
+    if ($origin -notmatch '^https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$') { throw 'Revisá el origen HTTPS configurado.' }
+    return "$origin/"
+}
 function Get-LocalEntry($Config) {
     if ($Config.dominio) { return "http://127.0.0.1:$($Config.puertoInternoWeb)/" }
     return "http://$($Config.bind):$($Config.webPuerto)/"
@@ -74,11 +80,12 @@ function Read-Settings($Profile,$Current=$null) {
         @{Key='bind';Label='Dirección IPv4 de la vidriera';Value='127.0.0.1'},
         @{Key='webPuerto';Label='Primer puerto TCP (se reservan siete consecutivos)';Value=$(if ($dev) {'18420'} else {'18320'})})
     if (!$dev) {
-        $fields += @(@{Key='dominio';Label='Dominio público para HTTPS (opcional)'},
+        $fields += @(@{Key='dominio';Label='Dominio HTTPS atendido por Caddy (opcional)'},
             @{Key='smtpHost';Label='Servidor SMTP (opcional)'},@{Key='smtpPuerto';Label='Puerto SMTP';Value='587'},
             @{Key='seguridad';Label='Seguridad del correo';Type='choice';Values=@('STARTTLS','TLS','Sin cifrado')},
             @{Key='smtpFrom';Label='Dirección de correo del remitente'},@{Key='smtpUser';Label='Usuario SMTP'},@{Key='smtpPassword';Label='Contraseña SMTP';Type='password'})
     }
+    $fields += @{Key='origenProxy';Label='URL pública HTTPS del proxy externo o Funnel (opcional)'}
     if ($Current) {
         $fields = @($fields | Where-Object { $_.Key -ne 'leaf' })
         foreach ($field in $fields) {
@@ -91,7 +98,7 @@ function Read-Settings($Profile,$Current=$null) {
     }
     $description = 'Para usar la vidriera en este equipo, conservá 127.0.0.1. Para abrirla desde la red de la imprenta, ingresá la dirección IPv4 de este equipo en esa red.'
     if ($dev) { $description += ' Desarrollo guarda los mensajes en su buzón local de pruebas.' }
-    else { $description += ' Para el correo, copiá los datos del proveedor: servidor, puerto, cifrado, remitente y credenciales. Lo habitual es 587 con STARTTLS o 465 con TLS. Podés completarlos después desde Mantenimiento → Configurar red y correo. Para publicar con HTTPS necesitás un dominio y acceso a los puertos 80 y 443.' }
+    else { $description += ' Para el correo, copiá los datos del proveedor: servidor, puerto, cifrado, remitente y credenciales. Lo habitual es 587 con STARTTLS o 465 con TLS. Podés completarlos después desde Mantenimiento → Configurar red y correo. Con Caddy, dirigí el dominio a los puertos 80 y 443. Con Funnel, usá el campo URL pública y apuntá el túnel a la vidriera local.' }
     $action = if ($Current) { '&Guardar' } else { '&Instalar' }
     while ($true) {
         $v = Show-Page "Configuración · $Profile" $description $fields $action
@@ -102,6 +109,8 @@ function Read-Settings($Profile,$Current=$null) {
             if ($v.webPuerto -notmatch '^\d{1,5}$' -or [int]$v.webPuerto -lt 1024 -or [int]$v.webPuerto -gt 65529) { throw 'Elegí un puerto entre 1024 y 65529.' }
             $ip = [Net.IPAddress]::Parse($v.bind)
             if ($ip.AddressFamily -ne 'InterNetwork' -or $ip.ToString() -ne $v.bind -or $ip.GetAddressBytes()[0] -in @(0,255) -or $ip.GetAddressBytes()[0] -ge 224) { throw 'Ingresá una dirección IPv4 de este equipo.' }
+            $v.origenProxy = ([string]$v.origenProxy).Trim().TrimEnd('/').ToLowerInvariant()
+            if ($v.origenProxy -and ($v.dominio -or $v.origenProxy -notmatch '^https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$')) { throw 'Indicá solo el origen HTTPS del proxy y dejá vacío el dominio de Caddy.' }
             if ($v.dominio -and ($v.dominio -notmatch '^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$' -or $v.dominio.Length -gt 253)) { throw 'Revisá el nombre de dominio.' }
             if (!$dev -and ($v.smtpPuerto -notmatch '^\d{1,5}$' -or [int]$v.smtpPuerto -notin 1..65535)) { throw 'Puerto SMTP inválido.' }
             if ($Current -and !$v.smtpPassword -and $v.smtpUser -and $v.smtpUser -ceq $Current.smtpUser) { $v.smtpPassword=$Current.smtpPassword }

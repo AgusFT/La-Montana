@@ -98,7 +98,7 @@ public class PuntoRetiroService {
   var row=jdbc.queryForObject(SELECT+FROM+" AND p.codigo_publico=?",this::fila,a.punto(),id);
   var d=entregas.consultar(id,correo,true);
   var pago=a.cobros()?pagos.vista(p.cotizacion(),correo,true):null;
-  var medios=pago==null?List.<MedioPago>of():pago.mediosRecepcion();
+  var medios=pago==null?List.<MedioPago>of():pago.mediosRecepcion().stream().filter(m->m!=MedioPago.MERCADO_PAGO).toList();
   var cuentas=FinanzasPunto.cuentas(jdbc,a.punto(),p.oferta().sucursal().codigoPublico(),false);
   if(cuentas.isEmpty())medios=medios.stream().filter(m->m!=MedioPago.TRANSFERENCIA).toList();
   List<MedioPago> mediosSaldo;

@@ -1,4 +1,5 @@
 "use client";
+import {nombreMedio} from "@/lib/medio-pago";
 import {useCallback,useEffect,useId,useState,type ReactNode} from "react";
 import {isPaymentView,type PaymentView} from "@/lib/payment-types";
 import {isFileView,type FileView} from "@/lib/file-types";
@@ -79,7 +80,7 @@ export function ClientOrderSummary({order,actions,onSaved}:{order:Order;actions?
    </section>
    <section className="workspace-panel client-order-card client-order-pay">
     <CardTitle kind="payment">Método de pago</CardTitle>
-    <p className="client-order-method">{slot.modalidad==="RETIRO_PUNTO_ENTREGA"&&"Medio elegido · "}{o.medioPago==="EFECTIVO"?"Efectivo":"Transferencia"}</p>
+    <p className="client-order-method">{slot.modalidad==="RETIRO_PUNTO_ENTREGA"&&"Medio elegido · "}{nombreMedio(o.medioPago)}</p>
     {pointPayments.map(p=><p className="client-note" key={p.id}><strong>{p.medio==="EFECTIVO"?"Efectivo recibido":"Transferencia acreditada"} · {money(String(p.amount))}</strong><br/>{p.destino}</p>)}
     {payment?<><dl className="client-order-balances"><div><dt>Acreditado y aplicado</dt><dd>{money(payment.aplicado)}</dd></div><div><dt>Saldo pendiente</dt><dd>{money(payment.pendiente)}</dd></div></dl>{payment.intentos.some(i=>i.estado==="PENDIENTE")&&<p className="client-note">Transferencia informada. La imprenta está verificando el pago.</p>}</>:<p role={paymentError?"alert":"status"}>{paymentError?"No pudimos consultar el saldo. Podés volver a consultarlo en los pagos.":"Consultando el saldo…"}</p>}
     {pendingPayment&&!payment?.intentos.some(i=>i.estado==="PENDIENTE")&&<p className="client-order-payment-notice">{order.cobro!.mensaje}</p>}

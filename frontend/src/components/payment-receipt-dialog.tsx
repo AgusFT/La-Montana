@@ -1,4 +1,5 @@
 "use client";
+import {nombreMedio} from "@/lib/medio-pago";
 import {useEffect,useId,useRef,type FormEvent} from "react";
 import {money} from "@/lib/quote-types";
 import type {PaymentView} from "@/lib/payment-types";
@@ -22,7 +23,7 @@ export function PaymentReceiptDialog({data,medio,intento,locked,busy,uncertain,e
    <p>COT-{data.numero} · {data.cliente}</p>
    {error&&<p role="alert" className="client-warning">{error}</p>}
    <fieldset disabled={locked}>
-    {onMedioChange&&<label>Medio de pago recibido<select value={medio} onChange={e=>onMedioChange(e.target.value)}>{data.mediosRecepcion.filter(m=>data.permisos.includes(m==='EFECTIVO'?'REGISTRAR_COBRO':'ACREDITAR_PAGO')).map(m=><option key={m} value={m}>{m==='EFECTIVO'?'Efectivo':'Transferencia'}</option>)}</select></label>}
+    {onMedioChange&&<label>Medio de pago recibido<select value={medio} onChange={e=>onMedioChange(e.target.value)}>{data.mediosRecepcion.filter(m=>m!=='MERCADO_PAGO'&&data.permisos.includes(m==='EFECTIVO'?'REGISTRAR_COBRO':'ACREDITAR_PAGO')).map(m=><option key={m} value={m}>{nombreMedio(m)}</option>)}</select></label>}
     {onMedioChange&&medio==="TRANSFERENCIA"&&<p>Verificá la acreditación en la cuenta de {data.sucursal} antes de confirmar.</p>}
     <label>Importe recibido (ARS)<input ref={amount} name="importe" required autoFocus inputMode="decimal" maxLength={20} defaultValue={suggestion.importe.replace(".",",")} onChange={e=>e.currentTarget.setCustomValidity("")}/></label>
     <p className="client-muted">{suggestion.label}. Podés cambiarlo si recibiste otra cantidad.</p>

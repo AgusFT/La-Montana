@@ -7,7 +7,7 @@ import '@/app/global-cash.css';
 
 type Branch={codigoPublico:string;nombre:string};
 type Point={punto:string;nombre:string};
-type Summary={ingresos:string;egresos:string;neto:string;efectivo:string;transferencias:string;movimientos:number;desde:string;hasta:string};
+type Summary={digital:string;ingresos:string;egresos:string;neto:string;efectivo:string;transferencias:string;movimientos:number;desde:string;hasta:string};
 type Period='hoy'|'ayer'|'siete'|'mes'|'personalizado';
 const localToday=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Argentina/Buenos_Aires'}).format(new Date());
 function dates(period:Period,from:string,to:string){
@@ -45,7 +45,7 @@ export function GlobalCash({branches}:{branches:Branch[]}){
    <label>Sucursal<select name="sucursal"><option value="">Todas las sucursales</option>{branches.map(b=><option key={b.codigoPublico} value={b.codigoPublico}>{b.nombre}</option>)}</select></label>
    <label>Punto de entrega<select name="punto"><option value="">Todos los puntos</option>{points.map(p=><option key={p.punto} value={p.punto}>{p.nombre}</option>)}</select></label>
    <label>Movimientos en<select name="ambito"><option value="TODOS">Sucursales y puntos</option><option value="SUCURSAL">Sólo sucursales</option><option value="PUNTO">Sólo puntos</option></select></label>
-   <label>Medio<select name="medio"><option value="TODOS">Efectivo y transferencia</option><option value="EFECTIVO">Efectivo</option><option value="TRANSFERENCIA">Transferencia</option></select></label>
+   <label>Medio<select name="medio"><option value="TODOS">Todos los medios</option><option value="MERCADO_PAGO">Mercado Pago</option><option value="EFECTIVO">Efectivo</option><option value="TRANSFERENCIA">Transferencia</option></select></label>
    <button className="admin-button" disabled={loading}>{loading?'Consultando…':'Ver panorama'}</button>
   </form>
   {error&&<p className="admin-warning" role="alert">{error}</p>}
@@ -54,6 +54,6 @@ export function GlobalCash({branches}:{branches:Branch[]}){
     <article className="global-cash-card income"><span>Ingresos</span><strong>{money(summary.ingresos)}</strong><small>Cobros registrados</small></article>
     <article className="global-cash-card expense"><span>Egresos</span><strong>{money(summary.egresos)}</strong><small>Pagos y devoluciones</small></article>
     <article className="global-cash-card balance"><span>Resultado del período</span><strong>{money(summary.neto)}</strong><small>Ingresos menos egresos</small></article>
-   </div><div className="global-cash-breakdown"><span>Efectivo neto <strong>{money(summary.efectivo)}</strong></span><span>Transferencias netas <strong>{money(summary.transferencias)}</strong></span></div></>}
+   </div><div className="global-cash-breakdown"><span>Efectivo neto <strong>{money(summary.efectivo)}</strong></span><span>Transferencias netas <strong>{money(summary.transferencias)}</strong></span><span>Mercado Pago · cobros menos devoluciones <strong>{money(summary.digital)}</strong></span></div></>}
  </section>;
 }

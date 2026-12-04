@@ -273,7 +273,7 @@ public class FinanzasPunto {
     public void configurar(@Valid @RequestBody Config in,Principal p){
         bloquear();long actor=puntos.admin(p.getName());
         if((in.uso()==Uso.COBRO_PUNTO)!=(in.sucursal()==null)||in.verificaPunto()&&in.uso()!=Uso.COBRO_PUNTO||
-           in.medio()==MedioPago.EFECTIVO&&in.uso()!=Uso.RENDICION||in.habilitada()&&in.medio()==MedioPago.TRANSFERENCIA&&vacio(in.instrucciones()))
+           in.medio()==MedioPago.MERCADO_PAGO||in.medio()==MedioPago.EFECTIVO&&in.uso()!=Uso.RENDICION||in.habilitada()&&in.medio()==MedioPago.TRANSFERENCIA&&vacio(in.instrucciones()))
             throw conflicto("Revisá el uso, el destinatario y las instrucciones de la cuenta.");
         var historial=jdbc.query("""
           SELECT i.* FROM lamontana.instruccion_punto i JOIN lamontana.punto_entrega pt USING(id_punto_entrega)
@@ -304,7 +304,7 @@ public class FinanzasPunto {
         if(desde==null)desde=hoy.withDayOfMonth(1);
         if(hasta==null)hasta=hoy;
         if(desde.isAfter(hasta)||hasta.isAfter(hoy)||!List.of("TODOS","SUCURSAL","PUNTO").contains(ambito)
-            ||!List.of("TODOS","EFECTIVO","TRANSFERENCIA").contains(medio))throw conflicto("Filtros de caja inválidos.");
+            ||!List.of("TODOS","EFECTIVO","TRANSFERENCIA","MERCADO_PAGO").contains(medio))throw conflicto("Filtros de caja inválidos.");
         // Cada peso acreditado entra una sola vez. La recepción de una rendición traslada
         // fondos entre ubicaciones; los avisos pendientes nunca son ingresos reales.
         String sql="""
@@ -326,7 +326,7 @@ public class FinanzasPunto {
               coalesce(sum(e.importe),0)::text neto,
               coalesce(sum(e.importe) FILTER(WHERE e.medio='EFECTIVO'),0)::text efectivo,
               coalesce(sum(e.importe) FILTER(WHERE e.medio='TRANSFERENCIA'),0)::text transferencias,
-              count(*) movimientos FROM entradas e LEFT JOIN lamontana.punto_entrega pt USING(id_punto_entrega)
+              coalesce(sum(e.importe) FILTER(WHERE e.medio='MERCADO_PAGO'),0)::text digital, count(*) movimientos FROM entradas e LEFT JOIN lamontana.punto_entrega pt USING(id_punto_entrega)
               WHERE e.fecha>=? AND e.fecha<?
             """;
         var zona=ZoneId.of("America/Argentina/Buenos_Aires");

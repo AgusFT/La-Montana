@@ -57,8 +57,16 @@ function Get-ConfirmedReceiptEmail($Config,$Receipt) {
     $url = "http://127.0.0.1:$($Config.controlPuerto)"
     $session = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
     $http = @{WebSession=$session;MaximumRedirection=0;UseBasicParsing=$true;TimeoutSec=20}
+    # El control sólo escucha en loopback. Windows omite las cookies Secure sobre
+    # HTTP incluso aquí. Reenviar únicamente la cookie de sesión a este origen fijo.
+    function Sesion-Local {
+        $session.Cookies.GetCookies([uri]("https://127.0.0.1:"+$Config.controlPuerto+"/")) | Where-Object { $_.Name -in @('SESSION','JSESSIONID') }
+    }
     $csrf = Invoke-RestMethod @http -Uri "$url/api/auth/csrf"
     $headers = @{}; $headers[$csrf.headerName]=$csrf.token
+    if ($Config.dominio -or $Config.origenProxy) {
+        foreach ($cookie in @(Sesion-Local)) { $cookie.Secure=$false }
+    }
     $body = 'username='+[uri]::EscapeDataString($Receipt.correo)+'&password='+[uri]::EscapeDataString($Receipt.contrasena)
     try {
         $null = Invoke-RestMethod @http -Uri "$url/api/auth/login" -Headers $headers -Method Post -ContentType 'application/x-www-form-urlencoded' -Body $body
@@ -67,6 +75,7 @@ function Get-ConfirmedReceiptEmail($Config,$Receipt) {
         throw
     }
     try {
+        if ($Config.dominio -or $Config.origenProxy) { foreach ($cookie in @(Sesion-Local)) { $cookie.Secure=$false } }
         $me = Invoke-RestMethod @http -Uri "$url/api/auth/me"
         if ($me.propietario -and $me.rol -eq 'ADMIN_ADMIN') { return $me.correo }
     } finally {
@@ -168,7 +177,7 @@ function Confirm-Owner($Config,$Profile,$HomeDir) {
         } else {
             $owner = Read-Owner
             Private-Directory $dir
-            $receipt = @{perfil=$Profile;id=$id.ToString();sid=$sid;url=(Get-LocalEntry $Config);nombre=$owner.nombre;apellido=$owner.apellido;correo=$owner.correo;contrasena=$owner.contrasena}
+            $receipt = @{perfil=$Profile;id=$id.ToString();sid=$sid;url=(Get-Entry $Config);nombre=$owner.nombre;apellido=$owner.apellido;correo=$owner.correo;contrasena=$owner.contrasena}
             Write-ReceiptEnvelope $pending $receipt
         }
         try { $null = Local-Api $Config 'cuentas' @{propietario=$owner} }
