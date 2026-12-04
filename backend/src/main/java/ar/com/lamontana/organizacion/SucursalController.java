@@ -24,7 +24,7 @@
  * - [public] Sucursal actualizar(UUID codigo, EdicionSucursal input, Principal principal)
  *   Entrada HTTP PUT · ruta del método: /api/admin/sucursales/{codigo}.
  * - [public] void eliminar(UUID codigo, EliminacionSucursal input, Principal principal)
- *   Entrada HTTP POST · ruta del método: /api/admin/sucursales/{codigo}/eliminar; baja lógica.
+ *   Entrada HTTP POST · ruta del método: /api/admin/sucursales/{codigo}/eliminar; eliminación definitiva tras revisar los vínculos.
  *
  * ------------------------------------------------------------------------
  * TIPOS DECLARADOS
@@ -75,13 +75,18 @@ public class SucursalController {
         return organizacion.actualizarSucursal(codigo, input, principal.getName());
     }
 
+    @GetMapping("/api/admin/sucursales/{codigo}/eliminar")
+    public OrganizacionService.Impacto impacto(@PathVariable UUID codigo,Principal principal) {
+        return organizacion.impactoBaja(codigo,principal.getName());
+    }
+
     @PostMapping("/api/admin/sucursales/{codigo}/eliminar")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void eliminar(@PathVariable UUID codigo, @Valid @RequestBody EliminacionSucursal input, Principal principal) {
-        organizacion.eliminarSucursal(codigo, input.version(), principal.getName());
+        organizacion.eliminarSucursal(codigo, input.version(), input.huella(), principal.getName());
     }
 
-    public record EliminacionSucursal(@NotNull @PositiveOrZero Long version) {}
+    public record EliminacionSucursal(@NotNull @PositiveOrZero Long version,@NotBlank @Size(max=64) String huella) {}
 
     public record NuevaSucursal(
             @NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{1,40}") String codigo,

@@ -68,6 +68,7 @@ public class CredencialController {
     }
     @PostMapping("/api/auth/recuperacion/solicitar")
     public Map<String,String> solicitarRecuperacion(@Valid @RequestBody Solicitud input) {
+        if (!credenciales.correoConfigurado()) throw new CorreoService.CorreoNoDisponible(true);
         try { credenciales.solicitarRecuperacion(input.correo()); }
         catch(CorreoService.CorreoNoDisponible ignored) { /* Respuesta uniforme para no revelar cuentas. */ }
         return Map.of("mensaje","Si la cuenta existe y está activa, recibirás un código. Esperá un minuto antes de solicitar otro.");

@@ -167,6 +167,31 @@ class ImagenWebIntegrationTest {
                 .header("X-CSRF-TOKEN",csrf(actor)).POST(HttpRequest.BodyPublishers.ofByteArray(bytes)).build();
         return actor.send(request,HttpResponse.BodyHandlers.ofString());
     }
+    @Test void resolucionDeLogoSeAplicaSoloAUnaAsociacionNueva() throws Exception {
+        var c=contenido();
+        String aprobado=null;
+        for (int ancho:List.of(2000,2001)) {
+            var imagen=new java.awt.image.BufferedImage(ancho,2000,java.awt.image.BufferedImage.TYPE_BYTE_BINARY);
+            var out=new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageIO.write(imagen,"png",out);
+            byte[] bytes=out.toByteArray();
+            String nombre="logo-"+ancho+".png";
+            Files.write(entrada.resolve(nombre),bytes);
+            var input=new java.util.HashMap<>(importacion(nombre,bytes));input.put("logo",true);
+            var res=mutar(admin,"POST","/api/admin/pagina-web/imagenes/importar",input);
+            if (ancho==2000) { status(res,200);aprobado=JSON.readTree(res.body()).get("imagen").get("codigo").asString();continue; }
+            status(res,400);
+            String grande=importar(nombre,bytes).get("codigo").asString();
+            c.put("logo",grande);c.put("logoAlt","Marca anterior");
+            status(mutar(admin,"PUT","/api/admin/pagina-web/borrador",guardarDatos(1,c)),400);
+            // Una instalación anterior ya pudo haber guardado ese mismo logotipo.
+            jdbc.update("UPDATE lamontana.web_borrador SET contenido=?::jsonb WHERE unica",JSON.writeValueAsString(c));
+            c.put("titulo","Identidad actualizada");guardar(1,c);
+            status(publicar(publicarDatos(2)),200);
+            c.put("logo",aprobado);guardar(2,c);
+        }
+    }
+
     @Test void subirFotosDesdeElNavegadorReutilizaBibliotecaYNoPublica() throws Exception {
         byte[] png = crearImagen("archivo.png","png",0x44ffaa);
         UUID operacion = UUID.randomUUID();

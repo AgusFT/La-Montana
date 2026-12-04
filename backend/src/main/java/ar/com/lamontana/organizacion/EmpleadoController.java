@@ -67,6 +67,28 @@ public class EmpleadoController {
         return organizacion.actualizarEmpleado(codigo, input, principal.getName());
     }
 
+    @GetMapping("/api/admin/administradores")
+    public List<Empleado> administradores(Principal principal) {
+        return organizacion.administradores(principal.getName());
+    }
+
+    public record Version(@NotNull @PositiveOrZero Long version) {}
+    public record ClaveLocal(@NotNull @PositiveOrZero Long version, @NotBlank @Size(min=12,max=128) String contrasena) {
+        @Override public String toString() { return "ClaveLocal[privada]"; }
+    }
+
+    @PostMapping("/api/admin/empleados/{codigo}/eliminar")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void eliminar(@PathVariable UUID codigo,@RequestBody @Valid Version datos,Principal principal) {
+        organizacion.eliminarCuenta(codigo,datos.version(),principal.getName());
+    }
+
+    @PostMapping("/api/admin/empleados/{codigo}/clave-local")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cambiarClave(@PathVariable UUID codigo,@RequestBody @Valid ClaveLocal datos,Principal principal) {
+        organizacion.cambiarClaveLocal(codigo,datos,principal.getName());
+    }
+
     @GetMapping("/api/operacion/contexto")
     public OrganizacionService.Contexto contexto(Principal principal) { return organizacion.contexto(principal.getName()); }
 
@@ -80,13 +102,15 @@ public class EmpleadoController {
             @NotBlank @Size(max = 100) String apellido,
             @NotBlank @Email @Size(max = 254) String correo,
             @NotBlank @Size(min = 12, max = 128) String contrasena,
-            @NotNull @Size(min = 1, max = 100) List<@NotNull UUID> sucursales,
+            @NotNull @Size(max = 100) List<@NotNull UUID> sucursales,
             @NotNull @Size(max = 20) List<@NotBlank String> permisos,
             Boolean repartidor,
-            Boolean encargadoSucursal) {
-        public NuevoEmpleado(String nombre,String apellido,String correo,String contrasena,List<UUID> sucursales,List<String> permisos,boolean repartidor){this(nombre,apellido,correo,contrasena,sucursales,permisos,repartidor,false);}
+            Boolean encargadoSucursal,
+            @Pattern(regexp="EMPLEADO|ADMIN_ADMIN") String rol, Boolean correoLocal) {
+        public NuevoEmpleado(String nombre,String apellido,String correo,String contrasena,List<UUID> sucursales,List<String> permisos,boolean repartidor){this(nombre,apellido,correo,contrasena,sucursales,permisos,repartidor,false,null,false);}
         @Override public String toString() { return "NuevoEmpleado[datos privados]"; }
     }
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties({"rol","correoLocal"})
     public record EdicionEmpleado(
             @NotBlank @Size(max = 100) String nombre,
             @NotBlank @Size(max = 100) String apellido,
@@ -100,5 +124,5 @@ public class EmpleadoController {
         public EdicionEmpleado(String nombre,String apellido,String correo,String estado,Long version,List<UUID> sucursales,List<String> permisos,boolean repartidor){this(nombre,apellido,correo,estado,version,sucursales,permisos,repartidor,false);}
     }
     public record Empleado(UUID codigoPublico, String nombre, String apellido, String correo, String estado,
-                           long version, List<UUID> sucursales, List<String> permisos, boolean repartidor,boolean encargadoSucursal) {}
+                           long version, List<UUID> sucursales, List<String> permisos, boolean repartidor,boolean encargadoSucursal,String rol,boolean correoLocal) {}
 }

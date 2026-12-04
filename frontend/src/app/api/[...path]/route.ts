@@ -40,7 +40,7 @@ const allowed: Record<string, readonly string[]> = {
   "admin/pagina-web": ["GET"], "admin/pagina-web/borrador": ["PUT"], "admin/pagina-web/revision": ["GET"], "admin/pagina-web/publicar": ["POST"], "publico/pagina-web": ["GET"],
   "admin/pedidos": ["GET"], "admin/preparacion": ["GET"], "sistema/estado": ["GET"], "sistema/entorno": ["GET"],
   "cliente/pedidos/resumen": ["GET"],
-  "admin/sucursales/disponibilidad": ["GET"], "admin/sucursales/ubicaciones": ["GET"], "admin/sucursales": ["GET", "POST"], "admin/empleados": ["GET", "POST"],
+  "admin/sucursales/disponibilidad": ["GET"], "admin/sucursales/ubicaciones": ["GET"], "admin/sucursales": ["GET", "POST"], "admin/empleados": ["GET", "POST"], "admin/administradores":["GET"],
   "admin/catalogo": ["GET"], "admin/catalogo/papeles-predefinidos": ["POST"], "admin/catalogo/papeles-predefinidos/habilitar-todos": ["POST"], "admin/catalogo/papeles-personalizados": ["POST"], "admin/catalogo/papeles-habilitados": ["PUT"], "admin/catalogo/formatos": ["POST"], "admin/catalogo/papeles": ["POST"], "admin/catalogo/servicios": ["POST"], "admin/catalogo/revisiones": ["POST"],
   "admin/puntos-entrega/disponibilidad": ["GET"],
   "admin/red-puntos": ["GET","POST"],
@@ -154,7 +154,8 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   const binaryUpload=!!(fileMethods||proofMethods)&&request.method==="PUT";
   const binaryDownload=!!(fileMethods||proofMethods)&&request.method==="GET"&&(path[5]==="original"||path[5]==="paginas");
   const receivedMethods=path.length===4&&path[0]==="operacion"&&path[1]==="sucursales"&&uuidPattern.test(path[2])&&path[3]==="archivos"?["GET"]:null;
-  const branchDeletion=path.length===4&&path[0]==="admin"&&path[1]==="sucursales"&&uuidPattern.test(path[2])&&path[3]==="eliminar"?["POST"]:null;
+  const branchDeletion=path.length===4&&path[0]==="admin"&&path[1]==="sucursales"&&uuidPattern.test(path[2])&&path[3]==="eliminar"?["GET","POST"]:
+    path.length===4&&path[0]==="admin"&&path[1]==="empleados"&&uuidPattern.test(path[2])&&["eliminar","clave-local"].includes(path[3])?["POST"]:null;
   const catalogServiceMethods=path[0]==="admin"&&path[1]==="catalogo"&&path[2]==="servicios"&&uuidPattern.test(path[3]??"")?(path.length===4?["DELETE"]:path.length===5&&path[4]==="estado"?["PUT"]:null):null;
   const supportRoute = path[0] === "admin" && path[1] === "asistencia";
   const supportId = (id?:string) => /^[A-Za-z0-9_-]{1,100}$/.test(id ?? "");
@@ -254,6 +255,12 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
     if (contentType) resultHeaders.set("Content-Type", contentType);
     if (response.status >= 300 && response.status < 400) {
       return error(502, "El sistema respondió con una redirección inesperada.", resultHeaders);
+    }
+    if (response.status === 503 && contentType?.includes("application/json")) {
+      const detalle = await response.json().catch(() => null);
+      if (["SMTP_SIN_CONFIGURAR", "SMTP_ENVIO_FALLIDO"].includes(detalle?.codigo) && typeof detalle.mensaje === "string") {
+        return error(503, detalle.mensaje, resultHeaders);
+      }
     }
     if (response.status >= 500) return error(response.status === 503 ? 503 : 502, "El sistema no está disponible. Intentá nuevamente.", resultHeaders);
     if (response.status === 204) return new Response(null, { status: 204, headers: resultHeaders });

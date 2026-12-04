@@ -23,7 +23,7 @@ class DisponibilidadSucursalServiceTest {
         jdbc.execute("DROP SCHEMA IF EXISTS lamontana CASCADE; CREATE SCHEMA lamontana");
         jdbc.execute("CREATE TABLE lamontana.rol(id_rol bigint PRIMARY KEY,codigo text,activo boolean); CREATE TABLE lamontana.usuario(id_usuario bigint PRIMARY KEY,id_rol bigint,correo text,estado text,nombre text,apellido text)");
         jdbc.execute("INSERT INTO lamontana.rol VALUES(1,'ADMIN_ADMIN',true),(2,'EMPLEADO',true); INSERT INTO lamontana.usuario VALUES(1,1,'admin@prueba.local','ACTIVO','Ale','Admin'),(2,2,'empleado@prueba.local','ACTIVO','Marina','Empleado'),(3,1,'otro@prueba.local','ACTIVO','Otro','Admin')");
-        jdbc.execute("CREATE TABLE lamontana.sucursal(id_sucursal bigint PRIMARY KEY,codigo_publico uuid,codigo text,nombre text,calle text,numero text,localidad text,provincia text,estado text)");
+        jdbc.execute("CREATE TABLE lamontana.sucursal(id_sucursal bigint PRIMARY KEY,codigo_publico uuid,codigo text,nombre text,calle text,numero text,localidad text,provincia text,estado text,eliminada_en timestamptz)");
         jdbc.update("INSERT INTO lamontana.sucursal VALUES(1,?,'A','La Plata','Calle 7','1280','La Plata','Buenos Aires','ACTIVA'),(2,?,'B','Medicina','Paraguay','2155','CABA','CABA','ACTIVA')",a,b);
         jdbc.execute("CREATE TABLE lamontana.pedido(id_pedido bigint,estado text); INSERT INTO lamontana.pedido VALUES(133,'LISTO_PARA_ENTREGA')");
         jdbc.execute(Files.readString(Path.of("src/main/resources/db/migration/V70__pausa_temporal_sucursal.sql")));

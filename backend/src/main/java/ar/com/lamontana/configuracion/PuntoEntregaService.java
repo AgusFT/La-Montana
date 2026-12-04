@@ -103,7 +103,7 @@ public class PuntoEntregaService {
             exigir(r.prioridad()!=null&&r.prioridad()>=1&&r.prioridad()<=999&&prioridades.add(r.prioridad()),"Cada origen necesita una prioridad única entre 1 y 999.");
             exigir(r.habilitado()!=null,"Indicá explícitamente si la relación está habilitada en el borrador.");
             exigir(r.costo()!=null&&r.costo().matches("[0-9]{1,12}(\\.[0-9]{1,2})?"),"Ingresá el costo ARS sin negativos ni exponentes, con hasta dos decimales; cero debe ser explícito.");
-            var filas=jdbc.query("SELECT id_sucursal,estado='ACTIVA' FROM lamontana.sucursal WHERE codigo_publico=? FOR SHARE",(rs,row)->new Sucursal(rs.getLong(1),rs.getBoolean(2)),r.sucursal());
+            var filas=jdbc.query("SELECT id_sucursal,estado='ACTIVA' FROM lamontana.sucursal WHERE codigo_publico=? AND eliminada_en IS NULL FOR SHARE",(rs,row)->new Sucursal(rs.getLong(1),rs.getBoolean(2)),r.sucursal());
             exigir(!filas.isEmpty(),"La sucursal de origen no existe.");var sucursal=filas.get(0);
             boolean habilitadaAntes=punto!=null&&Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.configuracion_punto_entrega WHERE id_configuracion_version=? AND id_punto_entrega=? AND id_sucursal=? AND habilitado)",Boolean.class,config,punto,sucursal.id()));
             if(r.habilitado()&&!sucursal.activa()&&!habilitadaAntes)throw conflicto("No se puede habilitar una nueva relación con una sucursal desactivada.");

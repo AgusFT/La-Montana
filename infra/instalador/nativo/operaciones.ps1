@@ -89,7 +89,7 @@ function Read-Settings($Profile,$Current=$null) {
     }
     $description = 'Para usar la vidriera en este equipo, conservá 127.0.0.1. Para abrirla desde la red de la imprenta, ingresá la dirección IPv4 de este equipo en esa red.'
     if ($dev) { $description += ' Desarrollo guarda los mensajes en su buzón local de pruebas.' }
-    else { $description += ' Podés dejar el dominio y el servidor SMTP vacíos y configurarlos después desde Mantenimiento. Para publicar con HTTPS necesitás un dominio y acceso a los puertos 80 y 443.' }
+    else { $description += ' Para el correo, copiá los datos del proveedor: servidor, puerto, cifrado, remitente y credenciales. Lo habitual es 587 con STARTTLS o 465 con TLS. Podés completarlos después desde Mantenimiento → Configurar red y correo. Para publicar con HTTPS necesitás un dominio y acceso a los puertos 80 y 443.' }
     $action = if ($Current) { '&Guardar' } else { '&Instalar' }
     while ($true) {
         $v = Show-Page "Configuración · $Profile" $description $fields $action
@@ -103,6 +103,7 @@ function Read-Settings($Profile,$Current=$null) {
             if ($v.dominio -and ($v.dominio -notmatch '^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$' -or $v.dominio.Length -gt 253)) { throw 'Revisá el nombre de dominio.' }
             if (!$dev -and ($v.smtpPuerto -notmatch '^\d{1,5}$' -or [int]$v.smtpPuerto -notin 1..65535)) { throw 'Puerto SMTP inválido.' }
             if ($Current -and !$v.smtpPassword -and $v.smtpUser -and $v.smtpUser -ceq $Current.smtpUser) { $v.smtpPassword=$Current.smtpPassword }
+            if ($v.smtpHost -and !$v.smtpFrom) { throw 'Ingresá el correo remitente autorizado por tu proveedor.' }
             if (!!$v.smtpUser -ne !!$v.smtpPassword -or (($v.smtpUser -or $v.smtpFrom) -and !$v.smtpHost)) { throw 'Completá los datos de conexión del correo.' }
             $base = [int]$v.webPuerto
             if (!$Current -or $v.bind -ne $Current.bind -or $base -ne [int]$Current.webPuerto) { Assert-Port $v.bind $base }
@@ -134,7 +135,7 @@ function Register-LocalService($Name,$Program,$Data) {
     $expected = '"'+$Program+'\servicio.exe" '+$Name+' "'+$Program+'" "'+$Data+'"'
     $svc = Get-CimInstance Win32_Service -Filter "Name='$Name'"
     if ($svc) {
-        if ($svc.PathName -cne $expected -or $svc.StartName -ine "NT SERVICE\$Name") { throw "Hay otro servicio registrado como $Name. Revisá la instalación." }
+        if ($svc.PathName -ine $expected -or $svc.StartName -ine "NT SERVICE\$Name") { throw "Hay otro servicio registrado como $Name. Revisá la instalación." }
     } else {
         $result = Invoke-CimMethod -ClassName Win32_Service -MethodName Create -Arguments @{
             Name=$Name;DisplayName="La Montaña · $Name";PathName=$expected;ServiceType=[byte]16;ErrorControl=[byte]1;
@@ -151,7 +152,7 @@ function Stop-OwnedService($Name,$Program,$Data) {
     if ($s) {
         $expected = '"'+$Program+'\servicio.exe" '+$Name+' "'+$Program+'" "'+$Data+'"'
         $svc = Get-CimInstance Win32_Service -Filter "Name='$Name'"
-        if ($svc.PathName -cne $expected -or $svc.StartName -ine "NT SERVICE\$Name") { throw "El servicio $Name corresponde a otra instalación." }
+        if ($svc.PathName -ine $expected -or $svc.StartName -ine "NT SERVICE\$Name") { throw "El servicio $Name corresponde a otra instalación." }
         $s.Refresh()
         if ($s.Status -ne 'Stopped') {
             if ($s.Status -ne 'StopPending') { $s.Stop() }

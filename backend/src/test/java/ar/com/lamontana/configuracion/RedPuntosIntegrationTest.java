@@ -117,6 +117,25 @@ class RedPuntosIntegrationTest {
   jdbc.update("INSERT INTO lamontana.usuario(codigo_publico,id_rol,correo,hash_contrasena,nombre,apellido,estado) SELECT ?,id_rol,'empleado@red.test','hash','Empleado','Red','ACTIVO' FROM lamontana.rol WHERE codigo='EMPLEADO'",UUID.randomUUID());
   assertThatThrownBy(()->tx.execute(s->red.crear(input(UUID.randomUUID(),0,"City Bell",List.of(ruta(a,1))),"empleado@red.test"))).isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");assertThat(versions()).isZero();
  }
+ @Test void eliminarConservaCajaYVersionesYRevalidaLaRedAntesDeConfirmar() {
+  active();
+  var primera=organizacion.impactoBaja(a,correo);
+  var punto=create(List.of(ruta(a,1),ruta(b,2)));
+  assertThatThrownBy(()->tx.executeWithoutResult(t->organizacion.eliminarSucursal(a,primera.version(),primera.huella(),correo)))
+      .isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
+  new CatalogoService(jdbc).todosPredefinidos(correo);
+  long formato=jdbc.queryForObject("SELECT min(id_formato) FROM lamontana.formato",Long.class);
+  long equipo=printer(1,branchA,"Equipo de prueba",formato);
+  jdbc.update("INSERT INTO lamontana.caja_arqueo(id_operacion,id_sucursal,id_actor,actor_nombre,fecha,esperado,contado,observacion,huella) VALUES (?,?,?,'Admin',now(),30,32,'Prueba',repeat('0',64))",UUID.randomUUID(),branchA,actor);
+  var impacto=organizacion.impactoBaja(a,correo);
+  assertThat(impacto.vinculos()).extracting(OrganizacionService.Vinculo::grupo).contains("Impresoras","Red de puntos de retiro");
+  tx.executeWithoutResult(t->organizacion.eliminarSucursal(a,impacto.version(),impacto.huella(),correo));
+  assertThat(new RedPuntosRepositorio(jdbc).punto(punto.definicion().codigoPublico()).sucursales()).extracting(PuntoEntregaController.SucursalPunto::sucursal).containsExactly(b);
+  assertThat(jdbc.queryForObject("SELECT definicion->'sucursales'->0->>'sucursal' FROM lamontana.version_red_punto WHERE version=1",String.class)).isEqualTo(a.toString());
+  assertThat(jdbc.queryForObject("SELECT diferencia FROM lamontana.caja_arqueo WHERE id_sucursal=?",Integer.class,branchA)).isEqualTo(2);
+  assertThat(jdbc.queryForObject("SELECT id_sucursal_ubicacion FROM lamontana.configuracion_impresora WHERE id_impresora=?",Long.class,equipo)).isEqualTo(branchA);
+  assertThat(new RecursosRepositorio(jdbc).leer(1).impresoras().get(0).sucursal()).isNull();
+ }
  @Test void completingPrintersAddsMissingBranchesAndPreservesDraftEdits(){
   var source=active();UUID target=UUID.randomUUID();jdbc.update("INSERT INTO lamontana.configuracion_version(codigo_publico,numero_version,id_usuario_creador,estado,modelo,version) VALUES (?,2,?,'EN_PREPARACION','MANUAL',3)",target,actor);
   new CatalogoService(jdbc).todosPredefinidos(correo);long format=jdbc.queryForObject("SELECT min(id_formato) FROM lamontana.formato",Long.class);

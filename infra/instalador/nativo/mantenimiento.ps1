@@ -55,6 +55,38 @@ function Resolve-LmPath([string] $Path, [switch] $External) {
     return $resolved
 }
 
+# Cruza la ficha de datos con las dos ubicaciones registradas por Windows.
+function Resolve-LmProgram($programFiles,$programBase,$homeDir,$name,$prior,$registrado,$servicio) {
+    Assert-LmComponent $prior.carpeta
+    $program = Resolve-LmPath (Join-Path $programBase $prior.carpeta)
+    $candidatas = @()
+    if ($prior.PSObject.Properties['programa']) { $candidatas += Resolve-LmPath $prior.programa }
+    elseif (Get-LmItem $program) { $candidatas += $program }
+    if ($registrado) { $candidatas += Resolve-LmPath $registrado }
+    if ($servicio) {
+        if ($servicio.StartName -ine "NT SERVICE\$name" -or
+            $servicio.PathName -notmatch '^"([^"]+)\\servicio\.exe"\s+(\S+)\s+"([^"]+)"\s+"([^"]+)"$') {
+            throw "El servicio $name no identifica una instalación de este perfil."
+        }
+        $exeDir,$serviceName,$dir,$dataDir=$Matches[1],$Matches[2],$Matches[3],$Matches[4]
+        if ($serviceName -ine $name -or $exeDir -ine $dir -or (Resolve-LmPath $dataDir) -ine (Join-Path $homeDir 'datos')) {
+            throw "Las rutas del servicio $name no coinciden con el perfil. Programa: $dir. Datos: $dataDir."
+        }
+        $candidatas += Resolve-LmPath $dir
+    }
+    $destinos = @($candidatas | Sort-Object -Unique)
+    if ($destinos.Count -gt 1) { throw ("Las ubicaciones de $name no coinciden: "+($destinos -join ' / ')) }
+    if ($destinos.Count) {
+        $program = $destinos[0]
+        $programBase = Split-Path -Parent $program
+        if ((Split-Path -Parent $programBase) -ine $programFiles) { throw "Destino fuera de las carpetas de programa de Windows: $program" }
+        if ($registrado -and !$servicio -and !$prior.programa -and (Split-Path -Leaf $program) -ine $prior.carpeta) {
+            throw "El registro indica $registrado y el perfil indica $($prior.carpeta). Revisá qué instalación corresponde."
+        }
+    }
+    return $program
+}
+
 function Assert-LmDisjoint([string[]] $Paths) {
     for ($i = 0; $i -lt $Paths.Count; $i++) {
         for ($j = $i + 1; $j -lt $Paths.Count; $j++) {

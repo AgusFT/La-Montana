@@ -34,7 +34,7 @@ public class DisponibilidadSucursalService {
     public Disponibilidad cambiar(UUID codigo,DisponibilidadSucursalController.Cambiar in,String correo) {
         configuracion.bloquear();long actor=administrador(correo);
         if(in.operacion()==null||in.version()==null||in.version()<0||in.estado()==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Indicá operación, versión y estado de atención.");
-        var ids=jdbc.query("SELECT id_sucursal FROM lamontana.sucursal WHERE codigo_publico=?",(r,n)->r.getLong(1),codigo);
+        var ids=jdbc.query("SELECT id_sucursal FROM lamontana.sucursal WHERE codigo_publico=? AND eliminada_en IS NULL",(r,n)->r.getLong(1),codigo);
         if(ids.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"La sucursal no existe.");
         long id=ids.get(0);String hash=configuracion.huella(List.of(codigo,in));
         var prev=jdbc.query("SELECT id_sucursal,id_actor,huella FROM lamontana.evento_disponibilidad_sucursal WHERE id_operacion=?",(r,n)->new Anterior(r.getLong(1),r.getLong(2),r.getString(3)),in.operacion());

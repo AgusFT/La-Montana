@@ -20,7 +20,7 @@
  * - [public] List<Sucursal> sucursales()
  * - [public] UUID crearSucursal(NuevaSucursal in, String actor)
  * - [public] Sucursal actualizarSucursal(UUID codigo, EdicionSucursal in, String actor)
- * - [public] void eliminarSucursal(UUID codigo, long version, String actor): baja lógica.
+ * - [public] void eliminarSucursal(UUID codigo, long version, String huella, String actor): baja definitiva con revisión de vínculos.
  * - [private] void validarDesactivacion(UUID codigo)
  * - [public] List<Empleado> empleados()
  * - [public] UUID crearEmpleado(NuevoEmpleado in, String actor)
@@ -92,7 +92,7 @@ public class OrganizacionService {
     }
 
     public List<Sucursal> sucursales() {
-        return jdbc.query("SELECT * FROM lamontana.sucursal ORDER BY nombre,codigo", this::sucursal);
+        return jdbc.query("SELECT * FROM lamontana.sucursal WHERE eliminada_en IS NULL ORDER BY nombre,codigo", this::sucursal);
     }
 
     @Transactional
@@ -139,15 +139,78 @@ public class OrganizacionService {
         return buscarSucursal(codigo);
     }
 
+    public record Vinculo(String grupo,String nombre,String destino,boolean bloquea,String revision) {}
+    public record Impacto(long version,String huella,List<Vinculo> vinculos) {}
+
     @Transactional
-    public void eliminarSucursal(UUID codigo, long version, String actor) {
+    public Impacto impactoBaja(UUID codigo,String actor) {
         bloquearOrganizacion();
-        Sucursal actual = buscarSucursal(codigo);
-        if (actual.version() != version) throw desactualizado();
-        if ("DESACTIVADA".equals(actual.estado())) throw error(HttpStatus.CONFLICT, "La sucursal ya está desactivada.");
+        exigirAdministrador(actor,false);
+        return impacto(buscarSucursal(codigo));
+    }
+
+    private Impacto impacto(Sucursal sucursal) {
+        var vinculos=jdbc.query("""
+            SELECT grupo,nombre,destino,bloquea,revision FROM lamontana.vinculo_baja_sucursal
+            WHERE id_sucursal=(SELECT id_sucursal FROM lamontana.sucursal WHERE codigo_publico=?)
+            ORDER BY grupo,nombre,destino,bloquea,revision
+            """,(r,n)->new Vinculo(r.getString(1),r.getString(2),r.getString(3),r.getBoolean(4),r.getString(5)),sucursal.codigoPublico());
+        String huella=UUID.nameUUIDFromBytes((sucursal.codigoPublico()+"/"+sucursal.version()+"/"+vinculos)
+            .getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+        return new Impacto(sucursal.version(),huella,vinculos);
+    }
+
+    @Transactional
+    public void eliminarSucursal(UUID codigo,long version,String huella,String actor) {
+        bloquearOrganizacion();
+        exigirAdministrador(actor,false);
+        var actual=buscarSucursal(codigo);
+        if (actual.version()!=version) throw desactualizado();
         validarDesactivacion(codigo);
-        jdbc.update("UPDATE lamontana.sucursal SET estado='DESACTIVADA',propuesta_matriz=false,fecha_desactivacion=now(),version=version+1 WHERE codigo_publico=?", codigo);
-        auditar(actor, "BAJA_SUCURSAL", codigo, actual.version()+1);
+        var impacto=impacto(actual);
+        if (!impacto.huella().equals(huella)) throw error(HttpStatus.CONFLICT,"Revisá nuevamente los vínculos de la sucursal antes de confirmar.");
+        if (impacto.vinculos().stream().anyMatch(Vinculo::bloquea))
+            throw error(HttpStatus.CONFLICT,"Resolvé los pedidos y asignaciones pendientes que aparecen en el detalle.");
+
+        long id=jdbc.queryForObject("SELECT id_sucursal FROM lamontana.sucursal WHERE codigo_publico=?",Long.class,codigo);
+        jdbc.update("UPDATE lamontana.usuario SET version=version+1 WHERE id_usuario IN (SELECT id_usuario FROM lamontana.usuario_sucursal WHERE id_sucursal=? AND activa)",id);
+        jdbc.update("UPDATE lamontana.usuario_sucursal SET activa=false,fecha_hasta=now() WHERE id_sucursal=? AND activa",id);
+        jdbc.update("DELETE FROM lamontana.sucursal_responsable WHERE id_sucursal=?",id);
+        jdbc.update("DELETE FROM lamontana.disponibilidad_sucursal WHERE id_sucursal=?",id);
+        jdbc.update("DELETE FROM lamontana.sucursal_horario_atencion WHERE id_sucursal=?",id);
+        retirarConfiguracionDeBorrador(id);
+        jdbc.update("""
+            WITH nuevas AS (
+                INSERT INTO lamontana.version_red_punto(id_punto_entrega,version,definicion,id_actor,id_operacion,huella)
+                SELECT a.id_punto_entrega,v.version+1,jsonb_set(v.definicion,'{sucursales}',
+                    (SELECT coalesce(jsonb_agg(r ORDER BY posicion),'[]') FROM jsonb_array_elements(v.definicion->'sucursales')
+                     WITH ORDINALITY AS rutas(r,posicion) WHERE r->>'sucursal'<>?)),?,gen_random_uuid(),?
+                FROM lamontana.red_punto_actual a JOIN lamontana.version_red_punto v USING(id_version_red_punto)
+                WHERE (v.definicion->'sucursales') @> jsonb_build_array(jsonb_build_object('sucursal',?::text))
+                RETURNING id_punto_entrega,id_version_red_punto)
+            UPDATE lamontana.red_punto_actual a SET id_version_red_punto=n.id_version_red_punto
+            FROM nuevas n WHERE n.id_punto_entrega=a.id_punto_entrega
+            """,codigo.toString(),idUsuario(actor),huella,codigo.toString());
+        jdbc.update("""
+            UPDATE lamontana.sucursal SET estado='DESACTIVADA',eliminada_en=now(),propuesta_matriz=false,
+                fecha_desactivacion=coalesce(fecha_desactivacion,now()),version=version+1 WHERE id_sucursal=?
+            """,id);
+        auditar(actor,"ELIMINACION_SUCURSAL",codigo,version+1);
+    }
+
+    private void retirarConfiguracionDeBorrador(long id) {
+        String borrador=" AND id_configuracion_version IN (SELECT id_configuracion_version FROM lamontana.configuracion_version WHERE estado='EN_PREPARACION')";
+        int cambios=jdbc.update("UPDATE lamontana.configuracion_impresora SET id_sucursal_ubicacion=NULL WHERE id_sucursal_ubicacion=?"+borrador,id);
+        cambios+=jdbc.update("UPDATE lamontana.configuracion_entrega SET id_sucursal_matriz=NULL,matriz_confirmada=false WHERE id_sucursal_matriz=?"+borrador,id);
+        cambios+=jdbc.update("DELETE FROM lamontana.franja_entrega WHERE id_configuracion_punto_entrega IN (SELECT id_configuracion_punto_entrega FROM lamontana.configuracion_punto_entrega WHERE id_sucursal=?"+borrador+")",id);
+        cambios+=jdbc.update("DELETE FROM lamontana.configuracion_punto_entrega WHERE id_sucursal=?"+borrador,id);
+        cambios+=jdbc.update("DELETE FROM lamontana.configuracion_horario_sucursal WHERE id_sucursal=?"+borrador,id);
+        cambios+=jdbc.update("DELETE FROM lamontana.sucursal_servicio WHERE id_sucursal=?"+borrador,id);
+        // El borrador inicial conserva la versión 1 hasta que se elige su modelo.
+        if (cambios>0) jdbc.update("""
+            UPDATE lamontana.configuracion_version SET version=CASE WHEN modelo IS NULL THEN version ELSE version+1 END,
+                fecha_actualizacion=clock_timestamp() WHERE estado='EN_PREPARACION'
+            """);
     }
 
     private void validarDesactivacion(UUID codigo) {
@@ -179,25 +242,30 @@ public class OrganizacionService {
 
     public List<Empleado> empleados() {
         return jdbc.query("""
-                SELECT u.* FROM lamontana.usuario u JOIN lamontana.rol r USING(id_rol)
-                WHERE r.codigo='EMPLEADO' AND NOT EXISTS(SELECT 1 FROM lamontana.cuenta_punto cp WHERE cp.id_usuario=u.id_usuario) ORDER BY u.apellido,u.nombre,u.codigo_publico
+                SELECT u.*,r.codigo AS rol FROM lamontana.usuario u JOIN lamontana.rol r USING(id_rol)
+                WHERE u.eliminado_en IS NULL AND r.codigo='EMPLEADO' AND NOT EXISTS(SELECT 1 FROM lamontana.cuenta_punto cp WHERE cp.id_usuario=u.id_usuario) ORDER BY u.apellido,u.nombre,u.codigo_publico
                 """, this::empleado);
     }
 
     @Transactional
     public UUID crearEmpleado(NuevoEmpleado in, String actor) {
-        bloquearOrganizacion(); validarAsignaciones(in.sucursales(), in.permisos(), "ACTIVO", List.of());validarEncargado(Boolean.TRUE.equals(in.encargadoSucursal()),"ACTIVO",in.sucursales());
+        bloquearOrganizacion();
+        boolean admin = "ADMIN_ADMIN".equals(in.rol());
+        boolean local=Boolean.TRUE.equals(in.correoLocal());
+        exigirAdministrador(actor,admin);
+        if (admin && local) throw error(HttpStatus.BAD_REQUEST,"El administrador necesita un correo real.");
+        validarPersonal(admin,in.sucursales(),in.permisos(),"ACTIVO",List.of(),Boolean.TRUE.equals(in.encargadoSucursal()),Boolean.TRUE.equals(in.repartidor()));
         UUID codigo = UUID.randomUUID();
         var ids = jdbc.query("""
-                INSERT INTO lamontana.usuario(codigo_publico,id_rol,correo,hash_contrasena,nombre,apellido,estado,debe_cambiar_contrasena)
-                VALUES (?,(SELECT id_rol FROM lamontana.rol WHERE codigo='EMPLEADO'),?,?,?,?,'ACTIVO',true)
+                INSERT INTO lamontana.usuario(codigo_publico,id_rol,correo,hash_contrasena,nombre,apellido,estado,debe_cambiar_contrasena,correo_local)
+                VALUES (?,(SELECT id_rol FROM lamontana.rol WHERE codigo=?),?,?,?,?,'ACTIVO',?,?)
                 ON CONFLICT DO NOTHING RETURNING id_usuario
-                """, (rs,row)->rs.getLong(1), codigo, correo(in.correo()), encoder.encode(in.contrasena()), in.nombre().strip(), in.apellido().strip());
+                """, (rs,row)->rs.getLong(1), codigo, admin?"ADMIN_ADMIN":"EMPLEADO", correo(in.correo()), encoder.encode(in.contrasena()), in.nombre().strip(), in.apellido().strip(), !local,local);
         if (ids.isEmpty()) throw error(HttpStatus.CONFLICT, "Ya existe una cuenta con ese correo.");
         asignar(ids.get(0), in.sucursales(), in.permisos(), actor);
         actualizarRepartidor(ids.get(0), Boolean.TRUE.equals(in.repartidor()), true);
         actualizarEncargado(ids.get(0),Boolean.TRUE.equals(in.encargadoSucursal()),in.sucursales(),actor);
-        auditar(actor, "ALTA_EMPLEADO", codigo, 0);
+        auditar(actor, admin?"ALTA_ADMINISTRADOR":"ALTA_EMPLEADO", codigo, 0);
         return codigo;
     }
 
@@ -206,10 +274,11 @@ public class OrganizacionService {
         bloquearOrganizacion();
         Empleado actual = buscarEmpleado(codigo);
         if (actual.version() != in.version()) throw desactualizado();
-        validarAsignaciones(in.sucursales(), in.permisos(), in.estado(), actual.sucursales());
+        boolean admin = "ADMIN_ADMIN".equals(actual.rol());
+        exigirAdministrador(actor,admin);
         boolean encargado = in.encargadoSucursal() == null ? actual.encargadoSucursal() : in.encargadoSucursal();
         boolean repartidor = in.repartidor() == null ? actual.repartidor() : in.repartidor();
-        validarEncargado(encargado,in.estado(),in.sucursales());
+        validarPersonal(admin,in.sucursales(),in.permisos(),in.estado(),actual.sucursales(),encargado,repartidor);
         Long id = idUsuario(actual.correo());
         jdbc.update("""
                 UPDATE lamontana.usuario SET nombre=?,apellido=?,correo=?,estado=?,version=version+1,
@@ -224,8 +293,64 @@ public class OrganizacionService {
             credenciales.revocar(id);
             jdbc.update("DELETE FROM lamontana.sesion_http WHERE principal_name=?", actual.correo());
         }
-        auditar(actor, "EDICION_EMPLEADO", codigo, actual.version()+1);
+        auditar(actor, admin?"EDICION_ADMINISTRADOR":"EDICION_EMPLEADO", codigo, actual.version()+1);
         return buscarEmpleado(codigo);
+    }
+
+    private void validarPersonal(boolean admin,List<UUID> sucursales,List<String> permisos,String estado,List<UUID> anteriores,boolean encargado,boolean repartidor) {
+        if (admin) {
+            if (!sucursales.isEmpty() || !permisos.isEmpty() || encargado || repartidor)
+                throw error(HttpStatus.BAD_REQUEST,"El administrador tiene alcance general y no recibe asignaciones de empleado.");
+            return;
+        }
+        validarAsignaciones(sucursales,permisos,estado,anteriores);
+        validarEncargado(encargado,estado,sucursales);
+    }
+
+    private void exigirAdministrador(String actor,boolean propietario) {
+        var permitido=jdbc.queryForObject("""
+            SELECT EXISTS(SELECT 1 FROM lamontana.usuario u JOIN lamontana.rol r USING(id_rol)
+            WHERE u.correo=? AND u.estado='ACTIVO' AND r.activo AND r.codigo='ADMIN_ADMIN'
+              AND NOT u.es_soporte AND (NOT ? OR u.es_administrador_propietario))
+            """,Boolean.class,actor,propietario);
+        if (!Boolean.TRUE.equals(permitido)) throw error(HttpStatus.FORBIDDEN,propietario
+            ? "Solo el propietario puede gestionar administradores." : "Se requiere un administrador de la imprenta.");
+    }
+
+    public List<Empleado> administradores(String actor) {
+        exigirAdministrador(actor,true);
+        return jdbc.query("""
+            SELECT u.*,r.codigo AS rol FROM lamontana.usuario u JOIN lamontana.rol r USING(id_rol)
+            WHERE r.codigo='ADMIN_ADMIN' AND NOT u.es_soporte AND NOT u.es_administrador_propietario
+              AND u.eliminado_en IS NULL ORDER BY u.apellido,u.nombre,u.codigo_publico
+            """,this::empleado);
+    }
+
+    @Transactional
+    public void eliminarCuenta(UUID codigo,long version,String actor) {
+        bloquearOrganizacion();
+        var cuenta=buscarEmpleado(codigo);
+        exigirAdministrador(actor,"ADMIN_ADMIN".equals(cuenta.rol()));
+        if (cuenta.version()!=version) throw desactualizado();
+        if (!"DESACTIVADO".equals(cuenta.estado())) throw error(HttpStatus.CONFLICT,"Primero desactivá la cuenta.");
+        long id=idUsuario(cuenta.correo());
+        asignar(id,List.of(),List.of(),actor);
+        jdbc.update("UPDATE lamontana.usuario SET eliminado_en=now(),version=version+1 WHERE id_usuario=?",id);
+        credenciales.revocar(id);
+        jdbc.update("DELETE FROM lamontana.sesion_http WHERE principal_name=?",cuenta.correo());
+        auditar(actor,"ELIMINACION_CUENTA",codigo,version+1);
+    }
+
+    @Transactional
+    public void cambiarClaveLocal(UUID codigo,ClaveLocal datos,String actor) {
+        bloquearOrganizacion();
+        exigirAdministrador(actor,false);
+        var cuenta=buscarEmpleado(codigo);
+        if (!cuenta.correoLocal() || !"ACTIVO".equals(cuenta.estado()))
+            throw error(HttpStatus.CONFLICT,"La cuenta debe ser un empleado activo con correo de prueba local.");
+        if (cuenta.version()!=datos.version()) throw desactualizado();
+        credenciales.reemplazarClaveLocal(cuenta.correo(),datos.contrasena());
+        auditar(actor,"CAMBIO_CLAVE_LOCAL",codigo,cuenta.version()+1);
     }
 
     public Contexto contexto(String actor) {
@@ -335,18 +460,18 @@ public class OrganizacionService {
     private List<String> permisosDisponibles() { return jdbc.queryForList("SELECT codigo FROM lamontana.permiso WHERE activo ORDER BY codigo", String.class); }
     private Long idUsuario(String correo) { return jdbc.queryForObject("SELECT id_usuario FROM lamontana.usuario WHERE correo=?", Long.class, correo); }
     private Empleado buscarEmpleado(UUID codigo) {
-        return jdbc.query("SELECT u.* FROM lamontana.usuario u JOIN lamontana.rol r USING(id_rol) WHERE u.codigo_publico=? AND r.codigo='EMPLEADO' AND NOT EXISTS(SELECT 1 FROM lamontana.cuenta_punto cp WHERE cp.id_usuario=u.id_usuario)", this::empleado, codigo)
+        return jdbc.query("SELECT u.*,r.codigo AS rol FROM lamontana.usuario u JOIN lamontana.rol r USING(id_rol) WHERE u.codigo_publico=? AND u.eliminado_en IS NULL AND NOT u.es_soporte AND NOT u.es_administrador_propietario AND r.codigo IN ('EMPLEADO','ADMIN_ADMIN') AND NOT EXISTS(SELECT 1 FROM lamontana.cuenta_punto cp WHERE cp.id_usuario=u.id_usuario)", this::empleado, codigo)
                 .stream().findFirst().orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Empleado inexistente."));
     }
     private Sucursal buscarSucursal(UUID codigo) {
-        return jdbc.query("SELECT * FROM lamontana.sucursal WHERE codigo_publico=?", this::sucursal, codigo)
+        return jdbc.query("SELECT * FROM lamontana.sucursal WHERE codigo_publico=? AND eliminada_en IS NULL", this::sucursal, codigo)
                 .stream().findFirst().orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Sucursal inexistente."));
     }
     private Empleado empleado(ResultSet rs, int row) throws SQLException {
         long id = rs.getLong("id_usuario");
         boolean repartidor=Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.cuenta_repartidor WHERE id_usuario=? AND activa)",Boolean.class,id));
         boolean encargado=Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.sucursal_responsable WHERE id_usuario=?)",Boolean.class,id));
-        return new Empleado(rs.getObject("codigo_publico", UUID.class), rs.getString("nombre"), rs.getString("apellido"), rs.getString("correo"), rs.getString("estado"), rs.getLong("version"), asignaciones(id), permisos(id), repartidor,encargado);
+        return new Empleado(rs.getObject("codigo_publico", UUID.class), rs.getString("nombre"), rs.getString("apellido"), rs.getString("correo"), rs.getString("estado"), rs.getLong("version"), asignaciones(id), permisos(id), repartidor,encargado,rs.getString("rol"),rs.getBoolean("correo_local"));
     }
     private Sucursal sucursal(ResultSet rs, int row) throws SQLException {
         boolean pausada=Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.disponibilidad_sucursal WHERE id_sucursal=? AND estado='PAUSADA')",Boolean.class,rs.getLong("id_sucursal")));

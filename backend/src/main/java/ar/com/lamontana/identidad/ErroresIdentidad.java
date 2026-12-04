@@ -51,8 +51,13 @@ public class ErroresIdentidad {
         return ResponseEntity.status(409).body(Map.of("mensaje", "Los datos entran en conflicto con un registro existente. Revisá el correo o el código."));
     }
     @ExceptionHandler(CorreoService.CorreoNoDisponible.class)
-    ResponseEntity<Map<String,String>> correo(CorreoService.CorreoNoDisponible ex) {
-        return ResponseEntity.status(503).body(Map.of("mensaje", "No pudimos enviar el correo. Volvé a intentar cuando el servicio de correo esté disponible."));
+    ResponseEntity<Map<String,String>> correo(CorreoService.CorreoNoDisponible ex,jakarta.servlet.http.HttpServletRequest request) {
+        boolean admin=request.isUserInRole("ADMIN_ADMIN") || request.getServletPath().startsWith("/api/instalador/");
+        String ayuda=admin ? (ex.sinConfigurar
+            ? "Abrí Mantenimiento → Configurar red y correo. Guardá el servidor, remitente y credenciales. Después elegí Comprobar publicación y correo."
+            : "Revisá servidor, puerto, cifrado y credenciales en Mantenimiento → Configurar red y correo y comprobá el envío.")
+            : "Contactá a la imprenta para que revise el correo.";
+        return ResponseEntity.status(503).body(Map.of("codigo",ex.sinConfigurar ? "SMTP_SIN_CONFIGURAR" : "SMTP_ENVIO_FALLIDO", "mensaje",ex.getMessage()+" "+ayuda));
     }
     @ExceptionHandler(ResponseStatusException.class)
     ResponseEntity<Map<String, String>> estado(ResponseStatusException ex) {

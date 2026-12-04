@@ -53,6 +53,8 @@ const week = (branch?: Branch): BranchDay[] => weekDays.map((_, i) => branch?.ho
 export function BranchForm({ branch, locations }: { branch?: Branch; locations: BranchLocation[] | null }) {
   const guide=useInstallation();
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(""), [saved, setSaved] = useState(false);
+  type Impacto={version:number;huella:string;vinculos:{grupo:string;nombre:string;destino:string;bloquea:boolean;revision:string}[]};
+  const [impacto,setImpacto]=useState<Impacto|null>(null),[manual,setManual]=useState(false);
   const [confirmDelete,setConfirmDelete]=useState(false),[deleteCode,setDeleteCode]=useState(""),[deleting,setDeleting]=useState(false),[deleteMessage,setDeleteMessage]=useState("");
   const [province, setProvince] = useState(() => locations?.find(p => [p.provincia, ...p.alias].some(a => normalize(a) === normalize(branch?.provincia ?? "")))?.provincia ?? "");
   const [locality, setLocality] = useState(branch?.localidad ?? ""), [hours, setHours] = useState(() => week(branch));
@@ -96,13 +98,24 @@ export function BranchForm({ branch, locations }: { branch?: Branch; locations: 
     } catch (error) { setMessage(error instanceof Error ? error.message : "No pudimos guardar la sucursal."); }
     finally { setBusy(false); }
   }
+  async function consultarImpacto() {
+    if(!branch)return;
+    setDeleting(true);setDeleteMessage("");setImpacto(null);setConfirmDelete(true);setDeleteCode("");
+    try {
+      const response=await fetch("/api/admin/sucursales/"+branch.codigoPublico+"/eliminar",{cache:"no-store"});
+      const data=await response.json();
+      if(!response.ok) throw new Error(data.mensaje||"No pudimos consultar los vínculos.");
+      setImpacto(data);
+    } catch(error){setDeleteMessage(error instanceof Error?error.message:"No pudimos consultar la sucursal.");}
+    finally{setDeleting(false);}
+  }
   async function remove(){
-    if(!branch||busy||deleting||deleteCode.trim()!==branch.codigo)return;
+    if(!branch||!impacto||busy||deleting||deleteCode.trim()!==branch.codigo)return;
     setDeleting(true);setDeleteMessage("");
     try{
-      await secureMutation(`/api/admin/sucursales/${branch.codigoPublico}/eliminar`,JSON.stringify({version:branch.version}),"application/json");
+      await secureMutation(`/api/admin/sucursales/${branch.codigoPublico}/eliminar`,JSON.stringify({version:impacto.version,huella:impacto.huella}),"application/json");
       setConfirmDelete(false);router.refresh();
-    }catch(error){setDeleteMessage(error instanceof Error?error.message:"No pudimos eliminar la sucursal.");}
+    }catch(error){await consultarImpacto();setDeleteMessage(error instanceof Error?error.message:"No pudimos eliminar la sucursal.");}
     finally{setDeleting(false);}
   }
   function field([key, label, maxLength]: typeof fields[number]) {
@@ -151,9 +164,27 @@ export function BranchForm({ branch, locations }: { branch?: Branch; locations: 
     {message && <p className="form-message error-message" role="alert">{message}</p>}
     {saved && <SaveNotice>{guide.enabled&&!guide.data?.activa?"Sucursal guardada con su horario de atención. Podés continuar con el catálogo base desde la guía de instalación.":"Sucursal guardada con su horario de atención. Podés reutilizarlo en el configurador."}</SaveNotice>}
     <button className="refresh" disabled={busy || deleting || !locations}>{busy ? "Guardando…" : branch ? "Guardar sucursal" : "Crear sucursal"}</button>
-    {branch&&<section className="branch-delete" aria-label="Eliminar sucursal"><h3>Eliminar sucursal</h3><p className="empty-note">La sucursal quedará desactivada. Se conservan su ficha, horarios, empleados, impresoras y actividad histórica en la base de datos. No estará disponible para nuevos trabajos. Si un empleado activo quedaría sin sucursal, primero deberás reasignarlo.</p>
-      {branch.estado==="DESACTIVADA"?<p className="empty-note">Esta sucursal ya está desactivada. Podés volver a activarla desde el campo Estado.</p>:!confirmDelete?<button type="button" className="admin-button branch-delete-button" disabled={busy} onClick={()=>{setConfirmDelete(true);setDeleteCode("");setDeleteMessage("");}}>Eliminar sucursal…</button>:<div className="branch-delete-confirm"><label>Escribí el código <strong>{branch.codigo}</strong> para confirmar la desactivación<input value={deleteCode} onChange={event=>setDeleteCode(event.target.value)} onKeyDown={event=>{if(event.key==="Enter")event.preventDefault();}} autoComplete="off" /></label><div><button type="button" className="admin-button secondary" disabled={deleting} onClick={()=>{setConfirmDelete(false);setDeleteMessage("");}}>Cancelar</button><button type="button" className="admin-button branch-delete-button" disabled={deleting||busy||deleteCode.trim()!==branch.codigo} onClick={()=>void remove()}>{deleting?"Desactivando…":"Confirmar baja lógica"}</button></div></div>}
-      {deleteMessage&&<p className="form-message error-message" role="alert">{deleteMessage}</p>}
+    {branch && <section className="branch-delete" aria-label="Eliminar sucursal">
+      {!confirmDelete ? <button type="button" className="admin-button branch-delete-button" disabled={busy} onClick={()=>{setManual(false);void consultarImpacto();}}>Eliminar sucursal…</button> :
+        <div className="branch-delete-confirm" role="group" aria-label="Confirmar eliminación">
+          <h3>Eliminar {branch.nombre}</h3><p>Se conservarán los pedidos históricos, los cobros y los movimientos de caja.</p>
+          {impacto && <>
+            {impacto.vinculos.length===0 ? <p>La sucursal no tiene vínculos pendientes.</p> :
+              Array.from(new Set(impacto.vinculos.map(v=>v.grupo))).map(grupo=>{
+                const filas=impacto.vinculos.filter(v=>v.grupo===grupo);
+                return <section key={grupo}><h4>{grupo} ({filas.length})</h4><ul>{filas.map((v,i)=><li key={i}>
+                  {manual?<a href={v.destino} target="_blank" rel="noreferrer">{v.nombre} · Abrir gestión</a>:v.nombre}
+                  {v.bloquea && (grupo==="Personal"?" · Reasigná o desactivá al empleado.":grupo==="Casa matriz"?" · Elegí otra matriz o cancelá la programación.":" · Resolvé el pedido antes de continuar.")}
+                </li>)}</ul></section>;})}
+            {!!impacto.vinculos.length && <button type="button" className="admin-button secondary" onClick={()=>setManual(true)}>Desvincular manualmente</button>}
+            <label>Escribí el código <strong>{branch.codigo}</strong> para confirmar<input value={deleteCode} onChange={e=>setDeleteCode(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")e.preventDefault();}} autoComplete="off"/></label>
+            <button type="button" className="admin-button branch-delete-button" disabled={deleting||busy||deleteCode.trim()!==branch.codigo||impacto.vinculos.some(v=>v.bloquea)} onClick={()=>void remove()}>
+              {impacto.vinculos.length?"Eliminar sucursal y quitar vínculos":"Eliminar sucursal"}</button>
+          </>}
+          <button type="button" className="admin-button secondary" disabled={deleting} onClick={()=>void consultarImpacto()}>{deleting?"Consultando…":"Volver a consultar vínculos"}</button>
+          <button type="button" className="admin-button secondary" disabled={deleting} onClick={()=>{setConfirmDelete(false);setDeleteMessage("");}}>Cancelar</button>
+        </div>}
+      {deleteMessage && <p role="alert">{deleteMessage}</p>}
     </section>}
   </form>;
 }

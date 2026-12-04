@@ -49,8 +49,8 @@ export async function getBranches(): Promise<Branch[] | null> {
   const data = await getResource("admin/sucursales");
   return Array.isArray(data) && data.every(isBranch) ? data : null;
 }
-export async function getEmployees(): Promise<Employee[] | null> {
-  const data = await getResource("admin/empleados");
+export async function getEmployees(tipo: "empleados"|"administradores" = "empleados"): Promise<Employee[] | null> {
+  const data = await getResource("admin/"+tipo);
   return Array.isArray(data) && data.every(isEmployee) ? data : null;
 }
 export async function getOperationContext(): Promise<OperationContext | null> {

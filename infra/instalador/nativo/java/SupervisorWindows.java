@@ -240,6 +240,7 @@ public final class SupervisorWindows {
         env.put("CLAMAV_PORT", Integer.toString(config.clam()));
         env.put("FILES_DIR", Files.createDirectories(datos.resolve("archivos")).toString());
         env.put("WEB_SOURCE_DIR", Files.createDirectories(datos.resolve("entrada")).toString());
+        env.put("LM_WEB_DIRECTORY_DLL",programa.resolve("entrada-web.dll").toString());
         env.put("WEB_SOURCE_HOST", env.get("WEB_SOURCE_DIR"));
         env.put("WEB_LIBRARY_DIR", Files.createDirectories(datos.resolve("imagenes-web")).toString());
         env.put("PDF_INSPECTOR_JAR", programa.resolve("backend.jar").toString());

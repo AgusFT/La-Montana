@@ -336,7 +336,10 @@ class CorreoIntegrationTest {
         solicitar(propietario, true); String anterior = smtp.recibir().token();
         envejecer("token_verificacion_correo");
         smtp.rechazar = true;
-        assertStatus(post(propietario, "/api/auth/correo/solicitar", Map.of()), 503);
+        var rechazado = post(propietario, "/api/auth/correo/solicitar", Map.of());
+        assertStatus(rechazado, 503);
+        assertThat(JSON.readTree(rechazado.body()).get("codigo").asString()).isEqualTo("SMTP_ENVIO_FALLIDO");
+        assertThat(JSON.readTree(rechazado.body()).get("mensaje").asString()).contains("Mantenimiento");
         assertThat(contar("token_verificacion_correo")).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT fecha_revocacion IS NULL FROM lamontana.token_verificacion_correo", Boolean.class)).isTrue();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.evento_acceso WHERE tipo='VERIFICACION_SOLICITADA'", Integer.class)).isEqualTo(1);

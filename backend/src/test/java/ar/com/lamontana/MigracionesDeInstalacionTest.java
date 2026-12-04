@@ -43,12 +43,50 @@ class MigracionesDeInstalacionTest {
                 assertThat(jdbc.queryForList("""
                     SELECT version::integer FROM lamontana.flyway_schema_history
                     WHERE version IS NOT NULL AND success ORDER BY installed_rank
-                    """, Integer.class)).containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1, 75).boxed().toList());
+                    """, Integer.class)).containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1, 77).boxed().toList());
                 for (String tabla : java.util.List.of("sucursal","usuario","impresora","punto_entrega","cuenta_punto",
                         "configuracion_version","cotizacion","pedido","pago","caja_movimiento","caja_arqueo","rendicion_punto","conexion_impresora_local","envio_impresion_local","evento_envio_impresion_local")) {
                     assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana." + tabla, Integer.class)).as(tabla).isZero();
                 }
             }
+        }
+    }
+
+    @Test void unaSucursalConPedidoQuedaProtegidaYConservaElPedidoFinalizadoYSuPago() throws Exception {
+        try (var pg = EmbeddedPostgres.builder().start()) {
+            var ds = pg.getPostgresDatabase();
+            preparar(ds, 43);
+            var db = new JdbcTemplate(ds);
+            db.execute(new ClassPathResource("migraciones/pedido-con-pago.sql").getContentAsString(StandardCharsets.UTF_8));
+            Flyway.configure().dataSource(ds).schemas("lamontana").defaultSchema("lamontana").load().migrate();
+            var tx = new org.springframework.transaction.support.TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(ds));
+            var organizacion = new ar.com.lamontana.organizacion.OrganizacionService(db, null, null);
+            String admin = "admin@example.test";
+            var sucursal = db.queryForObject("SELECT codigo_publico FROM lamontana.sucursal", java.util.UUID.class);
+            var impacto = organizacion.impactoBaja(sucursal, admin);
+            assertThat(impacto.vinculos()).anyMatch(v -> v.grupo().equals("Pedidos en curso") && v.bloquea());
+            assertThatThrownBy(() -> tx.executeWithoutResult(t -> organizacion.eliminarSucursal(sucursal, impacto.version(), impacto.huella(), admin)))
+                    .isInstanceOf(org.springframework.web.server.ResponseStatusException.class).hasMessageContaining("409");
+            tx.executeWithoutResult(t -> {
+                db.update("UPDATE lamontana.pedido SET estado='CANCELADO',finalizada_en=now(),version=version+1");
+                db.update("UPDATE lamontana.reserva_entrega SET estado='LIBERADA'");
+                db.update("""
+                        INSERT INTO lamontana.historial_estado_pedido(id_pedido,id_actor,id_operacion,huella,estado_destino,motivo,fecha,
+                            estado_origen,version_pedido,accion,mensaje_cliente,actor_nombre,actor_tipo)
+                        SELECT id_pedido,id_usuario_creador,gen_random_uuid(),repeat('b',64),'CANCELADO','A pedido del cliente',now(),
+                            'PENDIENTE_REVISION',version,'CANCELAR','A pedido del cliente','Admin Test','ADMIN_ADMIN' FROM lamontana.pedido
+                        """);
+            });
+            String historia = """
+                    SELECT p.codigo_publico,p.estado,p.total,s.nombre,g.importe,u.correo
+                    FROM lamontana.pedido_actual p JOIN lamontana.sucursal s USING(id_sucursal)
+                    JOIN lamontana.usuario u ON u.id_usuario=p.id_usuario_creador JOIN lamontana.pago g USING(id_cotizacion)
+                    """;
+            var antes = db.queryForMap(historia);
+            var confirmado = organizacion.impactoBaja(sucursal, admin);
+            tx.executeWithoutResult(t -> organizacion.eliminarSucursal(sucursal, confirmado.version(), confirmado.huella(), admin));
+            assertThat(db.queryForMap(historia)).isEqualTo(antes).containsEntry("estado","CANCELADO");
+            assertThat(db.queryForObject("SELECT eliminada_en IS NOT NULL FROM lamontana.sucursal", Boolean.class)).isTrue();
         }
     }
 
@@ -164,7 +202,7 @@ class MigracionesDeInstalacionTest {
                       SELECT id_usuario,'ACCESO','administracion',200 FROM lamontana.usuario WHERE es_soporte;
                     """);
             String consultaSoporte = """
-                    SELECT to_jsonb(e) AS entorno, (to_jsonb(s)-'soporte_sin_configurar'-'correo'-'alias_acceso') AS cuenta, (to_jsonb(p)-'soporte_sin_configurar'-'alias_acceso') AS propietario,
+                    SELECT to_jsonb(e) AS entorno, (to_jsonb(s)-'soporte_sin_configurar'-'correo'-'alias_acceso'-'eliminado_en'-'correo_local') AS cuenta, (to_jsonb(p)-'soporte_sin_configurar'-'alias_acceso'-'eliminado_en'-'correo_local') AS propietario,
                            (to_jsonb(a)-'ticket_yg') AS autorizacion, to_jsonb(h) AS evento, lamontana.soporte_habilitado(s.id_usuario) AS habilitado
                     FROM lamontana.entorno_instalacion e CROSS JOIN lamontana.autorizacion_soporte a
                     JOIN lamontana.usuario s ON s.id_usuario=a.id_usuario_soporte
@@ -177,6 +215,7 @@ class MigracionesDeInstalacionTest {
             assertThat(soporte.queryForMap(consultaSoporte)).isEqualTo(cuentas);
             assertThat(soporte.queryForObject("SELECT correo FROM lamontana.usuario WHERE es_soporte", String.class))
                     .isEqualTo("soporteyg@yg-soluciones.com");
+            assertThat(soporte.queryForObject("SELECT count(*) FROM lamontana.usuario WHERE correo_local OR eliminado_en IS NOT NULL", Integer.class)).isZero();
             assertThat(soporte.queryForList(HISTORIAL).subList(0, historialAnterior.size())).isEqualTo(historialAnterior);
             assertThat(soporte.queryForMap(consulta)).isEqualTo(operacionV45);
             for (var pg : java.util.List.of(remoto, v45)) {

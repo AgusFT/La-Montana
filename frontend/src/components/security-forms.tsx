@@ -119,7 +119,7 @@ export function RecoveryForms() {
   async function request(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    setBusy(true); setRequestError("");
+    setBusy(true); setRequestError(""); setSent(false);
     try { await send("/api/auth/recuperacion/solicitar", { correo: correo.trim() }); setSent(true); }
     catch (error) { setRequestError(errorMessage(error)); }
     finally { setBusy(false); }

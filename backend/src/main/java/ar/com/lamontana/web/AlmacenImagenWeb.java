@@ -50,6 +50,7 @@
 package ar.com.lamontana.web;
 
 import static ar.com.lamontana.web.PaginaWebService.error;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.*;
@@ -67,6 +68,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class AlmacenImagenWeb {
     static final int MAX_BYTES=10*1024*1024;
+    static final long MAX_PIXELES_LOGO=4_000_000;
+    static void validarLogo(long pixeles) {
+        if (pixeles>MAX_PIXELES_LOGO) throw error(HttpStatus.BAD_REQUEST,"Reducí la resolución del logotipo a 4 millones de píxeles o menos, por ejemplo 2000 × 2000.");
+    }
     static final long MAX_PIXELES=25_000_000;
     final Path entrada,biblioteca;
     final String rutaHost;
@@ -87,7 +92,7 @@ public class AlmacenImagenWeb {
             var dirs=new ArrayList<String>();var archivos=new ArrayList<ArchivoEntrada>();
             for(String nombre:nombres){String relativa=carpeta.isEmpty()?nombre:carpeta+"/"+nombre;
                 try{
-                    var attrs=abierta.directorio.getFileAttributeView(Path.of(nombre),BasicFileAttributeView.class,LinkOption.NOFOLLOW_LINKS).readAttributes();
+                    var attrs=abierta.atributos(Path.of(nombre));
                     if(attrs.isDirectory()){dirs.add(relativa);continue;}
                     if(!attrs.isRegularFile()){archivos.add(new ArchivoEntrada(relativa,nombre,0,null,"INVALIDA","No se admiten enlaces simbólicos ni archivos especiales."));continue;}
                     byte[] bytes=leer(relativa);String tipo=tipo(bytes);
@@ -98,29 +103,71 @@ public class AlmacenImagenWeb {
         }catch(IOException ex){return new Origen(rutaHost,carpeta,false,"No pudimos leer esta carpeta. Comprobá que exista dentro de la entrada autorizada y que el servidor pueda leerla.",List.of(),List.of(),false);}
     }
     private static final class Carpeta implements AutoCloseable {
-        final SecureDirectoryStream<Path> directorio;final List<DirectoryStream<Path>> abiertos;
-        Carpeta(SecureDirectoryStream<Path> directorio,List<DirectoryStream<Path>> abiertos){this.directorio=directorio;this.abiertos=abiertos;}
-        public void close()throws IOException{IOException error=null;for(int i=abiertos.size()-1;i>=0;i--)try{abiertos.get(i).close();}catch(IOException e){error=e;}if(error!=null)throw error;}
+        final Path ruta;
+        final DirectoryStream<Path> directorio;
+        final List<java.io.Closeable> abiertos;
+        Carpeta(Path ruta,DirectoryStream<Path> directorio,List<java.io.Closeable> abiertos) {
+            this.ruta=ruta;this.directorio=directorio;this.abiertos=abiertos;
+        }
+        BasicFileAttributes atributos(Path nombre) throws IOException {
+            if (directorio instanceof SecureDirectoryStream<Path> seguro)
+                return seguro.getFileAttributeView(nombre,BasicFileAttributeView.class,LinkOption.NOFOLLOW_LINKS).readAttributes();
+            return Files.readAttributes(ruta.resolve(nombre),BasicFileAttributes.class,LinkOption.NOFOLLOW_LINKS);
+        }
+        java.nio.channels.SeekableByteChannel abrirArchivo(Path nombre) throws IOException {
+            Set<OpenOption> opciones=Set.of(StandardOpenOption.READ,LinkOption.NOFOLLOW_LINKS);
+            if (directorio instanceof SecureDirectoryStream<Path> seguro) return seguro.newByteChannel(nombre,opciones);
+            return Files.newByteChannel(ruta.resolve(nombre),opciones);
+        }
+        public void close() throws IOException { cerrar(abiertos); }
+    }
+    private static void cerrar(List<java.io.Closeable> abiertos) throws IOException {
+        IOException error=null;
+        for (int i=abiertos.size()-1;i>=0;i--) try { abiertos.get(i).close(); } catch(IOException ex) {error=ex;}
+        if(error!=null)throw error;
     }
     private Carpeta abrirCarpeta(String relativa)throws IOException{
         PaginaWebService.validarCarpeta(relativa);
         if(!Files.isDirectory(entrada,LinkOption.NOFOLLOW_LINKS))throw new IOException("Entrada no disponible");
-        var abiertos=new ArrayList<DirectoryStream<Path>>();
-        try{
-            var root=Files.newDirectoryStream(entrada);abiertos.add(root);
-            if(!(root instanceof SecureDirectoryStream<Path> actual))throw new IOException("Se requiere lectura segura de directorios");
-            for(String parte:relativa.split("/"))if(!parte.isEmpty()){actual=actual.newDirectoryStream(Path.of(parte),LinkOption.NOFOLLOW_LINKS);abiertos.add(actual);}
-            return new Carpeta(actual,abiertos);
-        }catch(IOException|RuntimeException ex){for(var a:abiertos)try{a.close();}catch(IOException ignored){}throw ex;}
+        var abiertos=new ArrayList<java.io.Closeable>();
+        Path ruta=entrada;
+        try {
+            boolean windows=File.separatorChar=='\\';
+            if(windows) abiertos.add(new DirectorioWindows(ruta));
+            DirectoryStream<Path> actual=Files.newDirectoryStream(ruta);
+            abiertos.add(actual);
+            for(String parte:relativa.split("/")) {
+                if(parte.isEmpty()) continue;
+                var nombre=componente(parte);
+                ruta=ruta.resolve(nombre);
+                if(actual instanceof SecureDirectoryStream<Path> seguro) {
+                    actual=seguro.newDirectoryStream(nombre,LinkOption.NOFOLLOW_LINKS);
+                } else if(windows) {
+                    abiertos.add(new DirectorioWindows(ruta));
+                    actual=Files.newDirectoryStream(ruta);
+                } else throw new IOException("La plataforma no admite lectura segura de subcarpetas.");
+                abiertos.add(actual);
+            }
+            if(!windows && !(actual instanceof SecureDirectoryStream<Path>)) throw new IOException("Se requiere lectura segura.");
+            return new Carpeta(ruta,actual,abiertos);
+        } catch(IOException|RuntimeException ex){cerrar(abiertos);throw ex;}
     }
+    private static Path componente(String nombre) throws IOException {
+        if (File.separatorChar=='\\' && (nombre.matches("(?i)(CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\\..*)?")
+                || nombre.endsWith(".") || nombre.endsWith(" ") || nombre.contains(":")))
+            throw new IOException("Nombre incompatible con Windows.");
+        try { return Path.of(nombre); }
+        catch(InvalidPathException ex) { throw new IOException("Nombre de archivo no válido.",ex); }
+    }
+
     byte[] leer(String relativa){
         PaginaWebService.validarCarpeta(relativa);
         if(relativa.isBlank()||relativa.endsWith("/"))throw error(HttpStatus.BAD_REQUEST,"Elegí un archivo de imagen dentro de la carpeta autorizada.");
         int split=relativa.lastIndexOf('/');String carpeta=split<0?"":relativa.substring(0,split),nombre=relativa.substring(split+1);
         try(var abierta=abrirCarpeta(carpeta)){
-            var path=Path.of(nombre);var attrs=abierta.directorio.getFileAttributeView(path,BasicFileAttributeView.class,LinkOption.NOFOLLOW_LINKS).readAttributes();
+            var path=componente(nombre);var attrs=abierta.atributos(path);
             if(!attrs.isRegularFile()||attrs.size()<1||attrs.size()>MAX_BYTES)throw error(HttpStatus.BAD_REQUEST,"La entrada debe ser una imagen regular de hasta 10 MiB; no se admiten enlaces simbólicos.");
-            try(var channel=abierta.directorio.newByteChannel(path,Set.of(StandardOpenOption.READ,LinkOption.NOFOLLOW_LINKS));var stream=Channels.newInputStream(channel)){
+            try(var channel=abierta.abrirArchivo(path);var stream=Channels.newInputStream(channel)){
                 byte[] bytes=stream.readNBytes(MAX_BYTES+1);if(bytes.length<1||bytes.length>MAX_BYTES)throw error(HttpStatus.BAD_REQUEST,"La imagen supera el límite de 10 MiB.");return bytes;
             }
         }catch(IOException ex){throw error(HttpStatus.BAD_REQUEST,"No pudimos leer la imagen. Actualizá la carpeta y comprobá que el archivo siga disponible y tenga permiso de lectura.");}
@@ -138,14 +185,15 @@ public class AlmacenImagenWeb {
         return bytes;
     }
     /** One bounded decode at a time; dimensions are checked before allocating the pixel buffer. */
-    synchronized Normalizada normalizar(byte[] bytes){return decodificar(bytes,false);}
-    synchronized byte[] miniatura(byte[] bytes){return decodificar(bytes,true).miniatura();}
-    private Normalizada decodificar(byte[] bytes,boolean soloMiniatura){
+    synchronized Normalizada normalizar(byte[] bytes,boolean logo){return decodificar(bytes,false,logo);}
+    synchronized byte[] miniatura(byte[] bytes){return decodificar(bytes,true,false).miniatura();}
+    private Normalizada decodificar(byte[] bytes,boolean soloMiniatura,boolean logo){
         String tipo=tipo(bytes);if(tipo==null)throw error(HttpStatus.BAD_REQUEST,"El contenido no es una imagen JPEG, PNG o WebP válida.");
         try(var stream=new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))){
             var readers=ImageIO.getImageReaders(stream);if(!readers.hasNext())throw new IOException("Formato no reconocido");var reader=readers.next();
             try{
                 reader.setInput(stream,true,true);int ancho=reader.getWidth(0),alto=reader.getHeight(0);
+                if(logo) validarLogo((long)ancho*alto);
                 if(ancho<1||alto<1||(long)ancho*alto>MAX_PIXELES)throw error(HttpStatus.BAD_REQUEST,"La imagen supera el máximo de 25 millones de píxeles.");
                 var parametros=reader.getDefaultReadParam();int salto=soloMiniatura?Math.max(1,Math.max(ancho,alto)/480):1;parametros.setSourceSubsampling(salto,salto,0,0);
                 BufferedImage original=reader.read(0,parametros);if(original==null||original.getWidth()!=(ancho+salto-1)/salto||original.getHeight()!=(alto+salto-1)/salto)throw new IOException("Dimensiones inconsistentes");

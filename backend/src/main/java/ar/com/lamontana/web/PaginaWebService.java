@@ -132,6 +132,11 @@ public class PaginaWebService {
         version(actual,input.version());
         var contenido = completar(input.contenido(),actual.contenido());
         validarEstructura(contenido);
+        if (contenido.logo()!=null && !contenido.logo().equals(actual.contenido().logo())) {
+            var dimensiones=jdbc.queryForList("SELECT ancho::bigint*alto FROM lamontana.web_imagen WHERE codigo=?",Long.class,contenido.logo());
+            if (dimensiones.isEmpty()) throw error(HttpStatus.BAD_REQUEST,"Elegí un logotipo de la biblioteca.");
+            AlmacenImagenWeb.validarLogo(dimensiones.get(0));
+        }
         String carpeta = actor.puedeGestionarOrigen() && input.carpeta()!=null ? input.carpeta() : actual.carpeta();
         validarCarpeta(carpeta);
         jdbc.update("UPDATE lamontana.web_borrador SET version=version+1,contenido=?::jsonb,carpeta=?,id_actor=?,actualizada_en=clock_timestamp() WHERE unica",json.writeValueAsString(contenido),carpeta,actor.id());

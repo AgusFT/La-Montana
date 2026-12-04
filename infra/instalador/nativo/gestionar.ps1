@@ -66,11 +66,16 @@ function Test-Agreement($Location,$Id,$Hash) {
 }
 
 function Get-ProfileState($Profile,$Hash) {
-    $base = Resolve-LmPath (Join-Path $env:ProgramData 'LaMontana-Comercial')
+    $base = Resolve-LmPath (Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'LaMontana-Comercial')
     $homeDir = Resolve-LmPath (Join-Path $base $Profile)
     $saved = Join-Path $homeDir 'instalacion.json'
     $agreement = Join-Path $homeDir 'licencias'
-    $programBase = Resolve-LmPath (Join-Path $env:ProgramFiles 'La Montana Comercial')
+    $programFiles = Resolve-LmPath ([Environment]::GetFolderPath('ProgramFiles'))
+    $programBase = Resolve-LmPath (Join-Path $programFiles 'La Montana Comercial')
+    $registry = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\LaMontanaNativa-$Profile"
+    $registrado = (Get-ItemProperty -LiteralPath $registry -Name InstallLocation -ErrorAction SilentlyContinue).InstallLocation
+    $name = "LaMontana-$Profile"
+    $servicio = Get-CimInstance Win32_Service -Filter "Name='$name'" -ErrorAction Stop
     $prior = $program = $null
     $code = 10
     $sameAgreement = $false
@@ -78,14 +83,17 @@ function Get-ProfileState($Profile,$Hash) {
     if (Get-LmItem $saved) {
         $prior = [IO.File]::ReadAllText($saved) | ConvertFrom-Json
         if (!$prior.id) { throw 'No se pudo identificar la instalación anterior.' }
-        Assert-LmComponent $prior.carpeta
-        $program = Resolve-LmPath (Join-Path $programBase $prior.carpeta)
+        $program = Resolve-LmProgram $programFiles $programBase $homeDir $name $prior $registrado $servicio
+        $programBase = Split-Path -Parent $program
         $complete = $prior.version -and (Get-LmItem "$program\inventario.sha256")
         $sameAgreement = Test-Agreement $agreement $prior.id $Hash
         # Códigos de consulta para las páginas de perfil y licencia de NSIS.
         if ($complete) { $code = if ($sameAgreement) { 11 } else { 12 } } else {
             $code = if ($sameAgreement) { 13 } else { 14 }
         }
+    }
+    if (!$prior -and ($registrado -or $servicio)) {
+        throw "Windows registra una instalación $Profile pero falta la ficha en $saved. Ubicación registrada: $registrado. Servicio: $($servicio.PathName)"
     }
     return @{Base=$base;Home=$homeDir;Saved=$saved;Agreement=$agreement;ProgramBase=$programBase;Program=$program;
         Prior=$prior;Code=$code;SameAgreement=$sameAgreement;Complete=$complete}
@@ -151,6 +159,9 @@ function Invoke-Assistant {
         $programBase = $state.ProgramBase
         $program = $state.Program
         $prior = $state.Prior
+        $otroPerfil=if ($Perfil -eq 'Standard') { 'Desarrollo' } else { 'Standard' }
+        $otroEstado=Get-ProfileState $otroPerfil $Huella
+        if ($program -and $otroEstado.Program -and $otroEstado.Program -ieq $program) { throw "Ambos perfiles apuntan a $program." }
         foreach ($parent in @($base,$homeDir)) { if ([IO.Directory]::Exists($parent)) { Private-Directory $parent } }
         if (!$package -and (!$prior -or $PSScriptRoot -ine $program)) { throw 'Abrí el instalador comercial correspondiente a este equipo.' }
         if ($Asistente) { $op = $Operacion }
@@ -258,7 +269,7 @@ function Invoke-Assistant {
                 $answer=(Show-Page 'Confirmar recepción' 'Leé el mensaje recibido e ingresá el código.' @(@{Key='codigo';Label='Código recibido'})).codigo
                 if ($answer -ne $code) { throw 'No se pudo confirmar la recepción del mensaje.' }
                 Message 'Recepción del correo confirmada.'
-            } else { Message $(if ($Perfil -eq 'Desarrollo') { "Abrí el buzón local de pruebas en http://127.0.0.1:$($cfg.buzonPuerto)/" } else { 'Configurá un servidor SMTP para comprobar el correo.' }) }
+            } else { Message $(if ($Perfil -eq 'Desarrollo') { "Abrí el buzón local de pruebas en http://127.0.0.1:$($cfg.buzonPuerto)/" } else { 'El correo todavía no está configurado. En Mantenimiento elegí Configurar red y correo, cargá los datos del proveedor, guardá y volvé a Comprobar publicación y correo.' }) }
             return 0
         }
         if (!$package -or $Version -notmatch '\A\d+\.\d+\.\d+\z' -or $Huella -notmatch '\A[a-f0-9]{64}\z' -or
@@ -270,9 +281,10 @@ function Invoke-Assistant {
         if (!$prior) {
             $cfg=Read-Settings $Perfil
             $program=Resolve-LmPath (Join-Path $programBase $cfg.leaf)
+            if ($otroEstado.Program -and $otroEstado.Program -ieq $program) { throw "La carpeta $program pertenece al perfil $otroPerfil." }
             if (([IO.Directory]::Exists($program) -and [IO.Directory]::GetFileSystemEntries($program).Length) -or (Get-Service $name -ErrorAction SilentlyContinue) -or [IO.Directory]::Exists($homeDir)) { throw 'La carpeta o el servicio ya existen. Elegí un destino propio o revisá la instalación anterior.' }
             $script:WizardCanGoBack = $false
-            Show-InstallationProgress 'Preparando la instalación…'
+            Show-InstallationProgress "Preparando $program. Los datos se guardarán en $homeDir."
             Private-Directory $base
             $initial = Join-Path $base ('.alta-' + [Guid]::NewGuid().ToString('N'))
             Private-Directory $initial
@@ -315,6 +327,8 @@ function Invoke-Assistant {
         Grant-Path $program '*S-1-5-32-545' 'RX' $true
         Grant-Path $data "NT SERVICE\$name" 'M' $true
         $prior.version=$Version
+        $prior.carpeta=Split-Path -Leaf $program
+        $prior | Add-Member -NotePropertyName programa -NotePropertyValue $program -Force
         $updated = "$saved.$([guid]::NewGuid()).tmp"
         [IO.File]::WriteAllText($updated,($prior|ConvertTo-Json),$utf8)
         [IO.File]::Replace($updated,$saved,"$updated.bak")
@@ -365,7 +379,7 @@ try {
             } catch { Report-WizardError $_.Exception.Message }
         } else { Message $_.Exception.Message 'La Montaña · Se requiere atención' }
     } else {
-        if ($Asistente -and !$Consultar) { Report-WizardError $_.Exception.Message }
+        if ($Asistente -or $Consultar) { Report-WizardError $_.Exception.Message }
         [Console]::Error.WriteLine($_.Exception.Message)
     }
 } finally {

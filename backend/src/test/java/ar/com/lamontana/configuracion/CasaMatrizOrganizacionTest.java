@@ -18,7 +18,7 @@ class CasaMatrizOrganizacionTest {
             return RETURNS_DEFAULTS.answer(call);
         });
         var servicio=new OrganizacionService(jdbc,mock(PasswordEncoder.class),mock(ar.com.lamontana.identidad.CredencialService.class));
-        assertThatThrownBy(()->servicio.eliminarSucursal(codigo,3L,"admin")).hasMessageContaining("casa matriz vigente o programada");
+        assertThatThrownBy(()->servicio.eliminarSucursal(codigo,3L,"sin-confirmar","admin")).hasMessageContaining("casa matriz vigente o programada");
         verify(jdbc,never()).update(anyString(),any(Object[].class));
         verify(jdbc).execute("SELECT pg_advisory_xact_lock(764003)");
         verify(jdbc).execute("SELECT pg_advisory_xact_lock(764001)");

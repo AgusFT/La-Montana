@@ -73,7 +73,7 @@ class OrganizacionIntegrationTest {
         try (var pg = EmbeddedPostgres.builder().start();
              var app = new SpringApplicationBuilder(LaMontanaApplication.class).run("--server.port=0",
                      "--spring.datasource.url="+pg.getJdbcUrl("postgres","postgres"), "--spring.datasource.username=postgres",
-                     "--spring.datasource.password=", "--lamontana.archivos.directorio="+files, "--lamontana.instalacion.token="+TOKEN)) {
+                     "--spring.mail.host=smtp-sin-configurar.invalid","--spring.datasource.password=", "--lamontana.archivos.directorio="+files, "--lamontana.instalacion.token="+TOKEN)) {
             port = Integer.parseInt(app.getEnvironment().getProperty("local.server.port"));
             var admin = cliente();
             assertStatus(enviar(admin,"POST","/api/setup/propietario",Map.of("nombre","Admin","apellido","Test","correo","admin@example.test","contrasena",CLAVE,"token",TOKEN)),201);
@@ -135,20 +135,16 @@ class OrganizacionIntegrationTest {
             assertThat(editarSucursal(admin,horarioId).get("horarioAtencion")).isEqualTo(semana);
             assertStatus(enviar(alice,"POST","/api/admin/sucursales",nueva),403);
             assertStatus(enviar(alice,"POST","/api/admin/sucursales/"+horarioId+"/eliminar",Map.of("version",1)),403);
-            assertStatus(enviar(admin,"POST","/api/admin/sucursales/"+a+"/eliminar",Map.of("version",0)),409);
-            assertThat(get(admin,"/api/admin/sucursales").body()).contains(a);
-            assertStatus(enviar(admin,"POST","/api/admin/sucursales/"+horarioId+"/eliminar",Map.of("version",0)),409);
-            assertStatus(enviar(admin,"POST","/api/admin/sucursales/"+horarioId+"/eliminar",Map.of("version",1)),204);
-            var desactivada = editarSucursal(admin,horarioId);
-            assertThat(desactivada.get("estado")).isEqualTo("DESACTIVADA");
-            assertThat(desactivada.get("version")).isEqualTo(2);
-            assertThat(desactivada.get("horarioAtencion")).isEqualTo(semana);
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.sucursal WHERE codigo_publico=? AND fecha_desactivacion IS NOT NULL",Integer.class,UUID.fromString(horarioId))).isEqualTo(1);
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.evento_organizacion WHERE tipo='BAJA_SUCURSAL' AND codigo_publico_objeto=? AND version=2",Integer.class,UUID.fromString(horarioId))).isEqualTo(1);
-            assertStatus(enviar(admin,"POST","/api/admin/sucursales/"+horarioId+"/eliminar",Map.of("version",2)),409);
-            desactivada.put("estado","ACTIVA");
-            assertStatus(enviar(admin,"PUT","/api/admin/sucursales/"+horarioId,desactivada),200);
-            assertThat(editarSucursal(admin,horarioId).get("estado")).isEqualTo("ACTIVA");
+            String urlBaja="/api/admin/sucursales/"+horarioId+"/eliminar";
+            var impacto=JSON.readTree(get(admin,urlBaja).body());
+            assertThat(impacto.get("vinculos").toString()).contains("Horario de atención");
+            var confirmado=Map.of("version",1,"huella",impacto.get("huella").asString());
+            assertStatus(enviar(admin,"POST","/api/admin/sucursales/"+a+"/eliminar",confirmado),409);
+            assertStatus(enviar(admin,"POST",urlBaja,Map.of("version",1,"huella","anterior")),409);
+            assertStatus(enviar(admin,"POST",urlBaja,confirmado),204);
+            assertThat(get(admin,"/api/admin/sucursales").body()).doesNotContain(horarioId);
+            assertStatus(enviar(admin,"PUT","/api/admin/sucursales/"+horarioId,guardada),404);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.evento_organizacion WHERE tipo='ELIMINACION_SUCURSAL' AND codigo_publico_objeto=? AND version=2",Integer.class,UUID.fromString(horarioId))).isEqualTo(1);
 
             var org = app.getBean(OrganizacionService.class);
             org.exigirPermiso("alice@example.test","ACREDITAR_PAGO");
@@ -172,7 +168,8 @@ class OrganizacionIntegrationTest {
 
             // Incluso con una asignación histórica, la baja conserva la sucursal y su relación.
             var vinculada=editarSucursal(admin,a);
-            assertStatus(enviar(admin,"POST","/api/admin/sucursales/"+a+"/eliminar",Map.of("version",vinculada.get("version"))),204);
+            vinculada.put("estado","DESACTIVADA");
+            assertStatus(enviar(admin,"PUT","/api/admin/sucursales/"+a,vinculada),200);
             assertThat(editarSucursal(admin,a).get("estado")).isEqualTo("DESACTIVADA");
             assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.usuario_sucursal us JOIN lamontana.sucursal s USING(id_sucursal) WHERE s.codigo_publico=?",Integer.class,UUID.fromString(a))).isEqualTo(1);
             assertThat(org.contexto("admin@example.test").sucursales()).noneMatch(s->s.codigoPublico().equals(UUID.fromString(a)));
@@ -216,7 +213,47 @@ class OrganizacionIntegrationTest {
             assertStatus(enviar(admin,"PUT","/api/admin/empleados/"+JSON.readTree(get(publico,"/api/auth/me").body()).get("codigoPublico").asString(),editarEmpleado(admin,aliceId)),404);
             var noCsrf=HttpRequest.newBuilder(uri("/api/admin/empleados/"+aliceId)).header("Content-Type","application/json").PUT(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(editarEmpleado(admin,aliceId)))).build();
             assertStatus(admin.send(noCsrf,HttpResponse.BodyHandlers.ofString()),403);
+            probarGestionLocal(admin,jdbc);
         } finally { org.springframework.util.FileSystemUtils.deleteRecursively(files); }
+    }
+
+    private void probarGestionLocal(HttpClient propietario,JdbcTemplate jdbc) throws Exception {
+        String sucursal=creado(enviar(propietario,"POST","/api/admin/sucursales",sucursal("LOCAL")));
+        var nuevoAdmin=alta("responsable",List.of(),List.of());
+        nuevoAdmin.put("rol","ADMIN_ADMIN");
+        String adminId=creado(enviar(propietario,"POST","/api/admin/empleados",nuevoAdmin));
+        var delegado=cliente();
+        loginEmpleado(delegado,"responsable@example.test");
+        assertStatus(enviar(delegado,"POST","/api/admin/empleados",nuevoAdmin),403);
+        assertStatus(get(delegado,"/api/admin/administradores"),403);
+        var cuenta=alta("local",List.of(sucursal),List.of());
+        cuenta.put("correo","prueba@prueba");cuenta.put("correoLocal",true);
+        String id=creado(enviar(delegado,"POST","/api/admin/empleados",cuenta));
+        String ruta="/api/admin/empleados/"+id;
+        var empleado=cliente();login(empleado,"prueba@prueba",200);
+        assertStatus(get(empleado,"/api/operacion/contexto"),200);
+        assertStatus(enviar(empleado,"POST","/api/auth/correo/solicitar",Map.of()),403);
+        assertStatus(enviar(empleado,"POST","/api/auth/contrasena",Map.of("contrasenaActual",CLAVE,"nuevaContrasena",CLAVE+"Nueva")),403);
+        var sinCorreo=enviar(cliente(),"POST","/api/auth/recuperacion/solicitar",Map.of("correo","prueba@prueba"));
+        assertStatus(sinCorreo,503);
+        assertThat(enviar(cliente(),"POST","/api/auth/recuperacion/solicitar",Map.of("correo","inexistente@example.test")).body()).isEqualTo(sinCorreo.body());
+        assertStatus(enviar(delegado,"POST",ruta+"/eliminar",Map.of("version",0)),409);
+        assertStatus(enviar(delegado,"POST",ruta+"/clave-local",Map.of("version",0,"contrasena",CLAVE+"Local")),204);
+        assertStatus(get(empleado,"/api/auth/me"),401);
+        login(cliente(),"prueba@prueba",401);login(empleado,"prueba@prueba",200,CLAVE+"Local");
+        var ficha=editarEmpleado(delegado,id);ficha.put("estado","DESACTIVADO");
+        assertStatus(enviar(delegado,"PUT",ruta,ficha),200);
+        assertStatus(enviar(delegado,"POST",ruta+"/eliminar",Map.of("version",2)),204);
+        assertThat(get(delegado,"/api/admin/empleados").body()).doesNotContain(id);
+        assertStatus(enviar(delegado,"PUT",ruta,ficha),404);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.evento_organizacion WHERE codigo_publico_objeto=? AND tipo='CAMBIO_CLAVE_LOCAL'",Integer.class,UUID.fromString(id))).isEqualTo(1);
+        var fichaAdmin=editable(propietario,"/api/admin/administradores",adminId);fichaAdmin.put("estado","DESACTIVADO");
+        assertStatus(enviar(delegado,"PUT","/api/admin/empleados/"+adminId,fichaAdmin),403);
+        assertStatus(enviar(propietario,"PUT","/api/admin/empleados/"+adminId,fichaAdmin),200);
+        var desactivado=editable(propietario,"/api/admin/administradores",adminId);
+        assertStatus(enviar(propietario,"POST","/api/admin/empleados/"+adminId+"/eliminar",Map.of("version",desactivado.get("version"))),204);
+        var dueno=JSON.readTree(get(propietario,"/api/auth/me").body()).get("codigoPublico").asString();
+        assertStatus(enviar(propietario,"POST","/api/admin/empleados/"+dueno+"/eliminar",Map.of("version",0)),404);
     }
 
     private HttpClient cliente() { return HttpClient.newBuilder().cookieHandler(new CookieManager(null,CookiePolicy.ACCEPT_ALL)).connectTimeout(Duration.ofSeconds(5)).build(); }

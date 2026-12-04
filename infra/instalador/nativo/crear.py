@@ -89,7 +89,7 @@ def build(deps, dest, tmp):
         if digest(deps / name) != expected:
             raise ValueError('SHA-256 incorrecto: ' + name)
     jdk = Path(os.environ['JAVA_HOME']) / 'bin'
-    unzip(deps / 'OpenJDK17U-jdk_x64_windows_hotspot_17.0.20.1_1.zip', tmp, lambda s: s.startswith('jmods/'))
+    unzip(deps / 'OpenJDK17U-jdk_x64_windows_hotspot_17.0.20.1_1.zip', tmp, lambda s: s.startswith(('jmods/', 'include/')))
     subprocess.run([jdk/'jlink', '--module-path', tmp/'jmods', '--add-modules',
                     'java.se,jdk.unsupported,jdk.crypto.ec,jdk.zipfs,jdk.charsets,jdk.management,jdk.localedata,jdk.naming.dns',
                     '--no-man-pages','--no-header-files','--output',app/'java'], check=True)
@@ -99,6 +99,9 @@ def build(deps, dest, tmp):
     compiler = os.environ.get('MINGW_CC', 'x86_64-w64-mingw32-gcc')
     subprocess.run([compiler, '-Wall', '-Werror', '-municode', '-Os', '-s',
                     HERE/'servicio.c', '-ladvapi32', '-o', app/'servicio.exe'], check=True)
+    subprocess.run([compiler, '-Wall', '-Werror', '-shared', '-Os', '-s',
+                    '-I', tmp/'include', '-I', tmp/'include/win32', HERE/'entrada-web.c',
+                    '-o', app/'entrada-web.dll'], check=True)
     (app/'impresion').mkdir()
     subprocess.run([compiler, '-Wall', '-Werror', '-municode', '-Os', '-s',
                     HERE/'impresion/windows.c', '-lwinspool', '-lgdi32', '-o', app/'impresion/impresion-local.exe'], check=True)

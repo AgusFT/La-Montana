@@ -47,7 +47,8 @@ public class RecursosRepositorio {
         var impresoras=jdbc.query("""
                 SELECT i.id_impresora,i.codigo_publico,s.codigo_publico AS sucursal,c.nombre,c.admite_color,c.admite_doble_faz,c.capacidad_maxima_hojas,c.estado,c.retirada_en,c.motivo_retiro
                 FROM lamontana.configuracion_impresora c JOIN lamontana.impresora i USING(id_impresora)
-                LEFT JOIN lamontana.sucursal s ON s.id_sucursal=c.id_sucursal_ubicacion
+                JOIN lamontana.configuracion_version v USING(id_configuracion_version)
+                LEFT JOIN lamontana.sucursal s ON s.id_sucursal=c.id_sucursal_ubicacion AND (s.eliminada_en IS NULL OR v.estado IN ('HISTORICA','CANCELADA'))
                 WHERE c.id_configuracion_version=? ORDER BY s.codigo NULLS LAST,lower(c.nombre),i.codigo_publico
                 """,(rs,row)->new Impresora(rs.getObject("codigo_publico",UUID.class),rs.getObject("sucursal",UUID.class),rs.getString("nombre"),
                         jdbc.query("SELECT f.codigo_publico FROM lamontana.configuracion_impresora_formato cf JOIN lamontana.formato f USING(id_formato) WHERE cf.id_configuracion_version=? AND cf.id_impresora=? ORDER BY f.codigo",(f,n)->f.getObject(1,UUID.class),version,rs.getLong("id_impresora")),

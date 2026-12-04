@@ -73,7 +73,7 @@ export type Permission = keyof typeof permissionLabels;
 export type Employee = {
   codigoPublico: string; nombre: string; apellido: string; correo: string;
   estado: "ACTIVO" | "DESACTIVADO"; version: number; sucursales: string[]; permisos: Permission[];
-  repartidor: boolean; encargadoSucursal: boolean;
+  repartidor: boolean; encargadoSucursal: boolean; rol: "ADMIN_ADMIN"|"EMPLEADO"; correoLocal: boolean;
 };
 export type OperationContext = { sucursales: Branch[]; permisos: Permission[]; cajaSucursal?: string|null };
 export function isBranch(value: unknown): value is Branch {
@@ -92,5 +92,5 @@ export function isEmployee(value: unknown): value is Employee {
   const e = value as Record<string, unknown>;
   return ["codigoPublico", "nombre", "apellido", "correo"].every(k => typeof e[k] === "string") &&
     (e.estado === "ACTIVO" || e.estado === "DESACTIVADO") && Number.isInteger(e.version) && Number(e.version) >= 0 &&
-    typeof e.repartidor === "boolean" && typeof e.encargadoSucursal === "boolean" && Array.isArray(e.sucursales) && e.sucursales.every(id => typeof id === "string" && uuidPattern.test(id)) && isPermissions(e.permisos);
+    (e.rol==="ADMIN_ADMIN"||e.rol==="EMPLEADO") && typeof e.correoLocal==="boolean" && typeof e.repartidor === "boolean" && typeof e.encargadoSucursal === "boolean" && Array.isArray(e.sucursales) && e.sucursales.every(id => typeof id === "string" && uuidPattern.test(id)) && isPermissions(e.permisos);
 }

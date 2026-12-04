@@ -41,13 +41,14 @@ type MediaProps = {
   onImported: (image: WebImage) => void;
   onUse: (id: string, target: string) => void;
   onLockChange: (locked: boolean) => void;
+  logoInput?: React.RefObject<HTMLInputElement|null>;
   compact?: boolean;
   fixedTarget?: string;
   disabled?: boolean;
 };
 type ImportCommand = {url: string; body: File | string; target: string};
 
-export function WebsiteMedia({folder,allowFolder,onFolderChange,images,cards=[],onImported,onUse,onLockChange,compact=false,fixedTarget,disabled=false}:MediaProps){
+export function WebsiteMedia({folder,allowFolder,onFolderChange,images,cards=[],onImported,onUse,onLockChange,logoInput,compact=false,fixedTarget,disabled=false}:MediaProps){
   const [source,setSource] = useState<ImageSource|null>(null);
   const [loading,setLoading] = useState(false);
   const [sourceError,setSourceError] = useState("");
@@ -107,23 +108,25 @@ export function WebsiteMedia({folder,allowFolder,onFolderChange,images,cards=[],
       if(!retry) command.current=null;
     } finally { inFlight.current=false; setBusy(false); }
   }
-  function upload(file?:File) {
+  function upload(file?:File,uso=destination) {
     if(!file) return;
     if(file.size<1 || file.size>10*1024*1024) {
-      setResult({ok:false,text:"Elegí una imagen JPEG, PNG o WebP de hasta 10 MiB que tenga contenido."});
+      setResult({ok:false,text:"Elegí una imagen JPEG, PNG o WebP de hasta 10 MB que tenga contenido."});
       return;
     }
     const query=new URLSearchParams({operacion:crypto.randomUUID(),nombre:file.name});
-    void submit({url:`/api/admin/pagina-web/imagenes/subir?${query}`,body:file,target:destination});
+    if (uso==="logo") query.set("logo","true");
+    void submit({url:`/api/admin/pagina-web/imagenes/subir?${query}`,body:file,target:uso});
   }
   function importFromFolder(file:SourceFile) {
     if(!allowFolder || !file.sha256) return;
-    void submit({url:"/api/admin/pagina-web/imagenes/importar",body:JSON.stringify({operacion:crypto.randomUUID(),ruta:file.ruta,sha256:file.sha256}),target:destination});
+    void submit({url:"/api/admin/pagina-web/imagenes/importar",body:JSON.stringify({operacion:crypto.randomUUID(),ruta:file.ruta,sha256:file.sha256,logo:destination==="logo"}),target:destination});
   }
   return <section className="admin-card web-media">
+    {logoInput && <input hidden type="file" ref={logoInput} accept="image/jpeg,image/png,image/webp" onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value="";upload(file,"logo");}}/>}
     {!compact && <>
       <h3>{fixedTarget==="logo"?"Elegir logotipo":fixedTarget==="portada"?"Elegir imagen de portada":fixedTarget?"Elegir fotos de la ficha":"Biblioteca de imágenes"}</h3>
-      <p>Elegí una foto guardada o subí un archivo JPEG, PNG o WebP de hasta 10 MiB y 25 millones de píxeles.</p>
+      <p>Elegí una foto guardada o subí un archivo JPEG, PNG o WebP de hasta 10 MB.</p>
       {!fixedTarget && <label className="web-image-target">Usar imagen como
         <select aria-label="Usar imagen como" disabled={locked} value={target} onChange={e=>setTarget(e.target.value)}>
           <option value="biblioteca">Sólo guardar en biblioteca</option><option value="logo">Logotipo de la imprenta</option><option value="portada">Imagen de portada</option>
@@ -158,7 +161,8 @@ export function WebsiteMedia({folder,allowFolder,onFolderChange,images,cards=[],
         <div className="configuration-actions">{folder&&<button className="admin-button secondary" disabled={locked} onClick={()=>onFolderChange(folder.split('/').slice(0,-1).join('/'))}>Subir a carpeta anterior</button>}
           {source.subcarpetas.map(s=><button className="admin-button secondary" disabled={locked} key={s} onClick={()=>onFolderChange(s)}>Abrir {s.split('/').pop()}</button>)}</div>
         {source.limitada && <p className="admin-warning">Se muestran hasta 100 entradas por carpeta.</p>}
-        {!compact && <>
+        {logoInput && <input hidden type="file" ref={logoInput} accept="image/jpeg,image/png,image/webp" onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value="";upload(file,"logo");}}/>}
+    {!compact && <>
           <h4>Archivos de la carpeta</h4>
           {source.legible&&!source.archivos.length&&<p className="admin-empty">No hay archivos en esta subcarpeta.</p>}
           <div className="web-image-grid">{source.archivos.map(file=><article key={file.ruta} className="web-image-tile">

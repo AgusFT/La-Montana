@@ -38,14 +38,14 @@ public class CopiaParametrosConfiguracion {
   copiar("configuracion_medio_pago","medio_pago",origen,destino);
   copiar("configuracion_recursos","metodo_asignacion",origen,destino);
   copiarImpresoras(origen,destino);
-  copiar("configuracion_entrega","preparacion_horas,traslado_horas,id_sucursal_matriz",origen,destino);
+  jdbc.update("INSERT INTO lamontana.configuracion_entrega(id_configuracion_version,preparacion_horas,traslado_horas,id_sucursal_matriz) SELECT ?,e.preparacion_horas,e.traslado_horas,s.id_sucursal FROM lamontana.configuracion_entrega e LEFT JOIN lamontana.sucursal s ON s.id_sucursal=e.id_sucursal_matriz AND s.eliminada_en IS NULL WHERE e.id_configuracion_version=?",destino,origen);
   // La ubicación se hereda, pero cada borrador exige la confirmación explícita de Fase 5.
   copiar("configuracion_modalidad_entrega","modalidad",origen,destino);
-  copiar("configuracion_horario_sucursal","id_sucursal,zona_horaria",origen,destino);
-  copiar("horario_sucursal","id_sucursal,dia_semana,habilitado,hora_desde,hora_hasta",origen,destino);
-  jdbc.update("INSERT INTO lamontana.franja_entrega(id_configuracion_retiro,id_sucursal_retiro,dia_semana,hora_desde,hora_hasta,capacidad_pedidos,habilitada) SELECT ?,id_sucursal_retiro,dia_semana,hora_desde,hora_hasta,capacidad_pedidos,habilitada FROM lamontana.franja_entrega WHERE id_configuracion_retiro=?",destino,origen);
+  copiarDeSucursales("configuracion_horario_sucursal","id_sucursal,zona_horaria",origen,destino);
+  copiarDeSucursales("horario_sucursal","id_sucursal,dia_semana,habilitado,hora_desde,hora_hasta",origen,destino);
+  jdbc.update("INSERT INTO lamontana.franja_entrega(id_configuracion_retiro,id_sucursal_retiro,dia_semana,hora_desde,hora_hasta,capacidad_pedidos,habilitada) SELECT ?,id_sucursal_retiro,dia_semana,hora_desde,hora_hasta,capacidad_pedidos,habilitada FROM lamontana.franja_entrega WHERE id_configuracion_retiro=? AND id_sucursal_retiro IN (SELECT id_sucursal FROM lamontana.sucursal WHERE eliminada_en IS NULL)",destino,origen);
   copiar("configuracion_definicion_punto","id_punto_entrega,nombre,calle,numero,localidad,provincia,codigo_postal,referencias,zona_horaria",origen,destino);
-  copiar("configuracion_punto_entrega","id_punto_entrega,id_sucursal,prioridad,costo,habilitado",origen,destino);
+  copiarDeSucursales("configuracion_punto_entrega","id_punto_entrega,id_sucursal,prioridad,costo,habilitado",origen,destino);
   jdbc.update("""
    INSERT INTO lamontana.franja_entrega(id_configuracion_punto_entrega,dia_semana,hora_desde,hora_hasta,capacidad_pedidos,habilitada)
    SELECT d.id_configuracion_punto_entrega,f.dia_semana,f.hora_desde,f.hora_hasta,f.capacidad_pedidos,f.habilitada
@@ -68,16 +68,27 @@ public class CopiaParametrosConfiguracion {
    """,destino,origen);
  }
  public void copiarImpresoras(long origen,long destino){
-  copiar("configuracion_impresora","id_impresora,nombre,admite_color,admite_doble_faz,capacidad_maxima_hojas,estado,retirada_en,motivo_retiro,id_sucursal_ubicacion",origen,destino);
+  copiarUbicacionesImpresora(origen,destino,null);
   copiar("configuracion_impresora_formato","id_impresora,id_formato",origen,destino);
  }
  public int completarImpresoras(long origen,long destino){
   var ids=jdbc.queryForList("SELECT o.id_impresora FROM lamontana.configuracion_impresora o WHERE o.id_configuracion_version=? AND o.estado<>'RETIRADA' AND NOT EXISTS(SELECT 1 FROM lamontana.configuracion_impresora d WHERE d.id_configuracion_version=? AND d.id_impresora=o.id_impresora)",Long.class,origen,destino);
   for(long id:ids){
-   jdbc.update("INSERT INTO lamontana.configuracion_impresora(id_configuracion_version,id_impresora,nombre,admite_color,admite_doble_faz,capacidad_maxima_hojas,estado,retirada_en,motivo_retiro,id_sucursal_ubicacion) SELECT ?,id_impresora,nombre,admite_color,admite_doble_faz,capacidad_maxima_hojas,estado,retirada_en,motivo_retiro,id_sucursal_ubicacion FROM lamontana.configuracion_impresora WHERE id_configuracion_version=? AND id_impresora=?",destino,origen,id);
+   copiarUbicacionesImpresora(origen,destino,id);
    jdbc.update("INSERT INTO lamontana.configuracion_impresora_formato(id_configuracion_version,id_impresora,id_formato) SELECT ?,id_impresora,id_formato FROM lamontana.configuracion_impresora_formato WHERE id_configuracion_version=? AND id_impresora=? ON CONFLICT DO NOTHING",destino,origen,id);
   }
   return ids.size();
+ }
+ private void copiarUbicacionesImpresora(long origen,long destino,Long impresora) {
+  jdbc.update("""
+    INSERT INTO lamontana.configuracion_impresora(id_configuracion_version,id_impresora,nombre,admite_color,admite_doble_faz,capacidad_maxima_hojas,estado,retirada_en,motivo_retiro,id_sucursal_ubicacion)
+    SELECT ?,c.id_impresora,c.nombre,c.admite_color,c.admite_doble_faz,c.capacidad_maxima_hojas,c.estado,c.retirada_en,c.motivo_retiro,s.id_sucursal
+    FROM lamontana.configuracion_impresora c LEFT JOIN lamontana.sucursal s ON s.id_sucursal=c.id_sucursal_ubicacion AND s.eliminada_en IS NULL
+    WHERE c.id_configuracion_version=? AND (?::bigint IS NULL OR c.id_impresora=?)
+    """,destino,origen,impresora,impresora);
+ }
+ private void copiarDeSucursales(String tabla,String columnas,long origen,long destino) {
+  jdbc.update("INSERT INTO lamontana."+tabla+"(id_configuracion_version,"+columnas+") SELECT ?,"+columnas+" FROM lamontana."+tabla+" WHERE id_configuracion_version=? AND id_sucursal IN (SELECT id_sucursal FROM lamontana.sucursal WHERE eliminada_en IS NULL)",destino,origen);
  }
  private void copiar(String tabla,String columnas,long origen,long destino){jdbc.update("INSERT INTO lamontana."+tabla+"(id_configuracion_version,"+columnas+") SELECT ?,"+columnas+" FROM lamontana."+tabla+" WHERE id_configuracion_version=?",destino,origen);}
 }

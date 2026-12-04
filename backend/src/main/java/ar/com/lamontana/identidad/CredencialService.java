@@ -72,26 +72,28 @@ public class CredencialService {
         final String tabla,id,hash,asunto;
         Tipo(String tabla,String id,String hash,String asunto) { this.tabla=tabla;this.id=id;this.hash=hash;this.asunto=asunto; }
     }
-    private record Usuario(long id,String correo,String hash,boolean verificado) {}
+    private record Usuario(long id,String correo,String hash,boolean verificado,boolean local) {}
     public CredencialService(JdbcTemplate jdbc,PasswordEncoder encoder,CorreoService correo) { this.jdbc=jdbc;this.encoder=encoder;this.correo=correo; }
 
     @Transactional
     public void solicitarVerificacion(String email) {
         Usuario u=usuario(email,true);
         if(u==null) throw error(HttpStatus.UNAUTHORIZED,"Iniciá sesión para continuar.");
+        exigirCorreoReal(u);
         if(u.verificado()) return;
         emitir(u,Tipo.VERIFICACION);
     }
     @Transactional
     public void solicitarRecuperacion(String email) {
         Usuario u=usuario(email,false);
-        if(u!=null) emitir(u,Tipo.RECUPERACION);
+        if(u!=null && !u.local()) emitir(u,Tipo.RECUPERACION);
     }
+    public boolean correoConfigurado() { return correo.configurado(); }
     // Los intentos inválidos deben persistir aunque la respuesta sea un error de validación.
     @Transactional(noRollbackFor=ResponseStatusException.class)
     public void confirmarVerificacion(String email,String token) {
         Usuario u=usuario(email,true);
-        if(u==null) throw invalido();
+        if(u==null || u.local()) throw invalido();
         Desafio desafio=validar(u,Tipo.VERIFICACION,token);
         consumir(Tipo.VERIFICACION,desafio);
         jdbc.update("UPDATE lamontana.usuario SET correo_verificado_en=now() WHERE id_usuario=?",u.id());
@@ -100,7 +102,7 @@ public class CredencialService {
     @Transactional(noRollbackFor=ResponseStatusException.class)
     public void recuperar(String email,String token,String nueva) {
         Usuario u=usuario(email,false);
-        if(u==null) throw invalido();
+        if(u==null || u.local()) throw invalido();
         Desafio desafio=validar(u,Tipo.RECUPERACION,token);
         diferente(u,nueva);
         consumir(Tipo.RECUPERACION,desafio);
@@ -109,10 +111,22 @@ public class CredencialService {
     @Transactional
     public void cambiarClave(String email,String actual,String nueva) {
         Usuario u=usuario(email,false);
+        if (u!=null) exigirCorreoReal(u);
         if(u==null || !encoder.matches(actual,u.hash())) throw error(HttpStatus.BAD_REQUEST,"La contraseña actual no es correcta.");
         diferente(u,nueva);
         actualizarClave(u,nueva,"CONTRASENA_CAMBIADA");
     }
+    private void exigirCorreoReal(Usuario u) {
+        if (u.local()) throw error(HttpStatus.FORBIDDEN,"Esta cuenta es local. Pedí al administrador que cambie tu contraseña.");
+    }
+
+    public void reemplazarClaveLocal(String email,String nueva) {
+        Usuario u=usuario(email,false);
+        if (u==null || !u.local()) throw error(HttpStatus.CONFLICT,"La cuenta local ya no está disponible.");
+        diferente(u,nueva);
+        actualizarClave(u,nueva,"CONTRASENA_CAMBIADA");
+    }
+
     private void actualizarClave(Usuario u,String nueva,String tipo) {
         jdbc.update("UPDATE lamontana.usuario SET hash_contrasena=?,debe_cambiar_contrasena=false,version=version+1 WHERE id_usuario=?",encoder.encode(nueva),u.id());
         revocar(u.id());
@@ -126,10 +140,10 @@ public class CredencialService {
     }
     private Usuario usuario(String email,boolean soloVerificacion) {
         return jdbc.query("""
-                SELECT u.id_usuario,u.correo,u.hash_contrasena,u.correo_verificado_en IS NOT NULL AS verificado
+                SELECT u.id_usuario,u.correo,u.hash_contrasena,u.correo_verificado_en IS NOT NULL AS verificado,u.correo_local
                 FROM lamontana.usuario u JOIN lamontana.rol r USING(id_rol)
                 WHERE u.correo=? AND u.estado='ACTIVO' AND (? OR NOT u.es_soporte) AND r.activo FOR UPDATE OF u
-                """,(rs,row)->new Usuario(rs.getLong(1),rs.getString(2),rs.getString(3),rs.getBoolean(4)),email.strip().toLowerCase(Locale.ROOT),soloVerificacion)
+                """,(rs,row)->new Usuario(rs.getLong(1),rs.getString(2),rs.getString(3),rs.getBoolean(4),rs.getBoolean(5)),email.strip().toLowerCase(Locale.ROOT),soloVerificacion)
                 .stream().findFirst().orElse(null);
     }
     private void emitir(Usuario u,Tipo tipo) {

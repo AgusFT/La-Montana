@@ -119,6 +119,7 @@ Function LeerPerfil
     StrCpy $Perfil "Desarrollo"
   ${EndIf}
   StrCpy $Aceptado ""
+  Delete "$PLUGINSDIR\resultado.ini"
   nsExec::ExecToStack '"$PsExe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$PLUGINSDIR\gestionar.ps1" -Consultar -Perfil $Perfil -Huella ${HUELLA_EULA}'
   Pop $Estado
   Pop $0
@@ -128,7 +129,11 @@ Function LeerPerfil
     ${Case4} 11 12 13 14
       StrCpy $Operacion "Reparar"
     ${CaseElse}
-      MessageBox MB_ICONSTOP|MB_OK "Windows no pudo leer el estado del perfil $Perfil. Comprobá que podés acceder a los archivos de la instalación y volvé a intentar."
+      ReadINIStr $1 "$PLUGINSDIR\resultado.ini" "resultado" "error"
+      ${If} $1 == ""
+        StrCpy $1 "Windows no pudo leer el estado del perfil $Perfil. Comprobá que podés acceder a sus archivos."
+      ${EndIf}
+      MessageBox MB_ICONSTOP|MB_OK "$1"
       Abort
   ${EndSelect}
 FunctionEnd
