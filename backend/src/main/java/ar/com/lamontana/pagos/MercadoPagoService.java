@@ -57,10 +57,21 @@ class MercadoPagoService {
             return false;
         }
     }
+    @Value("${LM_MP_RESTORE_FILE:}")
+    private String archivoRestauracion="";
     @EventListener(ApplicationStartedEvent.class)
     void comprobarClaveInstalada(){
         tx.executeWithoutResult(s->{
             pagos.bloquear();
+            if(!archivoRestauracion.isEmpty() && java.nio.file.Files.exists(java.nio.file.Path.of(archivoRestauracion))){
+                String marca;
+                try{marca=java.nio.file.Files.readString(java.nio.file.Path.of(archivoRestauracion)).strip();}
+                catch(java.io.IOException e){throw new IllegalStateException("No se pudo verificar la restauración de pagos.",e);}
+                if(db.update("INSERT INTO lamontana.mp_restauracion(id) VALUES (?) ON CONFLICT DO NOTHING",UUID.fromString(marca))==1){
+                    db.update("UPDATE lamontana.mp_cuenta SET activa=false,aviso=NULL WHERE actual");
+                    db.update("UPDATE lamontana.mp_devolucion SET estado='EN_REVISION' WHERE estado IN ('RESERVADA','ENVIANDO')");
+                }
+            }
             var c=actual();
             if(c!=null&&!credencialesLegibles(c))
                 db.update("UPDATE lamontana.mp_cuenta SET activa=false,aviso=NULL WHERE id=?",c.id());
@@ -117,32 +128,70 @@ class MercadoPagoService {
             rs.getString("checkout"),rs.getString("transaccion"),rs.getObject("pago",UUID.class),rs.getString("estado"),rs.getTimestamp("creada").toInstant());
     }
     private Orden orden(UUID id){return db.queryForObject("SELECT * FROM lamontana.mp_orden WHERE id=?",this::leerOrden,id);}
-    record Resultado(String estado,String checkout){}
+    record Resultado(String estado,String checkout,UUID anterior){
+        Resultado(String estado,String checkout){this(estado,checkout,null);}
+    }
+    private record IntentoCheckout(Orden orden,boolean cambiar){}
     Resultado checkout(UUID quote,UUID operacion,String concepto,String correo){
+        return checkout(quote,operacion,concepto,correo,null);
+    }
+    Resultado checkout(UUID quote,UUID operacion,String concepto,String correo,UUID cancelar){
         publico();
-        Orden pedido=tx.execute(s->{
+        IntentoCheckout intento=tx.execute(s->{
             BigDecimal importe=pagos.importeCheckout(quote,correo,concepto);
             Cuenta c=actual();
             exigir(c!=null&&c.activa()&&c.origen().equals(origen),"El cobro online está desactivado.");
-            var recuperadas=db.query("SELECT * FROM lamontana.mp_orden WHERE id=? OR (cotizacion=? AND cuenta=? AND estado IN ('CREANDO','PENDIENTE')) ORDER BY (id=?) DESC LIMIT 1",this::leerOrden,operacion,quote,c.id(),operacion);
-            if(!recuperadas.isEmpty()){
-                var o=recuperadas.get(0);
-                exigir(o.cotizacion().equals(quote)&&o.cuenta().equals(c.id())&&o.importe().compareTo(importe)==0&&o.concepto().equals(concepto),
-                    "Hay otro checkout iniciado. Revisá el intento anterior antes de cambiar el importe.");
-                return o;
+            var previas=db.query("""
+                SELECT o.* FROM lamontana.mp_orden o JOIN lamontana.mp_cuenta c ON c.id=o.cuenta
+                WHERE o.cotizacion=? AND c.produccion=? AND (o.estado IN ('CREANDO','PENDIENTE') OR o.estado='EN_REVISION' AND o.transaccion IS NULL)
+                ORDER BY o.creada,o.id LIMIT 2
+                """,this::leerOrden,quote,c.produccion());
+            if(!previas.isEmpty()){
+                var o=previas.get(0);var original=cuenta(o.cuenta());
+                boolean cambio=previas.size()>1||!c.vendedor().equals(original.vendedor())||!origen.equals(original.origen())
+                    ||!concepto.equals(o.concepto())||importe.compareTo(o.importe())!=0;
+                return new IntentoCheckout(o,cambio);
+            }
+            exigir(cancelar==null,"El intento anterior ya cambió. Actualizá los pagos.");
+            var repetida=db.query("SELECT * FROM lamontana.mp_orden WHERE id=?",this::leerOrden,operacion);
+            if(!repetida.isEmpty()){
+                var o=repetida.get(0);
+                exigir(o.cotizacion().equals(quote)&&o.concepto().equals(concepto),"La operación corresponde a otro intento.");
+                return new IntentoCheckout(o,false);
             }
             db.update("INSERT INTO lamontana.mp_orden(id,cuenta,cotizacion,concepto,importe,correo,retorno) VALUES (?,?,?,?,?,?,?)",
                 operacion,c.id(),quote,concepto,importe,correo,origen+"/cliente/cotizaciones/"+quote);
-            return orden(operacion);
+            return new IntentoCheckout(orden(operacion),false);
         });
+        Orden pedido=intento.orden();
+        if(Set.of("CREANDO","PENDIENTE","EN_REVISION").contains(pedido.estado())){
+            if(cancelar!=null){
+                exigir(cancelar.equals(pedido.id()),"El intento que querés cancelar cambió.");
+                return cancelarCheckout(pedido);
+            }
+            if(intento.cambiar())return new Resultado("CAMBIO_REQUERIDO",null,pedido.id());
+        }
         if(pedido.remota()==null)crearOrden(pedido);
-        else if("CREANDO".equals(pedido.estado())||("PENDIENTE".equals(pedido.estado())&&pedido.checkout()==null))actualizar(pedido);
+        else if("CREANDO".equals(pedido.estado())||("PENDIENTE".equals(pedido.estado())&&(pedido.checkout()==null||!cuenta(pedido.cuenta()).activa())))actualizar(pedido);
         var o=orden(pedido.id());return new Resultado(o.estado(),"PENDIENTE".equals(o.estado())?o.checkout():null);
+    }
+    private Resultado cancelarCheckout(Orden o){
+        var c=cuenta(o.cuenta());
+        var info=o.remota()==null?buscarOrden(o,c):api.consultar(token(c),"/v1/orders/"+o.remota());
+        exigir(info!=null,"El proveedor todavía no confirmó el intento anterior. Volvé a consultar.");
+        conciliar(o,c,info);
+        if(Set.of("created","action_required").contains(info.path("status").asString(""))){
+            String ruta="/v1/orders/"+info.path("id").asString();
+            UUID clave=UUID.nameUUIDFromBytes(("cancelar:"+o.id()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            try{api.enviar(token(c),ruta+"/cancel",clave,null);}
+            catch(MercadoPagoApi.ErrorProveedor error){if(error.codigo!=409)throw error;}
+            conciliar(o,c,api.consultar(token(c),ruta));
+        }
+        return new Resultado(orden(o.id()).estado(),null);
     }
     private void crearOrden(Orden o){
         var configurada=cuenta(o.cuenta());
-        if(!configurada.activa()||!origen.equals(configurada.origen()))return;
-        if(o.creada().isBefore(Instant.now().minus(Duration.ofHours(12)))){
+        if(!configurada.activa()||!origen.equals(configurada.origen())||o.creada().isBefore(Instant.now().minus(Duration.ofHours(12)))){
             var encontrada=buscarOrden(o,configurada);
             if(encontrada!=null)conciliar(o,configurada,encontrada);
             else if(o.creada().isBefore(Instant.now().minus(Duration.ofHours(13))))
@@ -215,7 +264,7 @@ class MercadoPagoService {
         for(var p:info.path("payments")){
             String ref=p.isObject()?p.path("id").asString(""):p.asString("");
             if(!MercadoPagoApi.recurso(ref))continue;
-            if(marcarContracargo(c,id,ref,null)>0)continue;
+            if(marcarContracargo(c,id,ref,null,info)>0)continue;
             // El aviso puede preceder a la acreditación local. Consultar la referencia del pago del comercio.
             JsonNode pago=api.consultar(token(c),"/v1/payments/"+ref);
             if(!ref.equals(pago.path("id").asString("")) || !c.vendedor().equals(pago.path("collector_id").asString(""))
@@ -228,23 +277,59 @@ class MercadoPagoService {
                     """,Boolean.class,c.vendedor(),c.produccion()))
                     throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Falta identificar el pago del contracargo.");
                 // La acreditación pudo completarse durante la consulta HTTP.
-                marcarContracargo(c,id,ref,null);
+                marcarContracargo(c,id,ref,null,info);
                 continue;
             }
             UUID operacion;
             try{operacion=UUID.fromString(referencia);}catch(IllegalArgumentException ajena){continue;}
-            marcarContracargo(c,id,ref,operacion);
+            marcarContracargo(c,id,ref,operacion,info);
         }
     }
-    private int marcarContracargo(Cuenta cuenta,String id,String ref,UUID operacion){
+    private int marcarContracargo(Cuenta cuenta,String id,String ref,UUID operacion,JsonNode info){
         return tx.execute(s->{
             pagos.bloquear();
-            return db.update("""
-                UPDATE lamontana.mp_orden o SET contracargo=?,revision=? FROM lamontana.mp_cuenta c
-                WHERE o.cuenta=c.id AND c.vendedor=? AND c.produccion=?
-                AND (o.pago_externo=? OR (o.id=? AND coalesce(o.pago_externo,'')=''))
-                """,id,"Contracargo "+id+" · revisar en Mercado Pago",cuenta.vendedor(),cuenta.produccion(),ref,operacion);
+            var ordenes=db.query("""
+                SELECT o.* FROM lamontana.mp_orden o JOIN lamontana.mp_cuenta c ON o.cuenta=c.id
+                WHERE c.vendedor=? AND c.produccion=? AND (o.pago_externo=? OR (o.id=? AND coalesce(o.pago_externo,'')=''))
+                """,this::leerOrden,cuenta.vendedor(),cuenta.produccion(),ref,operacion);
+            var cobertura=info.path("coverage_applied");
+            BigDecimal monto=MercadoPagoApi.dinero(info,"amount");
+            boolean montoIndividual=info.path("payments").size()==1&&"ARS".equals(info.path("currency").asString(""))&&monto.signum()>0;
+            Instant fecha=fechaProveedor(info,"date_last_updated");
+            for(var o:ordenes){
+                db.update("""
+                    INSERT INTO lamontana.mp_contracargo AS anterior(orden,caso,cobertura,importe,fecha) VALUES (?,?,?,?,?)
+                    ON CONFLICT (orden,caso) DO UPDATE SET cobertura=coalesce(anterior.cobertura,excluded.cobertura),
+                    importe=coalesce(excluded.importe,anterior.importe),fecha=coalesce(excluded.fecha,anterior.fecha)
+                    WHERE NOT anterior.asentado AND (anterior.cobertura IS NULL OR anterior.cobertura=excluded.cobertura)
+                    """,o.id(),id,cobertura.isBoolean()?cobertura.asBoolean():null,montoIndividual?monto:null,fecha==null?null:Timestamp.from(fecha));
+                aplicarContracargos(o,cuenta);
+            }
+            return ordenes.size();
         });
+    }
+    private void aplicarContracargos(Orden o,Cuenta cuenta){
+        var casos=db.queryForList("SELECT * FROM lamontana.mp_contracargo WHERE orden=? ORDER BY caso",o.id());
+        if(casos.isEmpty())return;
+        String pendiente=null,mensaje=null;
+        for(var caso:casos){
+            String id=(String)caso.get("caso");
+            Boolean favorable=(Boolean)caso.get("cobertura");
+            if(favorable==null){pendiente=id;continue;}
+            if(!favorable && !(Boolean)caso.get("asentado")){
+                var monto=(BigDecimal)caso.get("importe");
+                var fecha=(Timestamp)caso.get("fecha");
+                if(cuenta.produccion() && (o.pago()==null||monto==null||fecha==null||
+                    !pagos.asentarDevolucionDigital(o.pago(),UUID.randomUUID(),"Contracargo "+id,monto,
+                        "Débito por contracargo resuelto en contra de la imprenta.",null,fecha.toInstant(),true))){
+                    pendiente=id;continue;
+                }
+                db.update("UPDATE lamontana.mp_contracargo SET asentado=true WHERE orden=? AND caso=?",o.id(),id);
+            }
+            mensaje="Contracargo "+id+(favorable?" resuelto a favor de la imprenta.":" resuelto en contra de la imprenta.");
+        }
+        db.update("UPDATE lamontana.mp_orden SET contracargo=?,revision=? WHERE id=?",pendiente,
+            pendiente==null?mensaje:"Contracargo "+pendiente+" pendiente de conciliación.",o.id());
     }
     private void conciliar(Orden original,Cuenta c,JsonNode info){
         verificar(original,c,info);
@@ -268,7 +353,9 @@ class MercadoPagoService {
                     UPDATE lamontana.mp_orden SET contracargo=coalesce(?,contracargo,remota),
                     revision='Contracargo del proveedor. Revisá este cobro.',
                     estado=CASE WHEN transaccion IS NULL THEN 'EN_REVISION' ELSE estado END WHERE id=?
-                    """,contracargo,o.id());
+                    AND NOT EXISTS (SELECT 1 FROM lamontana.mp_contracargo cb WHERE cb.orden=mp_orden.id
+                        AND (cb.caso=? OR ?::text IS NULL) AND (cb.cobertura=true OR cb.asentado))
+                    """,contracargo,o.id(),contracargo,contracargo);
             }
             List<JsonNode> confirmados=info.path("transactions").path("payments").valueStream()
                 .filter(p->Set.of("accredited","refunded","partially_refunded").contains(p.path("status_detail").asString(""))&&
@@ -292,7 +379,9 @@ class MercadoPagoService {
                 db.update("UPDATE lamontana.mp_orden SET estado=? WHERE id=?",estado.toUpperCase(Locale.ROOT),o.id());
             }
             if(o.transaccion()!=null){
-                for(var ref:info.path("transactions").path("refunds"))registrarReembolso(o,ref);
+                for(var ref:info.path("transactions").path("refunds"))registrarReembolso(o,ref,null);
+                if(db.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.mp_contracargo WHERE orden=? AND cobertura=false AND NOT asentado)",Boolean.class,o.id()))
+                    aplicarContracargos(o,c);
             }
         });
     }
@@ -300,12 +389,24 @@ class MercadoPagoService {
         if(!c.produccion())return;
         for(var p:info.path("transactions").path("payments")){
             String ref=p.path("reference").path("id").asString("");
-            if(!ref.matches("[0-9]{1,25}")||!"accredited".equals(p.path("status_detail").asString("")))continue;
+            if(!ref.matches("[0-9]{1,25}")||!Set.of("accredited","partially_refunded","refunded").contains(p.path("status_detail").asString("")))continue;
             try{
                 var pago=api.consultar(token(c),"/v1/payments/"+ref);
                 if(!ref.equals(pago.path("id").asString(""))||!c.vendedor().equals(pago.path("collector_id").asString(""))
                     ||!pago.path("live_mode").asBoolean(false)||!"ARS".equals(pago.path("currency_id").asString(""))
                     ||o.importe().compareTo(MercadoPagoApi.dinero(pago,"transaction_amount"))!=0)continue;
+                for(var reembolso:info.path("transactions").path("refunds")){
+                    String referencia=reembolso.path("reference_id").asString("");
+                    if(referencia.isEmpty())continue;
+                    for(var registrado:pago.path("refunds")){
+                        var fecha=fechaProveedor(registrado,"date_created");
+                        if(fecha!=null && referencia.equals(registrado.path("id").asString("")) &&
+                            ref.equals(registrado.path("payment_id").asString("")) &&
+                            MercadoPagoApi.dinero(registrado,"amount").compareTo(MercadoPagoApi.dinero(reembolso,"amount"))==0){
+                            tx.executeWithoutResult(s->{pagos.bloquear();registrarReembolso(orden(o.id()),reembolso,fecha);});
+                        }
+                    }
+                }
                 var neto=MercadoPagoApi.dinero(pago.path("transaction_details"),"net_received_amount");
                 BigDecimal comision=null;
                 if(pago.path("fee_details").isArray()){
@@ -331,19 +432,20 @@ class MercadoPagoService {
         var o=db.query("SELECT * FROM lamontana.mp_orden WHERE pago=?",this::leerOrden,pago).stream().findFirst()
             .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
         actualizar(o);
-        tx.executeWithoutResult(s->{
+        boolean nueva=tx.execute(s->{
             pagos.bloquear();org.exigirAdministrador(correo,false);
             var previa=db.queryForList("SELECT * FROM lamontana.mp_devolucion WHERE id=?",in.operacion());
             if(!previa.isEmpty()){
                 var d=previa.get(0);
                 exigir(o.id().equals(d.get("orden"))&&correo.equals(d.get("actor"))&&in.motivo().strip().equals(d.get("motivo"))&&
-                    monto.compareTo((BigDecimal)d.get("importe"))==0,"La operación ya se usó con otros datos.");return;
+                    monto.compareTo((BigDecimal)d.get("importe"))==0,"La operación ya se usó con otros datos.");return false;
             }
             exigir(monto.compareTo(pagos.saldoReembolso(pago))<=0,"El importe supera el saldo reembolsable.");
-            exigir(!db.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.mp_devolucion WHERE orden=? AND estado IN ('RESERVADA','ENVIANDO','EN_REVISION'))",Boolean.class,o.id()),"Hay una devolución pendiente de conciliación.");
+            exigir(!db.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.mp_devolucion WHERE orden=? AND estado IN ('RESERVADA','ENVIANDO','EN_REVISION','FECHA_PENDIENTE'))",Boolean.class,o.id()),"Hay una devolución pendiente de conciliación.");
             db.update("INSERT INTO lamontana.mp_devolucion(id,orden,actor,id_actor,motivo,importe) VALUES (?,?,?,(SELECT id_usuario FROM lamontana.usuario WHERE correo=?),?,?)",in.operacion(),o.id(),correo,correo,in.motivo().strip(),monto);
+            return true;
         });
-        enviarReembolso(o,in.operacion());
+        if(nueva)enviarReembolso(o,in.operacion());
         return new Resultado(db.queryForObject("SELECT estado FROM lamontana.mp_devolucion WHERE id=?",String.class,in.operacion()),null);
     }
     private void enviarReembolso(Orden o,UUID op){
@@ -352,12 +454,14 @@ class MercadoPagoService {
             pagos.bloquear();
             return db.query("""
                 UPDATE lamontana.mp_devolucion d SET estado='ENVIANDO',ultimo_envio=now()
-                WHERE d.id=? AND d.remota IS NULL AND (d.estado='RESERVADA' OR
-                 d.estado='ENVIANDO' AND d.ultimo_envio<now()-interval '2 minutes' AND d.creada>now()-interval '2 hours')
+                WHERE d.id=? AND d.remota IS NULL AND (d.estado='RESERVADA' AND d.creada>now()-interval '2 hours' OR
+                 d.estado='ENVIANDO' AND EXISTS(SELECT 1 FROM lamontana.mp_cuenta vigente JOIN lamontana.mp_cuenta original
+                    ON original.vendedor=vigente.vendedor AND original.produccion=vigente.produccion JOIN lamontana.mp_orden orden ON orden.cuenta=original.id
+                    WHERE vigente.actual AND vigente.activa AND vigente.origen=? AND orden.id=d.orden) AND d.ultimo_envio<now()-interval '2 minutes' AND d.creada>now()-interval '2 hours')
                 AND NOT EXISTS(SELECT 1 FROM lamontana.mp_orden o WHERE o.id=d.orden AND contracargo IS NOT NULL)
-                AND NOT EXISTS(SELECT 1 FROM lamontana.mp_devolucion otra WHERE otra.orden=d.orden AND otra.estado='EN_REVISION')
+                AND NOT EXISTS(SELECT 1 FROM lamontana.mp_devolucion otra WHERE otra.orden=d.orden AND otra.estado IN ('EN_REVISION','FECHA_PENDIENTE'))
                 RETURNING d.importe
-                """,(r,n)->r.getBigDecimal(1),op);
+                """,(r,n)->r.getBigDecimal(1),op,origen);
         });
         if(montos.isEmpty())return;
         var monto=montos.get(0);var c=cuenta(o.cuenta());
@@ -376,7 +480,7 @@ class MercadoPagoService {
                     pagos.bloquear();
                     int filas=db.update("""
                         UPDATE lamontana.mp_devolucion d SET estado='RECHAZADA' WHERE id=? AND estado='ENVIANDO' AND remota IS NULL
-                        AND NOT EXISTS (SELECT 1 FROM lamontana.mp_devolucion otra WHERE otra.orden=d.orden AND otra.estado='EN_REVISION')
+                        AND NOT EXISTS (SELECT 1 FROM lamontana.mp_devolucion otra WHERE otra.orden=d.orden AND otra.estado IN ('EN_REVISION','FECHA_PENDIENTE'))
                         """,op);
                     if(filas>0)db.update("UPDATE lamontana.mp_orden SET revision=? WHERE id=? AND contracargo IS NULL",
                         "Devolución "+op+" rechazada por Mercado Pago ("+e.causa+").",o.id());
@@ -385,8 +489,12 @@ class MercadoPagoService {
             return;
         }
         if(!o.remota().equals(res.path("id").asString("")))return;
+        var conocidas=new HashSet<>(db.queryForList("""
+            SELECT remota FROM lamontana.mp_devolucion WHERE orden=? AND id<>? AND remota IS NOT NULL
+            AND (actor IS NOT NULL OR estado<>'EN_REVISION')
+            """,String.class,o.id(),op));
         var matches=res.path("transactions").path("refunds").valueStream().filter(r->o.transaccion().equals(r.path("transaction_id").asString(""))
-            &&monto.compareTo(MercadoPagoApi.dinero(r,"amount"))==0).toList();
+            &&monto.compareTo(MercadoPagoApi.dinero(r,"amount"))==0&&!conocidas.contains(r.path("id").asString(""))).toList();
         if(matches.size()==1){
             String remoto=matches.get(0).path("id").asString("");
             if(MercadoPagoApi.recurso(remoto))tx.executeWithoutResult(s->{
@@ -399,9 +507,13 @@ class MercadoPagoService {
         actualizar(o);
     }
     Resultado conciliarDevolucion(UUID op,String remota,String correo){
+        return conciliarDevolucion(op,remota,correo,null);
+    }
+    Resultado conciliarDevolucion(UUID op,String remota,String correo,Instant fecha){
         publico();org.exigirAdministrador(correo,false);
+        exigir(fecha==null||!fecha.isAfter(Instant.now()),"La fecha efectiva no puede ser futura.");
         exigir(MercadoPagoApi.recurso(remota),"Ingresá la referencia del reembolso de Mercado Pago.");
-        var o=db.query("SELECT o.* FROM lamontana.mp_orden o JOIN lamontana.mp_devolucion d ON d.orden=o.id WHERE d.id=? AND d.actor IS NOT NULL",
+        var o=db.query("SELECT o.* FROM lamontana.mp_orden o JOIN lamontana.mp_devolucion d ON d.orden=o.id WHERE d.id=? AND (d.actor IS NOT NULL OR d.estado IN ('FECHA_PENDIENTE','CONFIRMADA'))",
             this::leerOrden,op).stream().findFirst().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
         var c=cuenta(o.cuenta());var info=api.consultar(token(c),"/v1/orders/"+o.remota());verificar(o,c,info);
         var ref=info.path("transactions").path("refunds").valueStream().filter(r->remota.equals(r.path("id").asString(""))&&
@@ -412,15 +524,22 @@ class MercadoPagoService {
             var d=db.queryForMap("SELECT * FROM lamontana.mp_devolucion WHERE id=?",op);
             exigir(((BigDecimal)d.get("importe")).compareTo(MercadoPagoApi.dinero(ref,"amount"))==0,"El importe difiere del reservado.");
             if("CONFIRMADA".equals(d.get("estado"))&&remota.equals(d.get("remota")))return;
-            exigir("ENVIANDO".equals(d.get("estado"))&&(d.get("remota")==null||remota.equals(d.get("remota"))),"La solicitud ya tiene otra resolución.");
+            exigir(Set.of("RESERVADA","ENVIANDO","EN_REVISION","FECHA_PENDIENTE").contains(d.get("estado"))&&(d.get("remota")==null||remota.equals(d.get("remota"))),"La solicitud ya tiene otra resolución.");
             db.update("DELETE FROM lamontana.mp_devolucion WHERE orden=? AND remota=? AND actor IS NULL AND estado='EN_REVISION'",o.id(),remota);
             exigir(!db.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.mp_devolucion WHERE remota=? AND id<>?)",Boolean.class,remota,op),"La referencia ya fue conciliada.");
             db.update("UPDATE lamontana.mp_devolucion SET remota=?,conciliador=(SELECT id_usuario FROM lamontana.usuario WHERE correo=?) WHERE id=?",remota,correo,op);
-            registrarReembolso(o,ref);
+            registrarReembolso(o,ref,fecha);
         });
         return new Resultado(db.queryForObject("SELECT estado FROM lamontana.mp_devolucion WHERE id=?",String.class,op),null);
     }
-    private void registrarReembolso(Orden o,JsonNode ref){
+    private static Instant fechaProveedor(JsonNode datos,String... campos){
+        for(String campo:campos){
+            try{return Instant.parse(datos.path(campo).asString(""));}
+            catch(java.time.format.DateTimeParseException ignorada){ }
+        }
+        return null;
+    }
+    private void registrarReembolso(Orden o,JsonNode ref,Instant fechaVerificada){
         String id=ref.path("id").asString("");BigDecimal importe=MercadoPagoApi.dinero(ref,"amount");
         if(!MercadoPagoApi.recurso(id)||!o.transaccion().equals(ref.path("transaction_id").asString(""))||importe.signum()<=0)return;
         String estado=ref.path("status").asString("");
@@ -435,11 +554,18 @@ class MercadoPagoService {
         if(Set.of("failed","rejected","canceled").contains(estado)){db.update("UPDATE lamontana.mp_devolucion SET estado='RECHAZADA' WHERE id=?",op);return;}
         if(!"processed".equals(estado))return;
         if(importe.compareTo((BigDecimal)d.get("importe"))!=0){revisar(o,"El importe devuelto por el proveedor difiere de la solicitud.");return;}
-        if(d.get("actor")==null&&db.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.mp_devolucion WHERE orden=? AND actor IS NOT NULL AND remota IS NULL AND estado='ENVIANDO')",Boolean.class,o.id())){
+        if(d.get("actor")==null&&db.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.mp_devolucion WHERE orden=? AND actor IS NOT NULL AND remota IS NULL AND estado IN ('RESERVADA','ENVIANDO','EN_REVISION'))",Boolean.class,o.id())){
             revisar(o,"Devolución confirmada en el proveedor pendiente de identificar con la solicitud.");return;
         }
+        Instant fecha=fechaProveedor(ref,"date_approved","created_date","date_created");
+        if(fecha==null)fecha=fechaVerificada;
+        if(fecha==null&&o.pago()!=null){
+            db.update("UPDATE lamontana.mp_devolucion SET estado='FECHA_PENDIENTE' WHERE id=?",op);
+            revisar(o,"Verificá la fecha efectiva de la devolución "+id+" en Mercado Pago.");
+            return;
+        }
         db.update("UPDATE lamontana.mp_devolucion SET estado='CONFIRMADA' WHERE id=?",op);
-        if(o.pago()!=null&&!pagos.asentarDevolucionDigital(o.pago(),op,id,importe,(String)d.get("motivo"),(String)d.get("actor"))){
+        if(o.pago()!=null&&!pagos.asentarDevolucionDigital(o.pago(),op,id,importe,(String)d.get("motivo"),(String)d.get("actor"),fecha,false)){
             db.update("UPDATE lamontana.mp_devolucion SET estado='EN_REVISION' WHERE id=?",op);
             revisar(o,"El reembolso del proveedor contradice el saldo o cierre local.");
         }
@@ -448,7 +574,11 @@ class MercadoPagoService {
     private void actualizar(Orden o,boolean liquidar){
         var c=cuenta(o.cuenta());var info=api.consultar(token(c),"/v1/orders/"+o.remota());
         conciliar(o,c,info);
-        if(liquidar&&o.pago()!=null)liquidacion(o,c,info);
+        if(liquidar){
+            if(o.pago()!=null)liquidacion(o,c,info);
+            for(String caso:db.queryForList("SELECT contracargo FROM lamontana.mp_orden WHERE id=? AND contracargo ~ '^[0-9]+$'",String.class,o.id()))
+                contracargo(c,caso);
+        }
     }
     @Scheduled(fixedDelayString="${lamontana.mp.intervalo:120000}",initialDelay=60000)
     void pendientes(){
@@ -456,8 +586,8 @@ class MercadoPagoService {
         var pendientes=db.query("""
             SELECT o.* FROM lamontana.mp_orden o WHERE
               ((estado IN ('CREANDO','PENDIENTE') OR estado='EN_REVISION' AND remota IS NULL) AND coalesce(consultada,creada)<now()-interval '2 minutes')
-              OR EXISTS(SELECT 1 FROM lamontana.mp_devolucion d WHERE d.orden=o.id AND d.estado IN ('ENVIANDO','RESERVADA','EN_REVISION'))
-              OR (pago IS NOT NULL AND creada>now()-interval '181 days' AND consultada<now()-interval '1 day')
+              OR EXISTS(SELECT 1 FROM lamontana.mp_devolucion d WHERE d.orden=o.id AND d.estado IN ('ENVIANDO','RESERVADA','EN_REVISION','FECHA_PENDIENTE'))
+              OR ((contracargo IS NOT NULL OR pago IS NOT NULL AND creada>now()-interval '181 days') AND consultada<now()-interval '1 day')
             ORDER BY consultada NULLS FIRST,creada LIMIT 20
             """,this::leerOrden);
         for(var o:pendientes){
@@ -465,7 +595,7 @@ class MercadoPagoService {
             try{
                 if(o.remota()==null){crearOrden(o);continue;}
                 actualizar(o,true);
-                for(UUID op:db.query("SELECT id FROM lamontana.mp_devolucion WHERE orden=? AND estado IN ('ENVIANDO','RESERVADA')",(r,n)->r.getObject(1,UUID.class),o.id()))enviarReembolso(o,op);
+                for(UUID op:db.query("SELECT id FROM lamontana.mp_devolucion WHERE orden=? AND estado='ENVIANDO'",(r,n)->r.getObject(1,UUID.class),o.id()))enviarReembolso(o,op);
             }catch(RuntimeException e){revisar(o,"Pendiente de conciliación con Mercado Pago.");}
         }
     }

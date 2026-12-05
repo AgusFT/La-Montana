@@ -48,34 +48,46 @@ export function MercadoPagoCuenta({onEstado}:{onEstado?:(activa:boolean)=>void})
 }
 export function MercadoPagoCheckout({v,disabled}:{v:PaymentView;disabled:boolean}){
   const [busy,wait]=useState(false),[error,fail]=useState("");const key=useRef<{tipo:string;id:string}|null>(null);
-  async function start(tipo:string){
+  const [anterior,pendiente]=useState<{id:string;tipo:string}|null>(null);
+  async function start(tipo:string,cancelar?:string){
     wait(true);fail("");if(!key.current||key.current.tipo!==tipo)key.current={tipo,id:crypto.randomUUID()};
-    try{const result=await post("/api/cliente/mercado-pago/"+v.cotizacion+"/checkout",{concepto:tipo,operacion:key.current.id});
-      if(result.checkout)window.location.assign(result.checkout);else fail("Estado del intento: "+result.estado+". Actualizá los pagos.");
+    try{const result=await post("/api/cliente/mercado-pago/"+v.cotizacion+"/checkout",{concepto:tipo,operacion:key.current.id,cancelar});
+      pendiente(null);
+      if(result.estado==="CAMBIO_REQUERIDO"){pendiente({id:result.anterior,tipo});return;}
+      if(result.checkout){window.location.assign(result.checkout);return;}
+      if(["FAILED","CANCELED","CANCELLED","EXPIRED","SIN_ORDEN"].includes(result.estado)){
+        key.current=null;
+        fail("El intento anterior terminó. Ya podés iniciar un pago nuevo.");
+      }else fail("Estado del intento: "+result.estado+". Actualizá los pagos.");
     }catch(e){fail(message(e));}finally{wait(false);}
   }
   const sena=Math.max(Number(v.anticipoOfertado)-Number(v.coberturaAnticipoOfertado),Number(v.anticipoActual)-Number(v.coberturaAnticipoActual));
   return <section className="client-card"><h3>{v.pruebaDigital?"Mercado Pago · Entorno de prueba":"Pagar con Mercado Pago"}</h3>
     {v.pruebaDigital&&<p>Las compras de prueba quedan fuera del saldo y de Caja.</p>}
     <div className="client-actions">{sena>0&&sena<Number(v.pendiente)&&<button className="client-button secondary" disabled={disabled||busy} onClick={()=>start("SENA")}>Pagar seña · {ars(String(sena))}</button>}
-    <button className="client-button" disabled={disabled||busy} onClick={()=>start("SALDO")}>Pagar saldo · {ars(v.pendiente)}</button></div>{error&&<p role="alert">{error}</p>}</section>;
+    <button className="client-button" disabled={disabled||busy} onClick={()=>start("SALDO")}>Pagar saldo · {ars(v.pendiente)}</button></div>
+    {anterior&&<p>Ya hay un pago iniciado. Para cambiarlo, primero cancelá el intento anterior. <button type="button" className="client-button secondary" disabled={disabled||busy} onClick={()=>start(anterior.tipo,anterior.id)}>Cancelar intento anterior</button></p>}
+    {error&&<p role="alert">{error}</p>}</section>;
 }
-export function ConciliarReembolso({operacion,onChange}:{operacion:string;onChange:()=>void}){
-  const [ref,set]=useState(""),[busy,wait]=useState(false),[error,fail]=useState("");
+export function ConciliarReembolso({operacion,referencia,estado,onChange}:{operacion:string;referencia?:string|null;estado:string;onChange:()=>void}){
+  const [ref,set]=useState(referencia??""),[fecha,setFecha]=useState(""),[busy,wait]=useState(false),[error,fail]=useState("");
   async function check(){
-    wait(true);try{await post("/api/admin/mercado-pago/"+operacion+"/conciliar",{referencia:ref.trim()});onChange();}
+    wait(true);try{await post("/api/admin/mercado-pago/"+operacion+"/conciliar",{referencia:ref.trim(),fecha:fecha?new Date(fecha).toISOString():null});onChange();}
     catch(e){fail(message(e));}finally{wait(false);}
   }
   return <span className="client-actions"><label>Referencia del reembolso confirmado<input value={ref} onChange={e=>set(e.target.value)} maxLength={100}/></label>
-    <button className="client-button secondary" type="button" disabled={busy||!ref.trim()} onClick={check}>Conciliar con Mercado Pago</button>{error&&<span role="alert">{error}</span>}</span>;
+    {estado==="FECHA_PENDIENTE"&&<label>Fecha y hora efectiva según el comprobante de Mercado Pago<input type="datetime-local" value={fecha} onChange={e=>setFecha(e.target.value)}/></label>}
+    <button className="client-button secondary" type="button" disabled={busy||!ref.trim()||(estado==="FECHA_PENDIENTE"&&!fecha)} onClick={check}>Conciliar con Mercado Pago</button>{error&&<span role="alert">{error}</span>}</span>;
 }
 export function MercadoPagoDevolver({p,disabled,onChange}:{p:Payment;disabled:boolean;onChange:()=>void}){
   const [busy,wait]=useState(false),[info,set]=useState("");const cmd=useRef<{operacion:string;importe:string;motivo:string}|null>(null);
   async function refund(e:FormEvent<HTMLFormElement>){
-    e.preventDefault();const f=new FormData(e.currentTarget);wait(true);set("");
+    e.preventDefault();const form=e.currentTarget,f=new FormData(form);wait(true);set("");
     const importe=String(f.get("importe")),motivo=String(f.get("motivo"));
     if(!cmd.current||cmd.current.importe!==importe||cmd.current.motivo!==motivo)cmd.current={operacion:crypto.randomUUID(),importe,motivo};
-    try{const r=await post("/api/admin/mercado-pago/"+p.codigoPublico+"/devolver",cmd.current);set("Devolución: "+r.estado);onChange();}
+    try{const r=await post("/api/admin/mercado-pago/"+p.codigoPublico+"/devolver",cmd.current);
+      if(["CONFIRMADA","RECHAZADA"].includes(r.estado)){cmd.current=null;form.reset();}
+      set("Devolución: "+r.estado);onChange();}
     catch(e){set(message(e));}finally{wait(false);}
   }
   return <details><summary data-action="manage">Devolver por Mercado Pago</summary><form className="admin-form" onSubmit={refund}>

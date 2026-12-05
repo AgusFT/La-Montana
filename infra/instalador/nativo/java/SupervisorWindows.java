@@ -237,6 +237,7 @@ public final class SupervisorWindows {
         env.put("SETUP_TOKEN", config.token());
         env.put("SESSION_COOKIE_SECURE", Boolean.toString(!config.origen().isEmpty()));
         env.put("LM_PUBLIC_ORIGIN", config.origen());
+        env.put("LM_MP_RESTORE_FILE", datos.resolve("pagos-restaurados").toString());
         env.put("LM_MP_KEY_FILE", datos.resolveSibling("claves-pagos").resolve("maestra").toString());
         env.put("CLAMAV_HOST", LOCAL);
         env.put("CLAMAV_PORT", Integer.toString(config.clam()));

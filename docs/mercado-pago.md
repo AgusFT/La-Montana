@@ -22,12 +22,20 @@ Ingresá por la URL HTTPS configurada. Confirmá que la vidriera y el acceso de 
 
 [Crear una orden](https://www.mercadopago.com.ar/developers/es/docs/checkout-pro-orders/create-order) · [Notificaciones y simulador](https://www.mercadopago.com.ar/developers/es/docs/checkout-pro-orders/notifications) · [Compras de prueba](https://www.mercadopago.com.ar/developers/es/docs/checkout-pro-orders/integration-test/test-purchase-with-card)
 
+Si el comprador cambia de seña a saldo, puede cancelar el intento anterior desde la cotización. La Montaña verifica la cancelación con Mercado Pago antes de emitir otro enlace. Al renovar las credenciales del mismo comercio, la cotización recupera el intento vigente.
+
 ## Devoluciones y conciliación
 
 - **Devolver por Mercado Pago** envía dinero al comprador original. El propietario y los administradores de la imprenta pueden ordenar devoluciones totales o parciales. Revisá el pedido, el importe cobrado y el saldo reembolsable, completá el motivo y confirmá.
 - **Registrar devolución realizada** asienta una entrega ya efectuada en efectivo o por transferencia. Completá el medio real, la fecha, el importe, la referencia y el motivo. Se mantienen los permisos por sucursal.
 - Ante un corte, consultá **Operaciones de Mercado Pago** y el movimiento en la cuenta receptora. Una devolución en seguimiento reserva el importe. Si Mercado Pago confirma la devolución y la solicitud sigue en seguimiento, un administrador puede ingresar la referencia del reembolso y pulsar **Conciliar con Mercado Pago**. La Montaña verifica el comercio, el cobro y el importe antes de asentarla. Si figura **EN_REVISION**, comprobá en Mercado Pago el ID de la devolución, el importe y cualquier contracargo antes de realizar otro egreso.
 - Caja atribuye el importe bruto a la sucursal del trabajo. Cuando el proveedor informa la comisión y el neto liquidado, aparecen en el detalle del cobro. Un excedente o cobro tardío queda identificado para su aplicación o devolución.
+
+La fecha del egreso corresponde a la devolución del proveedor. Si falta, en **Operaciones de Mercado Pago** aparece **FECHA_PENDIENTE**. Un administrador puede contrastar la referencia y registrar la fecha y hora del comprobante. El importe queda reservado hasta entonces.
+
+Un contracargo abierto bloquea nuevas devoluciones del cobro. La resolución favorable libera ese bloqueo. Si el comercio pierde, el débito se registra en Caja y se descuenta del pago aplicado. Una discrepancia con el saldo disponible, la moneda o un cierre queda para revisión.
+
+Después de restaurar un respaldo con el instalador 0.4.9, las solicitudes de devolución en curso quedan en revisión. Contrastá sus referencias en la cuenta de Mercado Pago y verificá de nuevo el webhook antes de reactivar los cobros.
 
 ## Rotación y recuperación
 

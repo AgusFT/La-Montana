@@ -23,12 +23,24 @@ try {
             if ($rule.IdentityReference.Value -eq $sid -and ($rule.FileSystemRights -band [Security.AccessControl.FileSystemRights]::WriteData)) { throw 'El servicio tiene escritura sobre la clave.' }
         }
     }
+    $corrupta = Join-Path $root 'clave-truncada'
+    [IO.File]::WriteAllBytes($corrupta, [byte[]](1,2,3))
+    $rechazado=$false
+    try { Assert-PaymentKey $corrupta } catch { $rechazado=$true }
+    if (!$rechazado) { throw 'Se aceptó una clave truncada.' }
     $original = Read-Properties (Join-Path $Respaldo 'datos\instalacion.properties')
     $nueva = @{respaldo=$Respaldo;modo=$original.modo;token=(New-Secret);id=[guid]::NewGuid().ToString();dbPassword=(New-Secret)}
     $data = Join-Path $root 'datos'
     Restore-NewProfileData $data $nueva
     if ($nueva.id -cne $original.id -or $nueva.dbPassword -cne $original.dbPassword -or $nueva.token -ceq $original.token) { throw 'La identidad o las credenciales de recuperación son incorrectas.' }
     if (!(Test-Path (Join-Path $data 'postgres\global\pg_control')) -or !(Test-Path (Join-Path $data 'impresion-restaurada'))) { throw 'La base o la marca de restauración no se recuperaron.' }
+    if (!(Test-Path -LiteralPath (Join-Path $data 'pagos-restaurados'))) { throw 'Falta la marca de recuperación de pagos.' }
+    $restoredConfig = Read-Properties (Join-Path $data 'instalacion.properties')
+    $restoredConfig.origenProxy='https://imprenta-restaurada.example.org'
+    Write-Properties (Join-Path $data 'instalacion.properties') $restoredConfig
+    function Register-Menu($Profile,$Program,$Url,$Version) { $script:urlRegistrada = $Url }
+    Register-RestoredMenu 'Standard' $Programa $data '0.4.9'
+    if ($script:urlRegistrada -ne 'https://imprenta-restaurada.example.org/') { throw 'El acceso no recuperó la URL del respaldo.' }
     $rechazado=$false
     try { Restore-NewProfileData $data $nueva } catch { $rechazado=$true }
     if (!$rechazado) { throw 'La recuperación aceptó un destino ya ocupado.' }

@@ -223,6 +223,9 @@ function Invoke-Assistant {
                     Backup-Installation $data $dest
                 } else { $dest = Restore-Installation $data $source }
             } finally { Wait-LocalService $name $data }
+            if ($op -eq 'Restaurar') {
+                Register-RestoredMenu $Perfil $program $data $prior.version
+            }
             Close-InstallationProgress
             if ($op -eq 'Respaldar') { Message "Guardamos el respaldo en $dest." }
             else { Message "Restauramos el respaldo elegido. Los datos previos se conservan en $dest." }
@@ -313,6 +316,7 @@ function Invoke-Assistant {
         Show-InstallationProgress 'Preparando la instalación. Si ya existe una base, se hará un respaldo antes de actualizar.'
         $keys = Join-Path $homeDir 'claves-pagos'
         $keyFile = Resolve-LmPath (Join-Path $keys 'maestra')
+        Assert-PaymentKey $keyFile
         if ($prior.version -and [version]$prior.version -ge [version]'0.4.7' -and !(Get-LmItem $keyFile)) {
             $null = Show-Page 'Falta la clave de Mercado Pago' 'Para conservar la vinculación, cancelá y recuperá el archivo maestra original en claves-pagos. Si continuás, se creará una nueva clave. El propietario deberá volver a vincular la cuenta y verificar el webhook antes de recibir pagos.' @() 'Generar clave y revincular'
         }

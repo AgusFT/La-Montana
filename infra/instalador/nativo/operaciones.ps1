@@ -47,6 +47,12 @@ function Private-Directory($Path) {
 }
 
 # La clave se mantiene fuera de los respaldos. También normalizamos las ACL de perfiles reparados.
+function Assert-PaymentKey($Path) {
+    $item = Get-LmItem $Path
+    if ($item -and ($item.PSIsContainer -or $item.Length -ne 32)) {
+        throw 'La clave de pagos está dañada. Recuperá la clave original o movela a un lugar protegido y volvé a reparar para revincular la cuenta.'
+    }
+}
 function Protect-PaymentKey($Directory,$Service) {
     Private-Directory $Directory
     $path = Resolve-LmPath (Join-Path $Directory 'maestra')
@@ -65,7 +71,7 @@ function Protect-PaymentKey($Directory,$Service) {
         $item.SetAccessControl($acl)
     }
     if (Get-LmItem $path) {
-        if ((Get-LmItem $path).Length -ne 32) { throw 'La clave de pagos está dañada. Recuperá la clave original o movela a un lugar protegido y volvé a reparar para revincular la cuenta.' }
+        Assert-PaymentKey $path
         return
     }
     $tmp = Join-Path $Directory ([guid]::NewGuid().ToString()+'.tmp')
@@ -111,6 +117,10 @@ function Get-Entry($Config) {
     if (!$origin) { return Get-LocalEntry $Config }
     if ($origin -notmatch '^https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$') { throw 'Revisá el origen HTTPS configurado.' }
     return "$origin/"
+}
+function Register-RestoredMenu($Profile,$Program,$Data,$Version) {
+    $restored = Read-Properties (Join-Path $Data 'instalacion.properties')
+    Register-Menu $Profile $Program (Get-Entry $restored) $Version
 }
 function Get-LocalEntry($Config) {
     if ($Config.dominio) { return "http://127.0.0.1:$($Config.puertoInternoWeb)/" }

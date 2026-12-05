@@ -45,7 +45,7 @@ class MercadoPagoApi {
             .timeout(Duration.ofSeconds(10)).header("Authorization","Bearer "+token).header("Accept","application/json");
         if(vendedor!=null)req.header("X-Caller-Id",vendedor);
         if (op!=null) req.header("X-Idempotency-Key",op.toString()).header("Content-Type","application/json")
-            .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)));
+            .POST(body==null?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)));
         try {
             var res=http.send(req.build(),HttpResponse.BodyHandlers.ofString());
             if(res.statusCode()/100!=2) {

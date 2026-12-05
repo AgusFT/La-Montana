@@ -554,6 +554,7 @@ function Restore-Installation([string] $DataDir, [string] $BackupDir) {
             # Un respaldo no debe volver a enviar trabajos históricos. El supervisor
             # conservará los registros y renovará la identidad de impresión al arrancar.
             [IO.File]::WriteAllText((Join-Path $stage "impresion-restaurada"), [guid]::NewGuid().ToString())
+            [IO.File]::WriteAllText((Join-Path $stage "pagos-restaurados"), [guid]::NewGuid().ToString())
             if ($existing) {
                 $original = $stage + '-anterior'
                 [IO.Directory]::Move($DataDir, $original)
