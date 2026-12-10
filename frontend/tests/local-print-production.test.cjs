@@ -11,14 +11,21 @@ test('la preparación elige una cola vinculada y nunca recomienda un equipo sól
  assert.equal(productionPrinter(printers,{...panel,disponible:false},'LOCAL','hp1102'),'');
  assert.equal(productionPrinter(printers,null,'LOCAL','MANUAL'),'');
 });
-test('no se puede despachar sin confirmación ni cola válida; manual exige selección explícita',()=>{
+test('no se puede despachar sin confirmación ni cola válida',()=>{
  assert.equal(canStartProduction(printers,panel,'LOCAL','hp1102',false),false);
  assert.equal(canStartProduction(printers,panel,'LOCAL','hp1102',true),true);
  for(const id of ['','catalog-only','disabled','incompatible','MANUAL'])assert.equal(canStartProduction(printers,panel,'LOCAL',id,true),false);
  assert.equal(canStartProduction(printers,null,'LOCAL','hp1102',true),false);
- assert.equal(canStartProduction(printers,null,'MANUAL','catalog-only',false),true);
- assert.equal(canStartProduction(printers,null,'MANUAL','MANUAL',false),true);
- assert.equal(canStartProduction(printers,null,'MANUAL','incompatible',false),false);
+});
+test('el registro externo ignora el catálogo y sólo requiere un motivo válido',()=>{
+ for(const previous of ['hp1102','catalog-only','']){
+  assert.equal(productionPrinter(printers,panel,'MANUAL',previous),'');
+  assert.equal(canStartProduction(printers,panel,'MANUAL',previous,true,'  '),false);
+  assert.equal(canStartProduction(printers,panel,'MANUAL',previous,false,'Equipo prestado'),true);
+ }
+ assert.equal(canStartProduction([],null,'MANUAL','',false,'Falla en el taller'),true);
+ assert.equal(canStartProduction([],null,'MANUAL','',false,'a'.repeat(501)),false);
+ assert.equal(productionPrinter(printers,panel,'LOCAL',''),'hp1102');
 });
 test('el modo local utiliza el envío real con el ítem y la impresora elegidos; manual nunca encola',()=>{
  const base='/api/operacion/pedidos/pedido/produccion';
@@ -26,7 +33,7 @@ test('el modo local utiliza el envío real con el ítem y la impresora elegidos;
  assert.equal(local.path,base+'/enviar-local');
  assert.deepEqual(JSON.parse(local.body),{operacion:'op-1',version:8,item:'pdf-1',impresora:'hp1102',motivo:'',confirmacionEnvio:true});
  const manual=productionStartRequest(base,'MANUAL',8,'pdf-2','hp1102','Fuera del sistema','op-2');
- assert.equal(manual.path,base+'/iniciar');
- assert.deepEqual(JSON.parse(manual.body),{operacion:'op-2',version:8,item:'pdf-2',impresora:'hp1102',motivo:'Fuera del sistema',confirmacionManual:true});
- assert.equal(JSON.parse(productionStartRequest(base,'MANUAL',8,'pdf-2','MANUAL','Otro recurso','op-3').body).impresora,null);
+ assert.equal(manual.path,base+'/registrar-manual');
+ assert.deepEqual(JSON.parse(manual.body),{operacion:'op-2',version:8,item:'pdf-2',impresora:null,motivo:'Fuera del sistema',confirmacionManual:true});
+ assert.equal(JSON.parse(productionStartRequest(base,'MANUAL',8,'pdf-2','','Otro recurso','op-3').body).impresora,null);
 });

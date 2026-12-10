@@ -7,17 +7,17 @@ export function localDestination(panel:LocalPanel|null,printer:PrinterCandidate|
  return panel?.disponible&&printer?.compatible?panel.conexiones.find(c=>c.impresora===printer.codigoPublico&&c.habilitada):undefined;
 }
 export function productionPrinter(printers:PrinterCandidate[],panel:LocalPanel|null,mode:PrintMode,selected:string){
- if(mode==='MANUAL'&&selected==='MANUAL')return selected;
- const eligible=printers.filter(p=>p.compatible&&(mode==='MANUAL'||!!localDestination(panel,p)));
+ if(mode==='MANUAL')return '';
+ const eligible=printers.filter(p=>localDestination(panel,p));
  return eligible.find(p=>p.codigoPublico===selected)?.codigoPublico??eligible.find(p=>p.recomendada)?.codigoPublico??eligible[0]?.codigoPublico??'';
 }
-export function canStartProduction(printers:PrinterCandidate[],panel:LocalPanel|null,mode:PrintMode,selected:string,confirmed:boolean){
- const printer=printers.find(p=>p.codigoPublico===selected);
- return mode==='LOCAL'?confirmed&&!!localDestination(panel,printer):selected==='MANUAL'||!!printer?.compatible;
+export function canStartProduction(printers:PrinterCandidate[],panel:LocalPanel|null,mode:PrintMode,selected:string,confirmed:boolean,manualReason=''){
+ if(mode==='MANUAL')return manualReason.trim().length>0 && manualReason.length<=500;
+ return confirmed&&!!localDestination(panel,printers.find(p=>p.codigoPublico===selected));
 }
 export function productionStartRequest(base:string,mode:PrintMode,version:number,item:string,printer:string,motivo:string,operation:string){
- const common={operacion:operation,version,item,impresora:printer==='MANUAL'?null:printer,motivo};
- return mode==='LOCAL'?{path:`${base}/enviar-local`,body:JSON.stringify({...common,confirmacionEnvio:true})}:{path:`${base}/iniciar`,body:JSON.stringify({...common,confirmacionManual:true})};
+ const common={operacion:operation,version,item,impresora:mode==='MANUAL'?null:printer,motivo};
+ return mode==='LOCAL'?{path:`${base}/enviar-local`,body:JSON.stringify({...common,confirmacionEnvio:true})}:{path:`${base}/registrar-manual`,body:JSON.stringify({...common,confirmacionManual:true})};
 }
 export function isLocalPanel(v:unknown):v is LocalPanel {
  if(!isPrinterPanel(v))return false;

@@ -242,7 +242,7 @@ El personal revisa datos y PDF, registra notas privadas, aprueba, pide correccio
 
 La solicitud de corrección tiene mensaje para el cliente y motivo privado. El cliente responde con nuevas versiones de PDF aceptadas, contacto corregido o cotización sucesora para cambios materiales. Se conserva el pedido y su recorrido. Una nueva oferta requiere aceptación, revalidación de cupo y aplicación explícita del dinero cuando corresponda; no cambia silenciosamente el precio original.
 
-1. **Iniciar producción manual:** exige aprobación, PDF confirmado íntegro y anticipo acreditado y aplicado. Elegir impresora declarada compatible o recurso manual fuera del inventario con justificación.
+1. **Preparar producción** requiere aprobación, PDF confirmado íntegro y el anticipo aplicado cuando corresponda. Elegí **Imprimir desde La Montaña** para enviar a una impresora vinculada. Si ya imprimiste fuera del sistema, elegí **Registrar impresión manual** y escribí el motivo. El trabajo queda terminado, sin asignar una impresora ni descontar hojas, a la espera del control de calidad.
 2. **Registrar fin/error/cancelación del trabajo:** son hechos explícitos. Un error permite otro intento enlazado; cancelar un trabajo no cancela automáticamente el pedido ni devuelve dinero.
 3. **Controlar calidad:** impresión completa, calidad, alineación, orden y terminaciones. Aprobar exige los cinco controles, observación y confirmación; no vienen marcados. Reimpresión conserva la inspección fallida y enlaza el intento siguiente sin cambiar el precio.
 4. **Completar todos los ítems:** retiro en matriz queda Listo para entregar; otra sucursal, punto o domicilio requieren completar su despacho. Superar calidad no registra viaje ni entrega.
