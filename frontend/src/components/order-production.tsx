@@ -88,7 +88,7 @@ export function OrderProduction({order,onSaved,workspace=false,onSnapshot,onLock
  function choose(a:Action){onSelectItem?.(a.item.codigoPublico);setAction(a);setResult(a.tipo==="CALIDAD"?"APROBADO":"");setPrinter("");setManualReason("");setPrintMode('LOCAL');setConfirmed(false);setError("");setMessage("");if(a.tipo==="INICIAR")void refreshPreparation();if(!workspace)setTimeout(()=>form.current?.scrollIntoView({behavior:"smooth",block:"center"}),0);}
  async function save(recover=false){
   if(running.current||!recover&&locked)return;
-  if(!recover){if(!action||!data||!form.current?.reportValidity())return;if(action.tipo==='CALIDAD'&&(!requirements||requirements.adicionales.some(a=>!a.base))){setError('No pudimos identificar todos los adicionales. Actualizá el pedido antes de aprobar.');return;}if(action.tipo==="INICIAR"&&!canStart){setError(printMode==='MANUAL'?'Indicá el motivo de la impresión externa.':'Elegí una impresora disponible y confirmá el envío.');return;}const f=new FormData(form.current);const common={operacion:crypto.randomUUID(),version:data.version,confirmacionManual:true};
+  if(!recover){if(!action||!data||!form.current?.reportValidity())return;if(action.tipo==='CALIDAD'&&(!requirements||requirements.adicionales.some(a=>!a.base))){setError('No pudimos identificar todos los adicionales. Actualizá el pedido antes de aprobar.');return;}if(action.tipo==="INICIAR"&&!canStart){setError(printMode==='MANUAL'?'La observación no puede superar los 500 caracteres.':'Elegí una impresora disponible y confirmá el envío.');return;}const f=new FormData(form.current);const common={operacion:crypto.randomUUID(),version:data.version,confirmacionManual:true};
    const body=action.tipo==="CALIDAD"?{...common,resultado:result,observaciones:[result!=='APROBADO'?String(f.get('problema')??'Trabajo observado'):'',String(f.get('motivo')??'')].filter(Boolean).join('. ')}: {...common,accion:action.tipo,motivo:f.get("motivo")};
    pending.current=action.tipo==='INICIAR'?productionStartRequest(base,printMode,data.version,action.item.codigoPublico,printer,String(f.get('motivo')??'').trim(),common.operacion):{path:`${base}/trabajos/${action.job?.codigoPublico}/${action.tipo==="CALIDAD"?'verificar':"estado"}`,body:JSON.stringify(body)};
   }
@@ -130,8 +130,8 @@ export function OrderProduction({order,onSaved,workspace=false,onSnapshot,onLock
       <select disabled><option>Selección deshabilitada para impresión manual</option></select>
      </label>
      <p className="client-muted">No se envía el PDF ni se descuenta papel de las impresoras registradas.</p>
-     <label>Motivo de la impresión manual
-      <textarea name="motivo" required maxLength={500} rows={2} value={manualReason} onChange={e=>setManualReason(e.target.value)} placeholder="Ej. Usamos una impresora prestada porque la del taller falló."/>
+     <label>Motivo de la impresión manual (opcional)
+      <textarea name="motivo" maxLength={500} rows={2} value={manualReason} onChange={e=>setManualReason(e.target.value)} placeholder="Ej. Usamos una impresora prestada porque la del taller falló."/>
      </label>
      <p className="client-note">Al confirmar, la impresión queda terminada y pendiente de control de calidad.</p>
     </section>

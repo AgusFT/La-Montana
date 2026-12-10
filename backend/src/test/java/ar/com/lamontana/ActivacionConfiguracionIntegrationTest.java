@@ -692,8 +692,7 @@ class ActivacionConfiguracionIntegrationTest {
         in.put("impresora",borrador.get("recursos").get("impresoras").get(0).get("codigoPublico").asString());
         status(post(admin,path,in),400);
         in.put("impresora",null);in.put("motivo","   ");
-        status(post(admin,path,in),400);
-        in.put("motivo","Impresora prestada por falla del equipo habitual");
+        // El motivo es opcional; el historial conserva el registro automático.
         var v=registrarProduccion(path,in);
         var repetida=registrarProduccion(path,in);
         assertThat(ultimoTrabajo(repetida)).isEqualTo(ultimoTrabajo(v));
@@ -705,7 +704,7 @@ class ActivacionConfiguracionIntegrationTest {
         assertThat(trabajo.get("modo").asString()).isEqualTo("MANUAL");
         assertThat(trabajo.get("estado").asString()).isEqualTo("COMPLETADO");
         assertThat(trabajo.get("impresora").isNull()).isTrue();
-        assertThat(trabajo.get("motivoExcepcion").asString()).isEqualTo(in.get("motivo"));
+        assertThat(trabajo.get("motivoExcepcion").asString()).isEqualTo("Inicio manual de producción confirmado por el operador.");
         assertThat(trabajo.get("historial").size()).isEqualTo(2);
         assertThat(trabajo.get("calidad").isNull()).isTrue();
         assertThat(contar("envio_impresion_local")).isZero();

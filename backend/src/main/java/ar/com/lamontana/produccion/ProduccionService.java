@@ -156,7 +156,7 @@ public class ProduccionService {
   boolean local=operacion==OperacionInicio.ENVIAR_LOCAL;
   bloquear();var p=pedidos.detalle(pedido,correo,true);organizacion.exigirPermiso(correo,"GESTIONAR_PRODUCCION");var actor=actor(correo);var hash=huella(List.of(pedido,operacion.name(),in));
   if(recuperar(in.operacion(),hash,p,actor))return vista(p,correo);
-  String motivo=motivo(in.motivo(),local?"Envío local autorizado por el operador; pendiente de aceptación de la cola.":"Inicio manual de producción confirmado por el operador.",in.impresora()==null);
+  String motivo=motivo(in.motivo(),local?"Envío local autorizado por el operador; pendiente de aceptación de la cola.":"Inicio manual de producción confirmado por el operador.",in.impresora()==null&&operacion!=OperacionInicio.REGISTRAR_MANUAL);
   if(local&&in.impresora()==null)throw conflicto("Seleccioná una impresora vinculada a una cola local.");
   version(p,in.version());confirmar(in.confirmacionManual());var bloqueos=bloqueos(p,true);if(!bloqueos.isEmpty())throw conflicto(String.join(" ",bloqueos));
   var item=p.oferta().items().stream().filter(i->i.codigoPublico().equals(in.item())).findFirst().orElseThrow(()->error(HttpStatus.NOT_FOUND,"El ítem no pertenece al trabajo efectivo de este pedido."));

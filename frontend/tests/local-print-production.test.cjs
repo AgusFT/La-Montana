@@ -17,12 +17,13 @@ test('no se puede despachar sin confirmación ni cola válida',()=>{
  for(const id of ['','catalog-only','disabled','incompatible','MANUAL'])assert.equal(canStartProduction(printers,panel,'LOCAL',id,true),false);
  assert.equal(canStartProduction(printers,null,'LOCAL','hp1102',true),false);
 });
-test('el registro externo ignora el catálogo y sólo requiere un motivo válido',()=>{
+test('el registro externo ignora el catálogo y admite un motivo opcional',()=>{
  for(const previous of ['hp1102','catalog-only','']){
   assert.equal(productionPrinter(printers,panel,'MANUAL',previous),'');
-  assert.equal(canStartProduction(printers,panel,'MANUAL',previous,true,'  '),false);
+  assert.equal(canStartProduction(printers,panel,'MANUAL',previous,true,'  '),true);
   assert.equal(canStartProduction(printers,panel,'MANUAL',previous,false,'Equipo prestado'),true);
  }
+ assert.equal(canStartProduction([],null,'MANUAL','',false),true);
  assert.equal(canStartProduction([],null,'MANUAL','',false,'Falla en el taller'),true);
  assert.equal(canStartProduction([],null,'MANUAL','',false,'a'.repeat(501)),false);
  assert.equal(productionPrinter(printers,panel,'LOCAL',''),'hp1102');

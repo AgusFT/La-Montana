@@ -12,7 +12,7 @@ export function productionPrinter(printers:PrinterCandidate[],panel:LocalPanel|n
  return eligible.find(p=>p.codigoPublico===selected)?.codigoPublico??eligible.find(p=>p.recomendada)?.codigoPublico??eligible[0]?.codigoPublico??'';
 }
 export function canStartProduction(printers:PrinterCandidate[],panel:LocalPanel|null,mode:PrintMode,selected:string,confirmed:boolean,manualReason=''){
- if(mode==='MANUAL')return manualReason.trim().length>0 && manualReason.length<=500;
+ if(mode==='MANUAL')return manualReason.length<=500;
  return confirmed&&!!localDestination(panel,printers.find(p=>p.codigoPublico===selected));
 }
 export function productionStartRequest(base:string,mode:PrintMode,version:number,item:string,printer:string,motivo:string,operation:string){

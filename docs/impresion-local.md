@@ -21,7 +21,7 @@ El papel previsto se registra una sola vez por trabajo. Es una estimación opera
 
 ## Registrar una impresión que ya se hizo fuera del sistema
 
-Si usaste una impresora prestada, elegí **Preparar producción → Registrar impresión manual**. La selección de impresoras queda deshabilitada. Escribí el motivo y pulsá **Registrar impresión realizada**.
+Si usaste una impresora prestada, elegí **Preparar producción → Registrar impresión manual**. La selección de impresoras queda deshabilitada. Podés escribir un motivo opcional. Pulsá **Registrar impresión realizada**.
 
 El sistema guarda el inicio y el fin en una sola operación, sin enviar el PDF ni descontar papel del inventario. El trabajo queda terminado y pendiente de **Controlar calidad**.
 
