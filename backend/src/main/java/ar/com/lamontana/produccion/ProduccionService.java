@@ -142,15 +142,21 @@ public class ProduccionService {
   jdbc.update("UPDATE lamontana.reserva_entrega SET origen_publico=? WHERE id_pedido=? AND estado='ACTIVA'",nueva.codigoPublico(),p.numero());
   return vista(pedidos.detalle(pedido,correo,true),correo);
  }
- @Transactional public Vista iniciar(UUID pedido,Inicio in,String correo){return iniciar(pedido,in,correo,false);}
+ private enum OperacionInicio { INICIAR, ENVIAR_LOCAL, REGISTRAR_MANUAL }
+ @Transactional public Vista iniciar(UUID pedido,Inicio in,String correo){return iniciar(pedido,in,correo,OperacionInicio.INICIAR);}
+ @Transactional public Vista registrarManual(UUID pedido,Inicio in,String correo){
+  if(in.impresora()!=null)throw error(HttpStatus.BAD_REQUEST,"La impresión externa se registra sin impresora del catálogo.");
+  return iniciar(pedido,in,correo,OperacionInicio.REGISTRAR_MANUAL);
+ }
  @Transactional public Vista enviar(UUID pedido,Envio in,String correo){
   if(!in.confirmacionEnvio())throw error(HttpStatus.BAD_REQUEST,"Confirmá el envío a la impresora seleccionada.");
-  return iniciar(pedido,new Inicio(in.operacion(),in.version(),in.item(),in.impresora(),in.motivo(),true),correo,true);
+  return iniciar(pedido,new Inicio(in.operacion(),in.version(),in.item(),in.impresora(),in.motivo(),true),correo,OperacionInicio.ENVIAR_LOCAL);
  }
- private Vista iniciar(UUID pedido,Inicio in,String correo,boolean local){
-  bloquear();var p=pedidos.detalle(pedido,correo,true);organizacion.exigirPermiso(correo,"GESTIONAR_PRODUCCION");var actor=actor(correo);var hash=huella(List.of(pedido,local?"ENVIAR_LOCAL":"INICIAR",in));
+ private Vista iniciar(UUID pedido,Inicio in,String correo,OperacionInicio operacion){
+  boolean local=operacion==OperacionInicio.ENVIAR_LOCAL;
+  bloquear();var p=pedidos.detalle(pedido,correo,true);organizacion.exigirPermiso(correo,"GESTIONAR_PRODUCCION");var actor=actor(correo);var hash=huella(List.of(pedido,operacion.name(),in));
   if(recuperar(in.operacion(),hash,p,actor))return vista(p,correo);
-  String motivo=motivo(in.motivo(),local?"Envío local autorizado por el operador; pendiente de aceptación de la cola.":"Inicio manual de producción confirmado por el operador.",in.impresora()==null);
+  String motivo=motivo(in.motivo(),local?"Envío local autorizado por el operador; pendiente de aceptación de la cola.":"Inicio manual de producción confirmado por el operador.",in.impresora()==null&&operacion!=OperacionInicio.REGISTRAR_MANUAL);
   if(local&&in.impresora()==null)throw conflicto("Seleccioná una impresora vinculada a una cola local.");
   version(p,in.version());confirmar(in.confirmacionManual());var bloqueos=bloqueos(p,true);if(!bloqueos.isEmpty())throw conflicto(String.join(" ",bloqueos));
   var item=p.oferta().items().stream().filter(i->i.codigoPublico().equals(in.item())).findFirst().orElseThrow(()->error(HttpStatus.NOT_FOUND,"El ítem no pertenece al trabajo efectivo de este pedido."));
@@ -169,6 +175,14 @@ public class ProduccionService {
   if(local)impresionLocal.encolar(id,in.impresora(),item,correo);
   if(in.impresora()!=null)operacionImpresoras.asignar(in.impresora(),item.precio().hojas(),id,in.operacion(),correo);
   evento(p,actor,in.operacion(),hash,id,"INICIAR_TRABAJO",null,"IMPRIMIENDO","EN_PRODUCCION",motivo,(local?"La imprenta autorizó el envío local de ":"La imprenta inició manualmente ")+(tipo.equals("NORMAL")?"un trabajo de impresión.":"una reimpresión para completar el control de calidad."),ahora);
+  if(operacion==OperacionInicio.REGISTRAR_MANUAL){
+   // Validar el evento de inicio mientras el trabajo aún está IMPRIMIENDO, sin separar las transacciones.
+   jdbc.execute("SET CONSTRAINTS lamontana.evento_trabajo_completo IMMEDIATE");
+   jdbc.execute("SET CONSTRAINTS lamontana.evento_trabajo_completo DEFERRED");
+   UUID fin=UUID.nameUUIDFromBytes((in.operacion()+":fin-externo").getBytes(StandardCharsets.UTF_8));
+   return cambiar(pedido,codigo,new Cambio(fin,Math.addExact(in.version(),1),Accion.COMPLETAR,
+     "El operador confirmó que la impresión externa ya terminó.",true),correo);
+  }
   return vista(pedidos.detalle(pedido,correo,true),correo);
  }
  @Transactional public Vista cambiar(UUID pedido,UUID trabajo,Cambio in,String correo){return cambiar(pedido,trabajo,in,correo,false);}

@@ -13,11 +13,17 @@ Administrar estas asociaciones requiere los permisos actuales de gestión de imp
 
 ## Enviar un trabajo
 
-En producción, elegí **Enviar el PDF confirmado a una impresora local**, seleccioná el destino, revisá el documento y sus opciones y confirmá **Enviar a imprimir**. Se respetan la autorización del pedido, el control económico, la sucursal, el archivo confirmado y las condiciones del equipo y del papel. Estos controles se repiten antes del despacho.
+En **Preparar producción**, elegí **Imprimir desde La Montaña**, seleccioná el destino, revisá el documento y sus opciones y confirmá **Enviar a imprimir**. Se respetan la autorización del pedido, el control económico, la sucursal, el archivo confirmado y las condiciones del equipo y del papel. Estos controles se repiten antes del despacho.
 
 Se envían todas las páginas, las copias, el tamaño, la orientación, el color y el dúplex automático que correspondan al ítem. Las páginas se ajustan al área imprimible. Una cola que no admite una opción se rechaza; la aplicación no cambia silenciosamente a blanco y negro, otro tamaño o una cara. Los trabajos se ordenan por cola y hasta dos colas avanzan en paralelo.
 
-El papel previsto se registra una sola vez por trabajo. Es una estimación operativa: cancelar o fallar no devuelve hojas automáticamente. La producción manual continúa disponible como elección explícita. **Simular tirada**, dentro de las prácticas, sigue siendo una simulación y no envía documentos reales.
+El papel previsto se registra una sola vez por trabajo. Es una estimación operativa: cancelar o fallar no devuelve hojas automáticamente. **Simular tirada**, dentro de las prácticas, sigue siendo una simulación y no envía documentos reales.
+
+## Registrar una impresión que ya se hizo fuera del sistema
+
+Si usaste una impresora prestada, elegí **Preparar producción → Registrar impresión manual**. La selección de impresoras queda deshabilitada. Podés escribir un motivo opcional. Pulsá **Registrar impresión realizada**.
+
+El sistema guarda el inicio y el fin en una sola operación, sin enviar el PDF ni descontar papel del inventario. El trabajo queda terminado y pendiente de **Controlar calidad**.
 
 ## Entender el resultado
 

@@ -682,6 +682,38 @@ class ActivacionConfiguracionIntegrationTest {
     private JsonNode registrarProduccion(String path,Object in)throws Exception{var r=post(admin,path,in);status(r,200);return JSON.readTree(r.body());}
 
 
+    @Test void impresionExternaTerminadaSinImpresoraNiConsumoEsIdempotenteYExigeCalidad()throws Exception{
+        prepararManualSinAnticipo();activar();
+        var cliente=particularCotizacion("impresion-externa");
+        var p=aprobarProduccion(pedidoRevision(cliente));cubrirProduccion(p);p=pedidoActual(p);
+        String path=produccion(p)+"/registrar-manual";
+        var in=iniciarProduccion(p);
+        status(post(cliente,path,in),403);
+        in.put("impresora",borrador.get("recursos").get("impresoras").get(0).get("codigoPublico").asString());
+        status(post(admin,path,in),400);
+        in.put("impresora",null);in.put("motivo","   ");
+        // El motivo es opcional; el historial conserva el registro automático.
+        var v=registrarProduccion(path,in);
+        var repetida=registrarProduccion(path,in);
+        assertThat(ultimoTrabajo(repetida)).isEqualTo(ultimoTrabajo(v));
+        assertThat(repetida.get("version").asLong()).isEqualTo(p.get("version").asLong()+2);
+        assertThat(v.get("estado").asString()).isEqualTo("EN_PRODUCCION");
+        var trabajos=repetida.get("items").get(0).get("trabajos");
+        assertThat(trabajos.size()).isOne();
+        var trabajo=trabajos.get(0);
+        assertThat(trabajo.get("modo").asString()).isEqualTo("MANUAL");
+        assertThat(trabajo.get("estado").asString()).isEqualTo("COMPLETADO");
+        assertThat(trabajo.get("impresora").isNull()).isTrue();
+        assertThat(trabajo.get("motivoExcepcion").asString()).isEqualTo("Inicio manual de producción confirmado por el operador.");
+        assertThat(trabajo.get("historial").size()).isEqualTo(2);
+        assertThat(trabajo.get("calidad").isNull()).isTrue();
+        assertThat(contar("envio_impresion_local")).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM lamontana.evento_operacion_impresora WHERE accion='ASIGNAR_TRABAJO'",Integer.class)).isZero();
+        status(post(admin,path,iniciarProduccion(pedidoActual(p))),409);
+        var listo=registrarProduccion(produccion(p)+"/trabajos/"+ultimoTrabajo(v)+"/calidad",inspeccionTrabajo(v,"APROBADO",true));
+        assertThat(listo.get("estado").asString()).isEqualTo("LISTO_PARA_ENTREGA");
+    }
+
     @Test void impresionLocalPersistenteConservaPermisosPapelCalidadYAuditoria()throws Exception{
         preparar();
         var equipo=comando();equipo.putAll(Map.of("sucursal",a,"nombre","Equipo local QA","formatos",List.of(formato),"admiteColor",false,"admiteDobleFaz",true,"capacidadHojas",500,"estado","OPERATIVA"));

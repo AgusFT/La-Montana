@@ -71,6 +71,7 @@ public class ProduccionController {
    @NotBlank @Size(max=500) String motivo){}
  @GetMapping public ProduccionService.Vista consultar(@PathVariable UUID pedido,Principal p){return service.consultar(pedido,p.getName());}
  @PostMapping("/iniciar") public ProduccionService.Vista iniciar(@PathVariable UUID pedido,@Valid @RequestBody Inicio in,Principal p){return service.iniciar(pedido,in,p.getName());}
+ @PostMapping("/registrar-manual") public ProduccionService.Vista registrarManual(@PathVariable UUID pedido,@Valid @RequestBody Inicio in,Principal p){return service.registrarManual(pedido,in,p.getName());}
  @PostMapping("/enviar-local") public ProduccionService.Vista enviar(@PathVariable UUID pedido,@Valid @RequestBody Envio in,Principal p){return service.enviar(pedido,in,p.getName());}
  @PostMapping("/trabajos/{trabajo}/confirmar-resultado-local") public ProduccionService.Vista confirmarResultado(@PathVariable UUID pedido,@PathVariable UUID trabajo,@Valid @RequestBody Cambio in,Principal p){return service.confirmarResultadoLocal(pedido,trabajo,in,p.getName());}
  @PostMapping("/trabajos/{trabajo}/estado") public ProduccionService.Vista cambiar(@PathVariable UUID pedido,@PathVariable UUID trabajo,@Valid @RequestBody Cambio in,Principal p){return service.cambiar(pedido,trabajo,in,p.getName());}
