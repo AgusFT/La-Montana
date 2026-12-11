@@ -31,13 +31,14 @@ public class ConfiguracionLocalController {
     private final JdbcTemplate jdbc;
     private final SessionRepository<? extends Session> sesiones;
     private final CorreoService correo;
+    private final EstadoCorreoInstalacion estadoCorreo;
     private final ObjectMapper json = new ObjectMapper();
 
     public ConfiguracionLocalController(@Value("${lamontana.instalacion.directorio:}") String directorio,
             @Value("${lamontana.instalacion.token:}") String token, JdbcTemplate jdbc,
-            SessionRepository<? extends Session> sesiones, CorreoService correo) {
+            SessionRepository<? extends Session> sesiones, CorreoService correo, EstadoCorreoInstalacion estadoCorreo) {
         datos=directorio.isBlank()?null:Path.of(directorio).toAbsolutePath().normalize();
-        this.token=token;this.jdbc=jdbc;this.sesiones=sesiones;this.correo=correo;
+        this.token=token;this.jdbc=jdbc;this.sesiones=sesiones;this.correo=correo;this.estadoCorreo=estadoCorreo;
     }
     public record Solicitar(@NotNull UUID operacion,@Pattern(regexp="AUTORIZAR|CONFIGURAR|IMPRESORAS") @NotNull String accion,
                             @Size(max=12) Map<String,String> valores,@Size(max=64) String version) {
@@ -69,7 +70,7 @@ public class ConfiguracionLocalController {
         if(datos==null)return false;
         Path p=permiso(s);if(!Files.isRegularFile(p))return false;
         var v=json.readTree(Files.readString(p));
-        return actor.equals(v.path("actor").asString())&&identidad().equals(v.path("instalacion").asString())&&v.path("vence").asLong()>System.currentTimeMillis();
+        return actor.equals(v.path("actor").asString())&&identidad().equals(v.path("instalacion").asString())&&v.path("sesionConfirmada").asBoolean();
     }
     private void exigirLocal(HttpSession s,String actor)throws IOException{propietario(actor);disponible();if(!local(s,actor))throw error(HttpStatus.FORBIDDEN,"Confirmá el acceso desde Windows en esta PC para continuar.");}
     private void auditar(String actor,String accion,String resultado)throws IOException{
@@ -108,7 +109,7 @@ public class ConfiguracionLocalController {
     }
     @GetMapping("/api/admin/instalacion/estado")
     public synchronized Map<String,Object> estado(java.security.Principal p,HttpSession s)throws IOException{
-        propietario(p.getName());return Map.of("disponible",datos!=null,"autorizado",local(s,p.getName()));
+        propietario(p.getName());return Map.of("disponible",datos!=null,"autorizado",local(s,p.getName()),"correo",estadoCorreo.estado());
     }
     @GetMapping("/api/admin/instalacion/configuracion")
     public synchronized Map<String,Object> configuracion(java.security.Principal p,HttpSession s)throws IOException{
@@ -186,11 +187,13 @@ public class ConfiguracionLocalController {
         if(!v.accion().equals("AUTORIZAR")&&Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.envio_impresion_local WHERE estado NOT IN ('FINALIZADO_COLA','FINALIZADO_IMPRESORA','ERROR','CANCELADO','VERIFICADO_MANUAL'))",Boolean.class)))throw error(HttpStatus.CONFLICT,"Terminá o verificá los envíos de impresión pendientes antes de cambiar la instalación o sus impresoras.");
         if(v.accion().equals("AUTORIZAR")){
             Path dir=datos.resolve("configuracion-local/autorizaciones");Files.createDirectories(dir);
-            escribir(dir.resolve(hash(v.sesion())+".json"),Map.of("actor",v.actor(),"instalacion",v.instalacion(),"vence",System.currentTimeMillis()+1200000));
-            v=estado(v,"COMPLETADA","Acceso local habilitado durante 20 minutos para esta sesión.");
+            escribir(dir.resolve(hash(v.sesion())+".json"),Map.of("actor",v.actor(),"instalacion",v.instalacion(),"sesionConfirmada",true));
+            v=estado(v,"COMPLETADA","Edición habilitada para esta sesión del propietario. Los ajustes que apliques quedan guardados hasta que los cambies, incluso después de reiniciar.");
         }else{
             Path grant=datos.resolve("configuracion-local/autorizaciones/"+hash(v.sesion())+".json");
-            if(!Files.isRegularFile(grant)||json.readTree(Files.readString(grant)).path("vence").asLong()<System.currentTimeMillis())throw error(HttpStatus.FORBIDDEN,"Volvé a confirmar el acceso local.");
+            if(!Files.isRegularFile(grant))throw error(HttpStatus.FORBIDDEN,"Confirmá la edición desde Windows en esta PC.");
+            var permiso=json.readTree(Files.readString(grant));
+            if(!permiso.path("sesionConfirmada").asBoolean()||!v.actor().equals(permiso.path("actor").asString())||!v.instalacion().equals(permiso.path("instalacion").asString()))throw error(HttpStatus.FORBIDDEN,"Confirmá la edición desde Windows en esta PC.");
             try(var files=Files.list(archivo(id).getParent())){
                 if(files.filter(f->f.toString().endsWith(".json")).anyMatch(f->{try{return json.readValue(Files.readString(f),Peticion.class).estado().equals("EN_CURSO");}catch(IOException e){throw new java.io.UncheckedIOException(e);}}))throw error(HttpStatus.CONFLICT,"Ya hay una operación local en curso. Consultá Mantenimiento.");
             }
@@ -205,21 +208,26 @@ public class ConfiguracionLocalController {
     }
     @PostMapping("/api/admin/instalacion/correo")
     public synchronized Map<String,String> probar(java.security.Principal p,HttpSession s,@Valid @RequestBody Prueba in)throws IOException{
-        exigirLocal(s,p.getName());Long last=(Long)s.getAttribute("correoLocalPruebaFecha");
+        exigirLocal(s,p.getName());String huella=estadoCorreo.huella();
+        if(!estadoCorreo.estado().configurado())throw error(HttpStatus.CONFLICT,"Primero elegí correo real o buzón local y aplicá los cambios en Windows.");
+        if(!estadoCorreo.aplicada(huella)||Files.exists(datos.resolve("configuracion-pausa")))throw error(HttpStatus.CONFLICT,"Esperá a que termine de aplicarse la configuración y se reinicien los servicios antes de enviar la prueba.");
+        Long last=(Long)s.getAttribute("correoLocalPruebaFecha");
         if(last!=null&&last>System.currentTimeMillis()-30000)throw error(HttpStatus.TOO_MANY_REQUESTS,"Esperá 30 segundos antes de enviar otra prueba.");
         s.setAttribute("correoLocalPruebaFecha",System.currentTimeMillis());String codigo=UUID.randomUUID().toString().replace("-","").substring(0,12).toUpperCase(Locale.ROOT);
         s.removeAttribute("correoLocalPruebaHash");s.removeAttribute("correoLocalPruebaIntentos");
         correo.enviarCodigo(in.destino(),"Comprobación de correo de la instalación",codigo);
-        s.setAttribute("correoLocalPruebaHash",hash(codigo));s.setAttribute("correoLocalPruebaIntentos",0);
+        s.setAttribute("correoLocalPruebaConfiguracion",huella);s.setAttribute("correoLocalPruebaHash",hash(codigo));s.setAttribute("correoLocalPruebaIntentos",0);
         auditar(p.getName(),"CORREO","ENVIO_ACEPTADO");return Map.of("mensaje","Envío aceptado. Ingresá el código recibido para comprobar la recepción.");
     }
     @PostMapping("/api/admin/instalacion/correo/confirmar")
     public synchronized Map<String,String> recepcion(java.security.Principal p,HttpSession s,@Valid @RequestBody Codigo in)throws IOException{
         exigirLocal(s,p.getName());Long fecha=(Long)s.getAttribute("correoLocalPruebaFecha");Integer intentos=(Integer)s.getAttribute("correoLocalPruebaIntentos");
-        if(fecha==null||fecha<System.currentTimeMillis()-900000||intentos==null||intentos>=5)throw error(HttpStatus.CONFLICT,"La comprobación venció. Enviá una nueva prueba.");
+        if(fecha==null||fecha<System.currentTimeMillis()-900000||intentos==null||intentos>=5)throw error(HttpStatus.CONFLICT,"El código de prueba venció o ya se usó. Enviá otra prueba; la configuración guardada sigue vigente.");
+        String huella=(String)s.getAttribute("correoLocalPruebaConfiguracion");
+        if(huella==null||!huella.equals(estadoCorreo.huella())||!estadoCorreo.aplicada(huella))throw error(HttpStatus.CONFLICT,"El correo cambió después de enviar este código. Aplicá los cambios y enviá una nueva prueba.");
         s.setAttribute("correoLocalPruebaIntentos",intentos+1);
         if(!hash(in.codigo()).equals(s.getAttribute("correoLocalPruebaHash")))throw error(HttpStatus.BAD_REQUEST,"El código no coincide.");
-        s.removeAttribute("correoLocalPruebaHash");s.removeAttribute("correoLocalPruebaIntentos");auditar(p.getName(),"CORREO","RECEPCION_CONFIRMADA");return Map.of("mensaje","Recepción del correo confirmada.");
+        estadoCorreo.confirmar(huella);s.removeAttribute("correoLocalPruebaHash");s.removeAttribute("correoLocalPruebaIntentos");s.removeAttribute("correoLocalPruebaConfiguracion");auditar(p.getName(),"CORREO","RECEPCION_CONFIRMADA");return Map.of("mensaje","Recepción comprobada y guardada para esta configuración de correo. No necesitás repetirla al reiniciar o cerrar sesión.");
     }
     @PostMapping("/api/admin/instalacion/publicacion")
     public Map<String,String> publicacion(java.security.Principal p,HttpSession s)throws IOException{

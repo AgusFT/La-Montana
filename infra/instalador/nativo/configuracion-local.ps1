@@ -36,7 +36,7 @@ try {
     $claimed=$true
     $requestFile=Resolve-LmPath (Join-Path $data ('configuracion-local\solicitudes\'+$id+'.json'))
     $request=[IO.File]::ReadAllText($requestFile)|ConvertFrom-Json
-    if ($info.accion -eq 'AUTORIZAR') { Message 'Acceso habilitado por 20 minutos. Volvé a la pestaña de La Montaña y actualizá el estado.'; return }
+    if ($info.accion -eq 'AUTORIZAR') { Message 'Edición confirmada para esta sesión del propietario. Los ajustes aplicados se conservan hasta que los cambies, incluso al reiniciar. Volvé a La Montaña y actualizá el estado.'; return }
     if ($info.accion -eq 'IMPRESORAS') {
         . "$PSScriptRoot\impresion\preparar-windows.ps1"
         Prepare-LocalPrinters

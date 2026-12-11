@@ -37,6 +37,8 @@
 package ar.com.lamontana.configuracion;
 
 import ar.com.lamontana.catalogo.CatalogoService;
+import ar.com.lamontana.instalacion.EstadoCorreoInstalacion;
+import java.io.IOException;
 import ar.com.lamontana.catalogo.CatalogoController.TipoServicio;
 import java.security.Principal;
 import java.util.*;
@@ -50,12 +52,13 @@ public class PreparacionController {
     private final RevisionConfiguracionService revision;
     private final CatalogoService catalogo;
     private final JdbcTemplate jdbc;
-    public PreparacionController(ConfiguracionService configuracion,RevisionConfiguracionService revision,CatalogoService catalogo,JdbcTemplate jdbc){this.configuracion=configuracion;this.revision=revision;this.catalogo=catalogo;this.jdbc=jdbc;}
+    private final EstadoCorreoInstalacion correo;
+    public PreparacionController(ConfiguracionService configuracion,RevisionConfiguracionService revision,CatalogoService catalogo,JdbcTemplate jdbc,EstadoCorreoInstalacion correo){this.correo=correo;this.configuracion=configuracion;this.revision=revision;this.catalogo=catalogo;this.jdbc=jdbc;}
     public record Paso(String codigo,String titulo,boolean completo,String estado,String detalle,String enlace,boolean complementario){}
     public record Preparacion(String origen,Long numero,boolean activa,Long borradorPendiente,List<Paso> pasos,GuiaInstalacion.Estado guia){}
     @GetMapping("/api/admin/preparacion")
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
-    public Preparacion leer(Principal actor){
+    public Preparacion leer(Principal actor) throws IOException {
         var estado=configuracion.estado(actor.getName());
         var b=estado.activa()!=null?estado.activa().configuracion():estado.borrador()!=null?estado.borrador():estado.programada()!=null?estado.programada().configuracion():null;
         var r=b==null?null:revision.revisarPreparacion(b.codigoPublico(),actor.getName());
@@ -63,13 +66,13 @@ public class PreparacionController {
         var bloqueos=r==null?List.<RevisionConfiguracionService.Hallazgo>of():r.hallazgos().stream().filter(h->h.nivel().equals("BLOQUEO")).toList();
         boolean activa=estado.activa()!=null;
         String origen=b==null?"SIN_CONFIGURACION":b.estado(),guardada=activa?"Configurada y activa":b!=null&&b.estado().equals("PROGRAMADA")?"Configurada y programada":"Configurada en borrador";
-        boolean sucursal=Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.sucursal WHERE estado='ACTIVA')",Boolean.class));
+        boolean sucursal=Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.sucursal s WHERE estado='ACTIVA' AND trim(calle)<>'' AND trim(numero)<>'' AND trim(localidad)<>'' AND trim(provincia)<>'' AND EXISTS(SELECT 1 FROM lamontana.sucursal_horario_atencion h WHERE h.id_sucursal=s.id_sucursal AND h.habilitado AND h.hora_desde<h.hora_hasta))",Boolean.class));
         boolean precios=comercial.actual()!=null&&comercial.actual().servicios().stream().anyMatch(s->s.habilitado())&&
                 (comercial.actual().servicios().stream().noneMatch(s->s.habilitado()&&comercial.servicios().stream().anyMatch(m->m.codigoPublico().equals(s.servicio())&&m.tipo()==TipoServicio.IMPRESION))||
                  comercial.actual().tarifas().stream().anyMatch(t->t.habilitada()));
         var pasos=new ArrayList<Paso>();
         pasos.add(new Paso("propietario","Crear propietario",true,"Completado","Las cuentas de clientes ya pueden registrarse. Los empleados los crea el propietario.","/cuenta/seguridad",false));
-        pasos.add(new Paso("sucursal","Preparar sucursal",sucursal,sucursal?"Configurada":"Pendiente para atención o retiro","Creá una sucursal activa si vas a ofrecer atención o retiro presencial. Las impresoras y el catálogo global no dependen de este paso.","/administracion/sucursales",false));
+        pasos.add(new Paso("sucursal","Preparar sucursal",sucursal,sucursal?"Configurada":"Pendiente para atención o retiro","Creá una sucursal activa con dirección completa y al menos un día con horario de apertura y cierre. Allí registrarás tus impresoras.","/administracion/sucursales",false));
         boolean catalogoListo=precios&&bloqueos.stream().noneMatch(h->h.fase()==0);
         pasos.add(new Paso("catalogo","Servicios y precios",catalogoListo,catalogoListo?"Revisión comercial vigente":"Pendiente",detalle(bloqueos,List.of(0),"Cargá servicios, formatos y papeles y publicá sus tarifas. Los precios se administran por separado de la configuración operativa."),"/administracion/catalogo",false));
         agregar(pasos,"modelo","Modelo y pagos",b!=null&&b.modelo()!=null&&b.pagos()!=null,bloqueos,List.of(2,3),guardada,"Definí aprobación, medios de pago, vigencia y reglas de seña.");
@@ -87,14 +90,16 @@ public class PreparacionController {
         boolean modeloListo=b!=null&&b.modelo()!=null&&bloqueos.stream().noneMatch(h->h.fase()==2);
         boolean pagosListos=b!=null&&b.pagos()!=null&&bloqueos.stream().noneMatch(h->h.fase()==3);
         boolean recursosListos=b!=null&&b.recursos().metodoAsignacion()!=null
-                &&bloqueos.stream().noneMatch(h->h.fase()==4||h.fase()==0);
+                &&bloqueos.stream().noneMatch(h->h.fase()==4||h.fase()==0)&&!r.opciones().isEmpty();
         boolean entregaLista=b!=null&&!b.entrega().modalidades().isEmpty()&&bloqueos.stream().noneMatch(h->h.fase()==5)
                 &&r.hallazgos().stream().noneMatch(h->h.codigo().equals("MODALIDAD_SIN_DESTINO"));
-        var guia=GuiaInstalacion.crear(activa,sucursal,papelesListos,servicioBase,precios,b!=null,modeloListo,pagosListos,
+        var correoActual=correo.estado();
+        var guia=GuiaInstalacion.crear(activa,correoActual.comprobado(),correoActual.gestionada(),correoActual.configurado(),sucursal,papelesListos,servicioBase,catalogoListo,b!=null,modeloListo,pagosListos,
                 recursosListos,entregaLista,b==null?null:b.version(),List.of());
         var pendientes=new ArrayList<String>();
         int fase=guia.faseDisponible();
         bloqueos.stream().filter(h->h.fase()==fase||fase==4&&h.fase()==0).map(RevisionConfiguracionService.Hallazgo::mensaje).distinct().forEach(pendientes::add);
+        if(fase==4&&r!=null&&r.opciones().isEmpty())pendientes.add("Ninguna impresora operativa cubre los formatos y colores del catálogo vigente en una sucursal activa. Revisá sus capacidades o las tarifas ofrecidas.");
         if(fase==4&&b!=null&&b.recursos().metodoAsignacion()==null)pendientes.add("Confirmá la asignación manual para el parque de impresoras por sucursal.");
         if(fase==5&&r!=null)r.hallazgos().stream().filter(h->h.codigo().equals("MODALIDAD_SIN_DESTINO")).map(RevisionConfiguracionService.Hallazgo::mensaje).forEach(pendientes::add);
         guia=new GuiaInstalacion.Estado(guia.primeraInstalacion(),guia.faseDisponible(),guia.versionBorrador(),guia.etapas(),List.copyOf(pendientes));

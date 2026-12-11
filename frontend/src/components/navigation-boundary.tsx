@@ -59,6 +59,8 @@ export function NavigationBoundary({children}:{children:ReactNode}){
       const link=event.target instanceof Element?event.target.closest<HTMLAnchorElement>("a[href]"):null;
       if(!link||link.target&&link.target!=="_self"||link.hasAttribute("download"))return;
       const destination=new URL(link.href,location.href);
+      // El asistente nativo abre otra ventana; no abandona el formulario pendiente.
+      if(/^lamontana-(standard|desarrollo):$/.test(destination.protocol))return;
       if(destination.pathname===location.pathname&&destination.search===location.search&&destination.hash)return;
       if(!confirm()){event.preventDefault();event.stopPropagation();}else acceptedDeparture.current=true;
     }

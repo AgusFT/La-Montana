@@ -201,7 +201,14 @@ class RevisionConfiguracionIntegrationTest {
         var incompleta=get(admin,"/api/admin/preparacion");status(incompleta,200);
         var antes=JSON.readTree(incompleta.body());assertThat(antes.get("activa").asBoolean()).isFalse();
         assertThat(paso(antes,"modelo").get("completo").asBoolean()).isFalse();
-        preparar();String configuracionAntes=estado().toString();int eventos=contar("evento_configuracion");
+        preparar();
+        assertThat(paso(JSON.readTree(get(admin,"/api/admin/preparacion").body()),"sucursal").get("completo").asBoolean()).isFalse();
+        jdbc.update("INSERT INTO lamontana.sucursal_horario_atencion(id_sucursal,dia_semana,habilitado,hora_desde,hora_hasta) SELECT id_sucursal,1,true,'09:00','17:00' FROM lamontana.sucursal");
+        String configuracionAntes=estado().toString();int eventos=contar("evento_configuracion");
+        jdbc.update("DELETE FROM lamontana.sucursal_responsable");
+        var sinEncargado=revision();
+        assertThat(sinEncargado.get("bloqueos").asLong()).isZero();
+        assertThat(codigos(sinEncargado)).contains("SUCURSAL_SIN_ENCARGADO");
         var completa=JSON.readTree(get(admin,"/api/admin/preparacion").body());
         for(String codigo:List.of("propietario","sucursal","catalogo","modelo","recursos","entrega"))assertThat(paso(completa,codigo).get("completo").asBoolean()).as(codigo).isTrue();
         assertThat(paso(completa,"modelo").get("estado").asString()).isEqualTo("Configurada en borrador");

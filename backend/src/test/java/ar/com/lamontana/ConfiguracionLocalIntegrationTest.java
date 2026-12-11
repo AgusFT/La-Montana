@@ -47,6 +47,8 @@ class ConfiguracionLocalIntegrationTest {
         var another=cliente();login(another);status(get(another,BASE+"/configuracion"),403);status(get(another,BASE+"/solicitudes/"+id),403);
         status(post(owner,BASE+"/solicitudes",Map.of("operacion",UUID.randomUUID(),"accion","EJECUTAR","valores",Map.of("comando","calc.exe"))),400);
         try(var paths=Files.list(datos.resolve("configuracion-local/autorizaciones"))){Path p=paths.findFirst().orElseThrow();var grant=JSON.readTree(Files.readString(p));((tools.jackson.databind.node.ObjectNode)grant).put("vence",0);Files.writeString(p,JSON.writeValueAsString(grant));}
+        status(get(owner,BASE+"/configuracion"),200); // El vencimiento antiguo no limita la sesión confirmada.
+        try(var paths=Files.list(datos.resolve("configuracion-local/autorizaciones"))){Path p=paths.findFirst().orElseThrow();var grant=(tools.jackson.databind.node.ObjectNode)JSON.readTree(Files.readString(p));grant.put("instalacion","otra-instalacion");Files.writeString(p,JSON.writeValueAsString(grant));}
         status(get(owner,BASE+"/configuracion"),403);
         db.update("UPDATE lamontana.usuario SET es_administrador_propietario=false WHERE correo=?",EMAIL);
         status(get(owner,BASE+"/estado"),403);
@@ -77,6 +79,26 @@ class ConfiguracionLocalIntegrationTest {
         status(post(owner,BASE+"/correo/confirmar",Map.of("codigo","ZZZZZZZZZZZZ")),400);
         status(post(owner,BASE+"/correo/confirmar",Map.of("codigo",code)),200);status(post(owner,BASE+"/correo/confirmar",Map.of("codigo",code)),409);
         assertThat(Files.readString(datos.resolve("registros/configuracion-local.jsonl"))).doesNotContain(code);
+        assertThat(JSON.readTree(get(owner,BASE+"/estado").body()).path("correo").path("comprobado").asBoolean()).isTrue();
+        var reiniciado=new ar.com.lamontana.instalacion.EstadoCorreoInstalacion(datos.toString());
+        assertThat(reiniciado.estado().comprobado()).isTrue();
+        assertThat(Files.readString(datos.resolve("configuracion-local/correo-verificado.properties"))).doesNotContain(code,"secreto-no-visible",EMAIL);
+        post(owner,"/api/auth/logout",Map.of());login(owner);
+        var despues=JSON.readTree(get(owner,BASE+"/estado").body());
+        assertThat(despues.path("autorizado").asBoolean()).isFalse();
+        assertThat(despues.path("correo").path("comprobado").asBoolean()).isTrue();
+        Path cfg=datos.resolve("instalacion.properties");String original=Files.readString(cfg);
+        Files.writeString(cfg,original.replace("webPuerto=18080","webPuerto=18090"));
+        assertThat(reiniciado.estado().comprobado()).isTrue();
+        Files.writeString(cfg,original.replace("smtpHost=smtp.example.test","smtpHost=otro.example.test"));
+        assertThat(reiniciado.estado().comprobado()).isFalse();
+    }
+    @Test void codigoAnteriorNoConfirmaParametrosNuevos()throws Exception{
+        authorize();status(post(owner,BASE+"/correo",Map.of("destino","destino@example.test")),200);
+        var match=java.util.regex.Pattern.compile("(?m)^[A-F0-9]{12}\\r?$").matcher(smtp.recibir().cuerpo());assertThat(match.find()).isTrue();String code=match.group().strip();
+        Path cfg=datos.resolve("instalacion.properties");Files.writeString(cfg,Files.readString(cfg).replace("smtpUser=usuario","smtpUser=otro"));
+        status(post(owner,BASE+"/correo/confirmar",Map.of("codigo",code)),409);
+        assertThat(JSON.readTree(get(owner,BASE+"/estado").body()).path("correo").path("comprobado").asBoolean()).isFalse();
     }
     void authorize()throws Exception{UUID id=UUID.randomUUID();status(post(owner,BASE+"/solicitudes",Map.of("operacion",id,"accion","AUTORIZAR")),200);status(nativeCall(id,true,TOKEN),200);}
     HttpClient cliente(){return HttpClient.newBuilder().cookieHandler(new CookieManager(null,CookiePolicy.ACCEPT_ALL)).build();}

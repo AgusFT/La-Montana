@@ -49,3 +49,6 @@
 .catalog-offered-review li { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid #dce6f2; padding: 8px 0; }
 .catalog-pending-publication { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin: 16px 0; }
 @media (max-width: 700px) { .catalog-pending-publication { flex-direction: column; align-items: stretch; } }
+
+.preparation-current{padding:20px;margin:18px 0;border:1px solid var(--ui-info-border,#b8d3f4);border-left:5px solid var(--ui-link,#1457c5);border-radius:10px;background:var(--ui-info-bg,#edf5ff)}
+.preparation-current h3{margin:6px 0;font-size:20px}.preparation-current p,.preparation-map-details p{line-height:1.65}.preparation-map-details>summary{cursor:pointer;padding:16px;border:1px solid var(--ui-border,#c5daf2);border-radius:8px;font-weight:600}.preparation-map-details>summary:focus-visible{outline:3px solid var(--ui-link,#1457c5);outline-offset:3px}.preparation-map-details[open]>summary{margin-bottom:18px}.preparation-panel a.admin-button{color:var(--ui-button-text,#fff)}.preparation-panel a.admin-button.secondary{color:var(--ui-link,#1457c5)}.installation-continue{max-width:100%}.installation-continue button{white-space:normal;text-align:left}.installation-continue .admin-error{font-size:14px;line-height:1.5}

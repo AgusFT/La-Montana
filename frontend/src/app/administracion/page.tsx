@@ -60,7 +60,7 @@ export default async function AdministrationPage() {
           <GuidedNavLink area="sucursales" action="branch" href="/administracion/sucursales">Administrar sucursales</GuidedNavLink>
         </div>
         <div><h3>Configuración</h3>
-          <GuidedNavLink area="configuracion" action="settings" href="/administracion/configuracion">Configurar la imprenta</GuidedNavLink>
+          <GuidedNavLink unrestricted={session.profile.propietario} area="configuracion" action="settings" href="/administracion/configuracion">Configurar la imprenta</GuidedNavLink>
           <GuidedNavLink area="configuracion" action="history" href="/administracion/configuracion/historial">Historial de configuraciones</GuidedNavLink>
         </div>
       </nav>

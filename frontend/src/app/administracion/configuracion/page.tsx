@@ -12,7 +12,7 @@
  * Incluye funciones nombradas, auxiliares anidadas y callbacks asignados a un nombre. Ámbito ::
  * firma identifica funciones internas; el retorno se muestra cuando está declarado explícitamente.
  * - [export, default, async] ConfigurationPage({searchParams}:
- *   {searchParams:Promise<{borrador?:string}>})
+ *   {searchParams:Promise<{borrador?:string;fase?:string}>})
  *   Componente de página exportado por la ruta de Next.js.
  *
  * ------------------------------------------------------------------------
@@ -37,7 +37,7 @@ import {getSession} from "@/lib/identity-server";
 import {roleHome} from "@/lib/roles";
 import {getConfiguration} from "@/lib/configuration-server";
 export const dynamic="force-dynamic";
-export default async function ConfigurationPage({searchParams}:{searchParams:Promise<{borrador?:string}>}){
+export default async function ConfigurationPage({searchParams}:{searchParams:Promise<{borrador?:string;fase?:string}>}){
   const session=await getSession();
   if(session.state==="anonymous")redirect("/acceso");
   if(session.state==="unavailable")return <main className="shell"><h1>Configuración</h1><p role="alert">No pudimos verificar tu sesión.</p><a href="/administracion/configuracion" data-action="retry">Volver a intentar</a></main>;
@@ -47,9 +47,9 @@ export default async function ConfigurationPage({searchParams}:{searchParams:Pro
   const state=await getConfiguration();const query=await searchParams;
   return <AdminShell title="Configuración" description="Funcionamiento de la imprenta y ajustes de esta instalación" name={`${session.profile.nombre} ${session.profile.apellido}`} active="configuracion">
     {session.profile.propietario&&<InstallationSettings/>}
-    <h2>Funcionamiento de la imprenta</h2>
+    <h2 id="configuracion-operativa" tabIndex={-1}>Funcionamiento de la imprenta</h2>
     <InstallationGate area="configuracion"><MercadoPagoCuenta/><RevisionesMercadoPago/>
-    {state?<ConfigurationWorkspace initial={state} initialPhase={state.borrador?.codigoPublico===query.borrador?2:1} tourOwner={session.profile.codigoPublico}/>:<div className="admin-card"><p role="alert">No pudimos consultar la configuración.</p><a className="admin-button" href="/administracion/configuracion" data-action="retry">Volver a intentar</a></div>}
+    {state?<ConfigurationWorkspace initial={state} initialPhase={state.borrador?.codigoPublico===query.borrador?2:/^[1-6]$/.test(query.fase??"")?Number(query.fase):undefined} tourOwner={session.profile.codigoPublico}/>:<div className="admin-card"><p role="alert">No pudimos consultar la configuración.</p><a className="admin-button" href="/administracion/configuracion" data-action="retry">Volver a intentar</a></div>}
     </InstallationGate>
   </AdminShell>;
 }

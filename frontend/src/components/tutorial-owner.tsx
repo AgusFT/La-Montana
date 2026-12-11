@@ -21,21 +21,22 @@ function SetupMap({choices, openBranch, openPapers}: {choices: Choices; openBran
   return <div className="owner-map">
     <div className="owner-intro" {...(openBranch && segment("estados","Cómo leer la línea de tiempo","Buscá qué etapa está **Pendiente**: ya podés prepararla. **Bloqueado** indica que falta un requisito. Al guardar una etapa, la vas a ver como **Guardado**."))}>
     <p className="owner-eyebrow">Tu primera instalación</p>
-    <h3>Prepará tu imprenta, paso a paso</h3>
+    <h3>Un paso a la vez</h3><p>Pasos 0 y 1 completos en este ejemplo: cuenta propietaria creada y correo comprobado.</p>
     <p><strong>Pendiente</strong> marca una etapa que ya podés preparar. <strong>Bloqueado</strong> indica que falta un paso anterior. Cuando terminás una etapa, pasa a <strong>Guardado</strong>.</p></div>
-    <ol>{setup.map((chapter, i) => {
+    {firstPending>=0&&<div className="owner-intro" {...(openBranch&&firstPending===0&&segment("sucursal","El primer punto de retiro","En este ejemplo el correo ya está comprobado. Elegí **Continuar a Sucursales** para guardar la dirección y los horarios de Taller Sur.","accion"))}><strong>Paso {firstPending+2} de 10 · {setup[firstPending].title}</strong><p>{setup[firstPending].intro}</p>{openBranch&&firstPending===0&&<button data-guide-control className="staff-primary" type="button" onClick={openBranch}>Continuar a Sucursales</button>}{openPapers&&firstPending===1&&<button className="staff-primary" type="button" onClick={openPapers}>Continuar a Papeles</button>}</div>}
+    <details className="owner-map-details"><summary>Ver todos los pasos y el avance guardado</summary><ol><li className="done"><span className="owner-map-marker">✓</span><strong>0. Cuenta propietaria creada</strong></li><li className="done"><span className="owner-map-marker">✓</span><strong>1. Correo guardado y comprobado</strong></li>{setup.map((chapter, i) => {
       const saved = choices[chapter.groups[chapter.groups.length-1].key] === "si";
-      const available = i === firstPending || (i === 1 && firstPending === 0);
+      const available = i === firstPending;
       const status = saved ? "Guardado" : available ? "Pendiente" : "Bloqueado";
       return <li key={chapter.id} className={saved ? "done" : available ? "ready" : ""}
-        {...(openBranch && i===0 && segment("sucursal","El primer punto de retiro","Para ofrecer retiro en mostrador, la imprenta necesita una dirección y horarios. Elegí **Continuar a Sucursales** para cargar los datos de Taller Sur.","accion"))}>
-        <span className="owner-map-marker" aria-hidden="true">{saved ? "✓" : i + 1}</span>
+>
+        <span className="owner-map-marker" aria-hidden="true">{saved ? "✓" : i + 2}</span>
         <div><strong>{chapter.title}</strong><small>{status}</small></div>
-        {openBranch && i===0 && <button data-guide-control className="staff-primary" type="button" onClick={openBranch}>Continuar a Sucursales</button>}
-        {openPapers && i===1 && <button className="owner-link" type="button" onClick={openPapers} data-action="next">Continuar a Papeles</button>}
+        {openBranch && i===0 && firstPending!==0 && <button data-guide-control className="staff-primary" type="button" onClick={openBranch}>Continuar a Sucursales</button>}
+        {openPapers && i===1 && available && <button className="owner-link" type="button" onClick={openPapers} data-action="next">Continuar a Papeles</button>}
       </li>;
     })}</ol>
-    <p className="staff-note">Complementos opcionales · Empleados y Página de la imprenta se pueden preparar después de la primera activación.</p>
+    <p className="staff-note">Complementos opcionales · Red/HTTPS, empleados y página de la imprenta se pueden preparar después de la primera activación.</p></details>
   </div>;
 }
 
@@ -65,7 +66,7 @@ function FirstDashboard(props: ScenarioProps) {
       <Queues open={i=>setQueue(states[i]+" · Todavía no hay pedidos en esta bandeja.")}/>
       {queue && <p className="staff-note" role="status">{queue}</p>}
       <SetupMap choices={props.elecciones} openBranch={()=>props.onComplete({inicioDestino:"Sucursales",inicioVisto:"si"})} openPapers={()=>setPapers(true)}/>
-      {papers && <p className="staff-note" role="status">Podés preparar los papeles en paralelo. Para definir dónde se retiran los pedidos del ejercicio, abrí Sucursales.</p>}
+      {papers && <p className="staff-note" role="status">Después de guardar la sucursal, continuá con los papeles. El botón de continuación abre el primer requisito pendiente.</p>}
     </section>
   </>;
 }
