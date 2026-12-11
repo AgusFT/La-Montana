@@ -121,7 +121,7 @@ function Get-Entry($Config) {
 }
 function Register-RestoredMenu($Profile,$Program,$Data,$Version) {
     $restored = Read-Properties (Join-Path $Data 'instalacion.properties')
-    Register-Menu $Profile $Program (Get-Entry $restored) $Version
+    Register-Menu $Profile $Program (Get-Entry $restored) $Version $restored.controlPuerto
 }
 function Get-LocalEntry($Config) {
     if ($Config.dominio) { return "http://127.0.0.1:$($Config.puertoInternoWeb)/" }
@@ -197,7 +197,7 @@ function Stop-OwnedService($Name,$Program,$Data) {
     if ($s) {
         $expected = '"'+$Program+'\servicio.exe" '+$Name+' "'+$Program+'" "'+$Data+'"'
         $svc = Get-CimInstance Win32_Service -Filter "Name='$Name'"
-        if ($svc.PathName -ine $expected -or $svc.StartName -ine "NT SERVICE\$Name") { throw "El servicio $Name corresponde a otra instalación." }
+        if ($svc.PathName -ine $expected -or $svc.StartName -ine "NT SERVICE\$Name") { throw "El servicio $Name corresponde a otro servidor." }
         $s.Refresh()
         if ($s.Status -ne 'Stopped') {
             if ($s.Status -ne 'StopPending') { $s.Stop() }

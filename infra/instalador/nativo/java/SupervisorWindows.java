@@ -195,7 +195,7 @@ public final class SupervisorWindows {
             }
         }
         if (!Files.isRegularFile(cluster.resolve("PG_VERSION"))) {
-            throw new IOException("Falta PG_VERSION en el clúster de PostgreSQL de esta instalación.");
+            throw new IOException("Falta PG_VERSION en el clúster de PostgreSQL del servidor.");
         }
         postgresArrancado = true;
         comando("postgres", rutas.datos, 95, true, pgCtl(), "start", "-w", "-t", "80", "-D", clusterPg(),

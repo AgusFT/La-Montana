@@ -442,7 +442,7 @@ export function AsistenciaYG({ ownerId }: { ownerId: string }) {
     void task(async () => {
       await post(path, data);
       form.reset();
-      setNotice("Se actualizó la conexión de esta instalación.");
+      setNotice("Se actualizó la conexión del servidor.");
       reload();
     });
   }
@@ -486,7 +486,7 @@ export function AsistenciaYG({ ownerId }: { ownerId: string }) {
             <h2>Conectá esta imprenta con YG</h2>
             <p>
               Usá el serial y la matrícula que te entregó YG para recibir las
-              respuestas en esta instalación.
+              respuestas en el servidor.
             </p>
             <button onClick={() => go("connection")}>
               Configurar conexión
@@ -547,7 +547,7 @@ export function AsistenciaYG({ ownerId }: { ownerId: string }) {
             <details>
               <summary data-action="edit">Actualizar credencial de integración</summary>
               <p>
-                Usá esta opción si YG rotó la credencial de esta instalación.
+                Usá esta opción si YG rotó la credencial del servidor.
               </p>
               <form onSubmit={(event) => connect(event, "/credencial")}>
                 <label>

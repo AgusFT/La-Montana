@@ -53,7 +53,7 @@ public class ConexionYG {
         return db.queryForObject("SELECT id_instalacion::text FROM lamontana.entorno_instalacion WHERE unica",String.class);
     }
     private Datos vinculada() {
-        Datos datos = guardados().orElseThrow(()->fallo(HttpStatus.CONFLICT,"Primero vinculá esta instalación con YG."));
+        Datos datos = guardados().orElseThrow(()->fallo(HttpStatus.CONFLICT,"Primero vinculá la imprenta con YG."));
         if (!datos.origen.equals(origen)) throw fallo(HttpStatus.CONFLICT,"El origen configurado difiere del que emitió la credencial.");
         return datos;
     }

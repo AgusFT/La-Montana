@@ -46,7 +46,7 @@ final class EvidenciaYG {
                 (!admitirVencida && hora + 7*DIA <= ahora)) throw new IllegalArgumentException();
             return body;
         } catch (RuntimeException | GeneralSecurityException ex) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "YG no entregó una evidencia válida para esta instalación.");
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "YG no entregó una evidencia válida para esta imprenta.");
         }
     }
 

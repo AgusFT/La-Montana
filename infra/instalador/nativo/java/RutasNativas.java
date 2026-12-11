@@ -15,7 +15,7 @@ import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
  * PostgreSQL para Windows usa la página ANSI en algunas rutas que también envía como SQL UTF-8
  * (initdb inserta la ruta absoluta de sql_features.txt). SUBST da a sus procesos una vista ASCII
  * de las mismas carpetas del usuario para PostgreSQL y los componentes de ClamAV. Windows conserva los datos y ACL en su ubicación original.
- * Solo se usan desde el supervisor que tiene el bloqueo exclusivo de esta instalación.
+ * Solo se usan desde el supervisor que tiene el bloqueo exclusivo del servidor.
  */
 final class RutasNativas {
     final Path programa;

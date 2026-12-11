@@ -16,27 +16,12 @@ try {
     if ($cfg.id -ne $state.Prior.id) { throw 'La identidad del perfil no coincide.' }
     $id=$Solicitud.ToString()
     $info=Local-Api $cfg ('local/'+$id)
-    if ($info.instalacion -ne $cfg.id) { throw 'La solicitud corresponde a otra instalación.' }
-    $title=@{AUTORIZAR='Habilitar Configuración en esta PC';CONFIGURAR='Aplicar red y correo';IMPRESORAS='Agregar o preparar impresoras'}[$info.accion]
-    if (!$title) { throw 'Operación local no disponible.' }
-    $description="Solicitud de $($info.actor) para el perfil $Perfil. Confirmá solo si acabás de iniciar esta acción desde La Montaña en esta PC."
-    if ($info.accion -eq 'CONFIGURAR') {
-        $previewPath=Resolve-LmPath (Join-Path $data ('configuracion-local\solicitudes\'+$id+'.json'))
-        $preview=([IO.File]::ReadAllText($previewPath)|ConvertFrom-Json).valores
-        $mailLabel=@{REAL='Correo real';LOCAL='Buzón local de pruebas';NINGUNO='Sin configurar'}[$preview.correoModo]
-        $description+="`r`n`r`nSe aplicará: $mailLabel, acceso $($preview.bind):$($preview.webPuerto)."
-        if ($preview.correoModo -eq 'REAL') { $description+="`r`nSMTP: $($preview.smtpHost):$($preview.smtpPuerto), $($preview.seguridad). Remitente: $($preview.smtpFrom). Usuario: $($preview.smtpUser)." }
-        $description+="`r`nDominio Caddy: $($preview.dominio). Proxy HTTPS: $($preview.origenProxy)."
-        if ($preview.smtpPassword) { $description+=' Se reemplazará la contraseña SMTP.' }
-        $description+=' Se reiniciarán los servicios. Si el cambio falla se recuperará la configuración anterior.'
-        $preview=$null
-    }
-    $null=Show-Page $title $description @() 'Confirmar en esta PC'
+    if ($info.instalacion -ne $cfg.id) { throw 'La solicitud corresponde a otro servidor.' }
+    if ($info.accion -notin @('CONFIGURAR','IMPRESORAS')) { throw 'Operación local no disponible.' }
     $result=Local-Api $cfg ('local/'+$id+'/confirmar') @{}
     $claimed=$true
     $requestFile=Resolve-LmPath (Join-Path $data ('configuracion-local\solicitudes\'+$id+'.json'))
     $request=[IO.File]::ReadAllText($requestFile)|ConvertFrom-Json
-    if ($info.accion -eq 'AUTORIZAR') { Message 'Edición confirmada para esta sesión del propietario. Los ajustes aplicados se conservan hasta que los cambies, incluso al reiniciar. Volvé a La Montaña y actualizá el estado.'; return }
     if ($info.accion -eq 'IMPRESORAS') {
         . "$PSScriptRoot\impresion\preparar-windows.ps1"
         Prepare-LocalPrinters
@@ -47,12 +32,12 @@ try {
         $next=Complete-LmSettings $values $Perfil $cfg
         Show-InstallationProgress 'Aplicando configuración y comprobando los servicios…'
         Apply-LmConfiguration $Perfil $program $data $cfg $next $id
-        Register-Menu $Perfil $program (Get-Entry $next) $state.Prior.version
+        Register-Menu $Perfil $program (Get-Entry $next) $state.Prior.version $next.controlPuerto
         $message='La configuración se aplicó. Abrí La Montaña en '+(Get-Entry $next)+"`r`nAcceso local de recuperación: "+(Get-LocalEntry $next)
     }
     $request.estado='COMPLETADA';$request.resultado=$message;$request.valores=@{}
     Close-InstallationProgress
-    Message $message
+    if ($info.accion -eq 'CONFIGURAR' -and (Get-Entry $cfg) -ne (Get-Entry $next)) { Message $message }
 } catch [OperationCanceledException] {
     if ($claimed -and $request) { $request.estado='CANCELADA';$request.resultado='Operación cancelada en Windows.';$request.valores=@{} }
 } catch {
@@ -63,7 +48,7 @@ try {
     [void][Windows.Forms.MessageBox]::Show($message,'La Montaña · Se requiere atención')
 } finally {
     if (Get-Command Close-InstallationProgress -ErrorAction SilentlyContinue) { Close-InstallationProgress }
-    if ($claimed -and $request -and $request.accion -ne 'AUTORIZAR') {
+    if ($claimed -and $request) {
         $tmp=$requestFile+'.'+[guid]::NewGuid().ToString()+'.tmp'
         [IO.File]::WriteAllText($tmp,($request|ConvertTo-Json -Depth 5),[Text.UTF8Encoding]::new($false))
         $backup=$tmp+'.bak'

@@ -12,7 +12,7 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
-VERSION = '0.4.12'
+VERSION = '0.4.13'
 
 
 def digest(path):
@@ -51,6 +51,9 @@ def frontend(app, deps, windows=True):
     manifest.write_text(json.dumps(metadata), encoding='utf-8')
     server = web / 'server.js'
     source = server.read_text(encoding='utf-8')
+    if windows:
+        shutil.copyfile(HERE/'acceso-servidor.cjs', web/'acceso-servidor.cjs')
+        source = "require('./acceso-servidor.cjs');\n" + source
     server.write_text(source.replace(json.dumps(original_root, ensure_ascii=False), 'dir'), encoding='utf-8')
     # Materializar los paquetes trazados por Next sin enlaces ni las rutas largas del almacén pnpm.
     modules = web / 'node_modules'
@@ -105,7 +108,7 @@ def build(deps, dest, tmp):
     subprocess.run([compiler, '-Wall', '-Werror', '-municode', '-Os', '-s',
                     HERE/'servicio.c', '-ladvapi32', '-o', app/'servicio.exe'], check=True)
     subprocess.run([compiler, '-Wall', '-Werror', '-municode', '-mwindows', '-Os', '-s',
-                    HERE/'mantenimiento.c', tmp/'mantenimiento.o', '-lshell32', '-luser32', '-o', app/'mantenimiento.exe'], check=True)
+                    HERE/'mantenimiento.c', tmp/'mantenimiento.o', '-lshell32', '-luser32', '-lwinhttp', '-ladvapi32', '-o', app/'mantenimiento.exe'], check=True)
     subprocess.run([compiler, '-Wall', '-Werror', '-shared', '-Os', '-s',
                     '-I', tmp/'include', '-I', tmp/'include/win32', HERE/'entrada-web.c',
                     '-o', app/'entrada-web.dll'], check=True)

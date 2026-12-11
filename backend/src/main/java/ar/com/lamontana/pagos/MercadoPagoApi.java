@@ -75,7 +75,7 @@ class MercadoPagoApi {
             byte[] sealed=cipher.doFinal(valor);
             return ByteBuffer.allocate(12+sealed.length).put(iv).put(sealed).array();
         } catch(GeneralSecurityException|IOException|IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Revisá la clave privada de esta instalación.");
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Revisá la clave privada del servidor.");
         }
     }
     static boolean firmaValida(String clave,String id,String request,String header,Instant ahora) {

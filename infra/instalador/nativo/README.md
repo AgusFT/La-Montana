@@ -2,7 +2,7 @@
 
 La versión 0.4.11 actualiza el tutorial integrado con el recorrido de Configuración: autorización local en Windows, modos y prueba de correo, red, controladores y asociación de impresoras, recuperación y respaldos. Explica el envío desde Preparar producción y el registro de trabajos ya impresos fuera del sistema. Conserva el avance previo del tutorial.
 
-La versión 0.4.10 incorpora **Configuración** para correo, red, comprobaciones e impresoras desde la cuenta propietaria en la PC instalada. Standard permite correo real o buzón local persistente; el asistente de Windows confirma los cambios y prepara los controladores. Corrige el acceso de Mantenimiento y conserva la recuperación aunque la aplicación no arranque.
+La versión 0.4.10 incorpora **Configuración** para correo, red, comprobaciones e impresoras desde la cuenta propietaria en la PC servidor. Standard permite correo real o buzón local persistente; el asistente de Windows confirma los cambios y prepara los controladores. Corrige el acceso de Mantenimiento y conserva la recuperación aunque la aplicación no arranque.
 
 Esta versión reconoce también la marca de restauración del instalador 0.4.8. Verifica la clave de pagos antes de detener el servicio durante una actualización. Al restaurar una copia vuelve a generar los accesos de Windows con la dirección recuperada y deja los cobros de Mercado Pago pendientes de activación.
 
@@ -38,7 +38,7 @@ El directorio de entrega contiene el EXE y un archivo `.exe.sha256`. En Windows 
 
 ## Instalación y mantenimiento
 
-Elegí **Standard** para usar La Montaña en tu imprenta, incluso si vas a trabajar únicamente en la PC donde la instalás. Con la dirección predeterminada `127.0.0.1` podés dejar el dominio y el SMTP en blanco. Más adelante, desde **Configuración → Esta instalación**, el propietario puede conectar el correo y publicar la vidriera, confirmando el acceso en Windows. Standard también permite elegir un buzón local de pruebas.
+Elegí **Standard** para usar La Montaña en tu imprenta, incluso si vas a trabajar únicamente en la PC donde la instalás. Con la dirección predeterminada `127.0.0.1` podés dejar el dominio y el SMTP en blanco. Más adelante, desde **Configuración → Configuración del servidor**, el propietario puede conectar el correo y publicar la vidriera, confirmando el acceso en Windows. Standard también permite elegir un buzón local de pruebas.
 
 La elección **Standard** registra el servicio `LaMontana-Standard`. **Desarrollo** registra `LaMontana-Desarrollo` y usa Mailpit; Standard también lo usa si elegís explícitamente el buzón de pruebas. Cada perfil conserva su identidad y sus puertos. Los procesos de PostgreSQL, antivirus y aplicación se ejecutan con la cuenta virtual del servicio. Elegí una IP de la imprenta si querés habilitar acceso por LAN y configurá las reglas de red del equipo para la dirección elegida. Una instalación con dominio requiere resolución DNS y acceso a los puertos 80 y 443. La prueba de correo confirma la recepción de un código.
 
@@ -50,10 +50,10 @@ El dashboard muestra únicamente el paso pendiente actual. La flecha **Ver todos
 
 ### Configurar y comprobar el correo en Windows
 
-1. Ingresá como propietario y abrí **Configuración → Esta instalación**. Elegí **Confirmar edición desde esta PC** y **Continuar en Windows**. Confirmá la solicitud en el escritorio de la PC instalada; la confirmación de edición corresponde a esa sesión, sin plazo fijo. Los ajustes aplicados y la recepción comprobada son permanentes hasta que cambies sus parámetros; reiniciar o cerrar sesión no los elimina.
+1. En la PC que hace de servidor, abrí La Montaña desde su dirección local, ingresá como propietario y elegí **Configuración → Configuración del servidor**.
 2. En **Correo**, elegí **Correo real**, completá los datos del proveedor y guardá. Una contraseña vacía conserva la guardada si no cambiás el usuario. **Buzón local de pruebas** guarda los mensajes solo en esta PC, sin entregarlos a destinatarios reales; persisten al reiniciar y no se publican por LAN o HTTPS.
-3. Confirmá la aplicación en Windows. Se reinician los servicios; no se permite aplicar mientras haya despachos pendientes. Ante un fallo, el asistente o el próximo arranque recupera la configuración anterior.
-4. En **Comprobar el correo guardado**, enviá un código a una dirección que puedas consultar e ingresalo para confirmar la recepción. El enlace al buzón local aparece cuando ese modo está activo. El código dura 15 minutos; la configuración no vence. La recepción se guarda para los parámetros de correo aplicados y solo hay que repetirla si estos cambian.
+3. Pulsá **Guardar cambios**. Si el navegador pregunta, permití abrir la herramienta. Aceptá el permiso de Windows para aplicar los cambios o cancelá para seguir editando. Se reinician los servicios; no se permite aplicar mientras haya despachos pendientes. Ante un fallo, el asistente o el próximo arranque recupera la configuración anterior.
+4. En **Comprobar el correo guardado**, enviá un código a una dirección que puedas consultar e ingresalo para confirmar la recepción. El enlace al buzón local aparece cuando ese modo está activo. Ingresá el código dentro de los 15 minutos. La recepción se guarda para los parámetros de correo aplicados y solo hay que repetirla si estos cambian.
 5. Desde **Red y publicación**, elegí acceso local, LAN o publicación HTTPS. Una prueba HTTPS desde esta PC no certifica acceso desde Internet. DNS y Funnel se configuran por separado.
 
 **Impresoras → Agregar o preparar impresora en Windows** abre el asistente para consultar controladores, agregar una cola IPP o abrir la instalación de impresoras de Windows. Después actualizá la lista y continuá en **Impresoras y papel** para asociarla. No cambia la predeterminada ni imprime una prueba automáticamente.

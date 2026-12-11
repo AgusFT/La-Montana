@@ -115,7 +115,7 @@ function Remove-LocalProtocol($Profile,$Program) {
         if ($command -ieq ('"'+$Program+'\mantenimiento.exe" "%1"')) { Remove-Item -LiteralPath $protocol -Recurse }
     }
 }
-function Register-Menu($Profile,$Program,$Url,$Version) {
+function Register-Menu($Profile,$Program,$Url,$Version,[int]$ControlPort) {
     $label = "La Montaña - $Profile"
     $root = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) $label
     [void][IO.Directory]::CreateDirectory($root)
@@ -132,6 +132,7 @@ function Register-Menu($Profile,$Program,$Url,$Version) {
     $null = New-Item ($protocol+'\shell\open\command') -Force
     Set-Item -LiteralPath $protocol -Value 'URL:Configuración local de La Montaña'
     $null = New-ItemProperty $protocol -Name 'URL Protocol' -Value '' -Force
+    $null = New-ItemProperty $protocol -Name ControlPort -Value $ControlPort -PropertyType DWord -Force
     Set-Item -LiteralPath ($protocol+'\shell\open\command') -Value ('"'+$Program+'\mantenimiento.exe" "%1"')
     $uninstall = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\LaMontanaNativa-$Profile"
     $null = New-Item $uninstall -Force
@@ -200,7 +201,7 @@ function Invoke-Assistant {
         }
         if ($prior -and $op -ne 'Desinstalar') {
             $cfg = Read-Properties (Resolve-LmPath "$data\instalacion.properties")
-            if ($cfg.id -ne $prior.id) { throw 'La configuración corresponde a otra instalación.' }
+            if ($cfg.id -ne $prior.id) { throw 'La configuración corresponde a otro servidor.' }
         }
         if ($op -eq 'Desinstalar') {
             $null = Show-Page 'Desinstalar La Montaña' "Windows detendrá el servicio y retirará el programa y sus accesos. Tu base, los acuerdos y los respaldos quedarán en $homeDir." @() 'Desinstalar'
@@ -222,13 +223,13 @@ function Invoke-Assistant {
         if ($op -in @('Respaldar','Restaurar')) {
             if ($op -eq 'Restaurar') {
                 $null = Resolve-LmPath $store
-                if (![IO.Directory]::Exists($store)) { throw 'Todavía no hay respaldos de esta instalación.' }
+                if (![IO.Directory]::Exists($store)) { throw 'Todavía no hay respaldos del servidor.' }
                 $copies = @(Get-ChildItem -LiteralPath $store -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'inventario.json') } | Sort-Object Name -Descending | ForEach-Object Name)
-                if (!$copies.Count) { throw 'Todavía no hay respaldos de esta instalación.' }
+                if (!$copies.Count) { throw 'Todavía no hay respaldos del servidor.' }
                 $selected = (Show-Page 'Restaurar la imprenta' 'Elegí la copia que querés recuperar. Se conservará la carpeta actual de datos.' @(
                     @{Key='copy';Label='Respaldo';Type='choice';Values=$copies}) 'Restaurar').copy
                 $source = Join-Path $store $selected
-                if ((Read-Properties "$source\datos\instalacion.properties").id -ne $prior.id) { throw 'El respaldo corresponde a otra instalación.' }
+                if ((Read-Properties "$source\datos\instalacion.properties").id -ne $prior.id) { throw 'El respaldo corresponde a otro servidor.' }
             }
             $script:WizardCanGoBack = $false
             Show-InstallationProgress $(if ($op -eq 'Respaldar') { 'Guardando el respaldo…' } else { 'Restaurando el respaldo…' })
@@ -256,7 +257,7 @@ function Invoke-Assistant {
             Show-InstallationProgress 'Aplicando los cambios de red y correo…'
             Apply-LmConfiguration $Perfil $program $data $previousConfig $next ([guid]::NewGuid().ToString())
             $entry = Get-Entry $next
-            Register-Menu $Perfil $program $entry $prior.version
+            Register-Menu $Perfil $program $entry $prior.version $next.controlPuerto
             Close-InstallationProgress
             Message ("Servicios locales disponibles. Dirección elegida: $entry. Acceso local de recuperación: "+(Get-LocalEntry $next)+'. Podés comprobar HTTPS y el correo desde Mantenimiento.')
             return 0
@@ -329,7 +330,7 @@ function Invoke-Assistant {
             Show-InstallationProgress 'Preparando la reparación o actualización…'
             if (!$state.SameAgreement) { Record-Agreement $agreement $prior.id $Version $Huella }
         }
-        if (!(Test-Agreement $agreement $cfg.id $Huella)) { throw 'No se pudo verificar la aceptación para esta instalación.' }
+        if (!(Test-Agreement $agreement $cfg.id $Huella)) { throw 'No se pudo verificar la aceptación para esta imprenta.' }
         [void][IO.Directory]::CreateDirectory($programBase)
         Show-InstallationProgress 'Preparando la instalación. Si ya existe una base, se hará un respaldo antes de actualizar.'
         $keys = Join-Path $homeDir 'claves-pagos'
@@ -377,7 +378,7 @@ function Invoke-Assistant {
         $response = Invoke-WebRequest -UseBasicParsing -Uri $localUrl -TimeoutSec 20 -MaximumRedirection 0
         if ($response.StatusCode -ne 200) { throw 'La vidriera local todavía no responde.' }
         $script:WizardEntry = Get-Entry $cfg
-        Register-Menu $Perfil $program $script:WizardEntry $Version
+        Register-Menu $Perfil $program $script:WizardEntry $Version $cfg.controlPuerto
         return 0
     } finally { Close-InstallationProgress; $lock.ReleaseMutex(); $lock.Dispose() }
 }

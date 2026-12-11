@@ -78,7 +78,7 @@ export function SoportePanel() {
         {cuenta ? <>
           <strong>{cuenta.correo}</strong>
           <p>{!cuenta.configurada?"Acceso bloqueado. Definí una contraseña técnica para poder autorizar una intervención.":cuenta.habilitado&&actual?"Acceso autorizado hasta el "+fecha(actual.fecha_fin)+".":"Acceso bloqueado. Podés autorizar una intervención por entre 1 y 24 horas."}</p>
-        </> : <p role="alert">La identidad técnica no está disponible en esta instalación.</p>}
+        </> : <p role="alert">La identidad técnica no está disponible en el servidor.</p>}
       </div>
       {cuenta&&!cuenta.configurada&&<section className="help-box"><h3>Definir la contraseña técnica</h3>
         <form onSubmit={e=>enviar(e,"configurar")}><fieldset disabled={ocupado}>
@@ -92,7 +92,7 @@ export function SoportePanel() {
             <label>Motivo del acceso<textarea required name="motivo" maxLength={2000} rows={2}/></label>
             <label>Duración en horas<input required type="number" name="horas" min={1} max={24} step={1} defaultValue={1}/></label>
             <label>Asociación con un ticket<select value={asociar?"si":"no"} onChange={e=>{const elegido=e.target.value==="si";setAsociar(elegido);if(elegido)void cargarTickets();}}>
-              <option value="no">Autorizar sólo en esta instalación</option><option value="si">Asociar con un ticket abierto de mi imprenta</option></select></label>
+              <option value="no">Autorizar sólo en el servidor</option><option value="si">Asociar con un ticket abierto de mi imprenta</option></select></label>
             {asociar&&<><label>Ticket abierto<select name="ticket" aria-label="Ticket abierto" required defaultValue=""><option value="">Elegí un ticket</option>{tickets.map(t=><option key={t.id} value={t.id}>{t.subject} · {t.id}</option>)}</select></label>
               {buscando&&<small role="status">Buscando tickets en YG…</small>}
               {!buscando&&!tickets.length&&!errorLista&&<small>Todavía no aparecen tickets abiertos en esta página.</small>}

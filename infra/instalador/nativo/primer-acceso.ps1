@@ -88,7 +88,7 @@ function Get-ConfirmedReceiptEmail($Config,$Receipt) {
 function Publish-PersonalReceipt($Receipt) {
     $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
     if ($Receipt.sid -ne $sid.Value -or $Receipt.id -ne $InstalacionEntrega -or $Receipt.perfil -ne $PerfilEntrega) {
-        throw 'El comprobante pertenece a otra instalación o cuenta de Windows.'
+        throw 'El comprobante pertenece a otro servidor o cuenta de Windows.'
     }
     $folder = Get-ReceiptFolder $PerfilEntrega $InstalacionEntrega
     $acl = [Security.AccessControl.DirectorySecurity]::new()

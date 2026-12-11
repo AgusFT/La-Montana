@@ -45,7 +45,7 @@ export default async function ConfigurationPage({searchParams}:{searchParams:Pro
   if(session.profile.debeCambiarContrasena)redirect("/cuenta/seguridad");
   if(session.profile.rol!=="ADMIN_ADMIN")redirect(roleHome(session.profile.rol));
   const state=await getConfiguration();const query=await searchParams;
-  return <AdminShell title="Configuración" description="Funcionamiento de la imprenta y ajustes de esta instalación" name={`${session.profile.nombre} ${session.profile.apellido}`} active="configuracion">
+  return <AdminShell title="Configuración" description="Funcionamiento de la imprenta y ajustes del servidor" name={`${session.profile.nombre} ${session.profile.apellido}`} active="configuracion">
     {session.profile.propietario&&<InstallationSettings/>}
     <h2 id="configuracion-operativa" tabIndex={-1}>Funcionamiento de la imprenta</h2>
     <InstallationGate area="configuracion"><MercadoPagoCuenta/><RevisionesMercadoPago/>

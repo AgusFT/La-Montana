@@ -40,7 +40,7 @@ public class ConfiguracionLocalController {
         datos=directorio.isBlank()?null:Path.of(directorio).toAbsolutePath().normalize();
         this.token=token;this.jdbc=jdbc;this.sesiones=sesiones;this.correo=correo;this.estadoCorreo=estadoCorreo;
     }
-    public record Solicitar(@NotNull UUID operacion,@Pattern(regexp="AUTORIZAR|CONFIGURAR|IMPRESORAS") @NotNull String accion,
+    public record Solicitar(@NotNull UUID operacion,@Pattern(regexp="CONFIGURAR|IMPRESORAS") @NotNull String accion,
                             @Size(max=12) Map<String,String> valores,@Size(max=64) String version) {
         @JsonAnySetter public void desconocido(String campo,Object valor){throw new IllegalArgumentException("Campo desconocido.");}
         @Override public String toString(){return "SolicitudLocal[privada]";}
@@ -54,7 +54,7 @@ public class ConfiguracionLocalController {
     private ResponseStatusException error(HttpStatus status,String mensaje){return new ResponseStatusException(status,mensaje);}
     private void propietario(String actor){
         if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.usuario u JOIN lamontana.rol r USING(id_rol) WHERE u.correo=? AND u.estado='ACTIVO' AND u.es_administrador_propietario AND NOT u.es_soporte AND NOT u.debe_cambiar_contrasena AND r.codigo='ADMIN_ADMIN' AND r.activo)",Boolean.class,actor)))
-            throw error(HttpStatus.FORBIDDEN,"Solo el propietario puede configurar esta instalación.");
+            throw error(HttpStatus.FORBIDDEN,"Solo el propietario puede configurar el servidor.");
     }
     private void disponible(){if(datos==null||token.length()<32)throw error(HttpStatus.SERVICE_UNAVAILABLE,"Abrí esta función en la instalación de Windows actualizada.");}
     private Properties config() throws IOException {disponible();var p=new Properties();try(var r=Files.newBufferedReader(datos.resolve("instalacion.properties"))){p.load(r);}return p;}
@@ -72,7 +72,7 @@ public class ConfiguracionLocalController {
         var v=json.readTree(Files.readString(p));
         return actor.equals(v.path("actor").asString())&&identidad().equals(v.path("instalacion").asString())&&v.path("sesionConfirmada").asBoolean();
     }
-    private void exigirLocal(HttpSession s,String actor)throws IOException{propietario(actor);disponible();if(!local(s,actor))throw error(HttpStatus.FORBIDDEN,"Confirmá el acceso desde Windows en esta PC para continuar.");}
+    private void exigirLocal(HttpSession s,String actor)throws IOException{propietario(actor);disponible();if(!local(s,actor))throw error(HttpStatus.FORBIDDEN,"Abrí Configuración en la PC servidor e ingresá como propietario.");}
     private void auditar(String actor,String accion,String resultado)throws IOException{
         Path p=datos.resolve("registros");Files.createDirectories(p);
         Files.writeString(p.resolve("configuracion-local.jsonl"),json.writeValueAsString(Map.of("fecha",Instant.now().toString(),"actor",actor,"accion",accion,"resultado",resultado))+"\n",StandardOpenOption.CREATE,StandardOpenOption.APPEND);
@@ -80,13 +80,13 @@ public class ConfiguracionLocalController {
     private Peticion leer(UUID id)throws IOException{
         Path p=archivo(id);if(!Files.isRegularFile(p))throw error(HttpStatus.NOT_FOUND,"La solicitud no existe o venció.");
         Peticion v=json.readValue(Files.readString(p),Peticion.class);
-        if(!id.toString().equals(v.id())||!identidad().equals(v.instalacion()))throw error(HttpStatus.CONFLICT,"La solicitud pertenece a otra instalación.");
+        if(!id.toString().equals(v.id())||!identidad().equals(v.instalacion()))throw error(HttpStatus.CONFLICT,"La solicitud pertenece a otro servidor.");
         Path result=datos.resolve("configuracion-resultado.properties");
         if(v.estado().equals("EN_CURSO")&&Files.isRegularFile(result)){
             Properties outcome=new Properties();try(var r=Files.newBufferedReader(result)){outcome.load(r);}
             if(id.toString().equals(outcome.getProperty("id"))){
                 boolean ok="COMPLETADA".equals(outcome.getProperty("estado"));
-                v=estado(v,ok?"COMPLETADA":"RECUPERADA",v.accion().equals("IMPRESORAS")?"La instalación se reinició. Volvé a consultar las impresoras para verificar el resultado de Windows.":ok?"La configuración se aplicó y los servicios están disponibles.":"Se recuperó la configuración anterior. Revisá Mantenimiento antes de reintentar.");
+                v=estado(v,ok?"COMPLETADA":"RECUPERADA",v.accion().equals("IMPRESORAS")?"El servidor se reinició. Volvé a consultar las impresoras para verificar el resultado de Windows.":ok?"La configuración se aplicó y los servicios están disponibles.":"Se recuperó la configuración anterior. Revisá Mantenimiento antes de reintentar.");
                 escribir(p,v);auditar(v.actor(),v.accion(),v.estado());
             }
         }
@@ -109,7 +109,78 @@ public class ConfiguracionLocalController {
     }
     @GetMapping("/api/admin/instalacion/estado")
     public synchronized Map<String,Object> estado(java.security.Principal p,HttpSession s)throws IOException{
-        propietario(p.getName());return Map.of("disponible",datos!=null,"autorizado",local(s,p.getName()),"correo",estadoCorreo.estado());
+        propietario(p.getName());
+        var respuesta=new LinkedHashMap<String,Object>();
+        respuesta.put("disponible",datos!=null);
+        respuesta.put("correo",estadoCorreo.estado());
+        boolean confirmada=local(s,p.getName());
+        respuesta.put("autorizado",confirmada);
+        if(datos!=null&&!confirmada){
+            Properties cfg=config();
+            UUID reto=(UUID)s.getAttribute("servidorReto");
+            Long vence=(Long)s.getAttribute("servidorRetoVence");
+            if(reto==null||vence==null||vence<System.currentTimeMillis()){
+                reto=UUID.randomUUID();s.setAttribute("servidorReto",reto);s.setAttribute("servidorRetoVence",System.currentTimeMillis()+180000);
+            }
+            respuesta.put("entradaServidor",origenServidor(cfg));
+            respuesta.put("control",Integer.parseInt(cfg.getProperty("controlPuerto")));
+            respuesta.put("reto",reto);
+        }
+        return respuesta;
+    }
+
+    private String origenServidor(Properties cfg){
+        return cfg.getProperty("dominio","").isBlank()
+                ?"http://127.0.0.1:"+cfg.getProperty("webPuerto")
+                :"http://127.0.0.1:"+cfg.getProperty("puertoInternoWeb");
+    }
+    private void soloControl(jakarta.servlet.http.HttpServletRequest peticion){
+        if(!"127.0.0.1".equals(peticion.getRemoteAddr())||!("127.0.0.1:"+peticion.getLocalPort()).equals(peticion.getHeader("Host"))
+                ||peticion.getHeader("Forwarded")!=null||peticion.getHeader("X-Forwarded-For")!=null)
+            throw error(HttpStatus.FORBIDDEN,"Abrí la aplicación en la PC servidor.");
+    }
+    private String firma(UUID reto){
+        try{
+            var mac=javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new javax.crypto.spec.SecretKeySpec(token.getBytes(StandardCharsets.UTF_8),"HmacSHA256"));
+            return HexFormat.of().formatHex(mac.doFinal(("presencia-local:"+reto).getBytes(StandardCharsets.UTF_8)));
+        }catch(GeneralSecurityException e){throw new IllegalStateException(e);}
+    }
+
+    /** El navegador consulta este puerto de loopback directamente. El proxy web no publica esta ruta. */
+    @GetMapping("/api/instalador/presencia/{reto}")
+    public org.springframework.http.ResponseEntity<Map<String,String>> presencia(@PathVariable UUID reto,
+            @RequestHeader("Origin") String origen,jakarta.servlet.http.HttpServletRequest peticion)throws IOException{
+        soloControl(peticion);
+        if(!origenServidor(config()).equals(origen))throw error(HttpStatus.FORBIDDEN,"Usá la dirección local del servidor.");
+        return org.springframework.http.ResponseEntity.ok().header("Vary","Origin").header("Access-Control-Allow-Origin",origen)
+                .header("Cache-Control","no-store").body(Map.of("firma",firma(reto)));
+    }
+    public record Presencia(@NotNull UUID reto,@NotNull @Pattern(regexp="[a-f0-9]{64}") String firma){}
+    @PostMapping("/api/admin/instalacion/presencia")
+    public synchronized Map<String,Boolean> vincular(java.security.Principal p,HttpSession s,@Valid @RequestBody Presencia in)throws IOException{
+        propietario(p.getName());disponible();
+        Long vence=(Long)s.getAttribute("servidorRetoVence");
+        if(!in.reto().equals(s.getAttribute("servidorReto"))||vence==null||vence<System.currentTimeMillis()
+                ||!MessageDigest.isEqual(firma(in.reto()).getBytes(StandardCharsets.US_ASCII),in.firma().getBytes(StandardCharsets.US_ASCII)))
+            throw error(HttpStatus.FORBIDDEN,"No se pudo comprobar el acceso desde el servidor.");
+        s.removeAttribute("servidorReto");s.removeAttribute("servidorRetoVence");
+        escribir(permiso(s),Map.of("actor",p.getName(),"instalacion",identidad(),"sesionConfirmada",true));
+        return Map.of("autorizado",true);
+    }
+
+    // El lanzador sin elevar solo puede cancelar una solicitud pendiente cuyo identificador recibió.
+    @PostMapping("/api/instalador/local/{id}/cancelar")
+    public synchronized Map<String,Boolean> cancelar(@PathVariable UUID id,@RequestHeader("X-LaMontana-Cancelar") UUID ticket,
+            jakarta.servlet.http.HttpServletRequest peticion)throws IOException{
+        soloControl(peticion);
+        if(!id.equals(ticket)||peticion.getHeader("Origin")!=null)throw error(HttpStatus.FORBIDDEN,"Solicitud no válida.");
+        Peticion v=leer(id);
+        if(v.estado().equals("PENDIENTE")){
+            escribir(archivo(id),estado(v,"CANCELADA","Se canceló el permiso de Windows. Podés revisar los cambios y volver a guardar."));
+            auditar(v.actor(),v.accion(),"CANCELADA");
+        }
+        return Map.of("recibida",true);
     }
     @GetMapping("/api/admin/instalacion/configuracion")
     public synchronized Map<String,Object> configuracion(java.security.Principal p,HttpSession s)throws IOException{
@@ -123,13 +194,13 @@ public class ConfiguracionLocalController {
             "entradaLocal","http://"+(!cfg.getProperty("dominio","").isBlank()?"127.0.0.1:"+cfg.getProperty("puertoInternoWeb"):cfg.getProperty("bind")+":"+cfg.getProperty("webPuerto"))+"/",
             "entradaPublica",!cfg.getProperty("dominio","").isBlank()?"https://"+cfg.getProperty("dominio"):cfg.getProperty("origenProxy",""),
             "version",hash(Files.readString(datos.resolve("instalacion.properties"))),"estado",runtime.getProperty("estado","DESCONOCIDO"),
-            "detalle",runtime.getProperty("detalle","Consultá el estado de la instalación en Windows."),
+            "detalle",runtime.getProperty("detalle","Consultá el estado del servidor en Windows."),
             "buzon",fields.get("correoModo").equals("LOCAL")?"http://127.0.0.1:"+cfg.getProperty("buzonPuerto")+"/":"");
     }
     @PostMapping("/api/admin/instalacion/solicitudes")
     public synchronized Map<String,Object> solicitar(java.security.Principal p,HttpSession s,@Valid @RequestBody Solicitar in)throws IOException{
         propietario(p.getName());disponible();limpiar();
-        if(!in.accion().equals("AUTORIZAR"))exigirLocal(s,p.getName());
+        exigirLocal(s,p.getName());
         Map<String,String> values=in.valores()==null?Map.of():in.valores();
         if(!CAMPOS.containsAll(values.keySet())||values.values().stream().anyMatch(v->v==null||v.length()>512||v.matches("(?s).*[\\r\\n\\x00].*")))throw error(HttpStatus.BAD_REQUEST,"Revisá los campos de configuración.");
         if(!in.accion().equals("CONFIGURAR")&&(!values.isEmpty()||in.version()!=null))throw error(HttpStatus.BAD_REQUEST,"Esta operación no admite configuración.");
@@ -184,26 +255,19 @@ public class ConfiguracionLocalController {
     public synchronized Map<String,Object> confirmar(@RequestHeader("X-LaMontana-Instalacion") String recibido,@PathVariable UUID id)throws IOException{
         Peticion v=instalador(recibido,id);
         for(long lock:new long[]{764003,764001,764002,764004})jdbc.execute("SELECT pg_advisory_xact_lock("+lock+")");
-        if(!v.accion().equals("AUTORIZAR")&&Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.envio_impresion_local WHERE estado NOT IN ('FINALIZADO_COLA','FINALIZADO_IMPRESORA','ERROR','CANCELADO','VERIFICADO_MANUAL'))",Boolean.class)))throw error(HttpStatus.CONFLICT,"Terminá o verificá los envíos de impresión pendientes antes de cambiar la instalación o sus impresoras.");
-        if(v.accion().equals("AUTORIZAR")){
-            Path dir=datos.resolve("configuracion-local/autorizaciones");Files.createDirectories(dir);
-            escribir(dir.resolve(hash(v.sesion())+".json"),Map.of("actor",v.actor(),"instalacion",v.instalacion(),"sesionConfirmada",true));
-            v=estado(v,"COMPLETADA","Edición habilitada para esta sesión del propietario. Los ajustes que apliques quedan guardados hasta que los cambies, incluso después de reiniciar.");
-        }else{
-            Path grant=datos.resolve("configuracion-local/autorizaciones/"+hash(v.sesion())+".json");
-            if(!Files.isRegularFile(grant))throw error(HttpStatus.FORBIDDEN,"Confirmá la edición desde Windows en esta PC.");
-            var permiso=json.readTree(Files.readString(grant));
-            if(!permiso.path("sesionConfirmada").asBoolean()||!v.actor().equals(permiso.path("actor").asString())||!v.instalacion().equals(permiso.path("instalacion").asString()))throw error(HttpStatus.FORBIDDEN,"Confirmá la edición desde Windows en esta PC.");
-            try(var files=Files.list(archivo(id).getParent())){
-                if(files.filter(f->f.toString().endsWith(".json")).anyMatch(f->{try{return json.readValue(Files.readString(f),Peticion.class).estado().equals("EN_CURSO");}catch(IOException e){throw new java.io.UncheckedIOException(e);}}))throw error(HttpStatus.CONFLICT,"Ya hay una operación local en curso. Consultá Mantenimiento.");
-            }
-            v=new Peticion(v.id(),v.instalacion(),v.sesion(),v.actor(),v.accion(),"EN_CURSO",v.vence(),v.version(),v.valores(),"Operación confirmada en Windows.");
+        if(Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.envio_impresion_local WHERE estado NOT IN ('FINALIZADO_COLA','FINALIZADO_IMPRESORA','ERROR','CANCELADO','VERIFICADO_MANUAL'))",Boolean.class)))throw error(HttpStatus.CONFLICT,"Terminá o verificá los envíos de impresión pendientes antes de cambiar la instalación o sus impresoras.");
+        if(!Set.of("CONFIGURAR","IMPRESORAS").contains(v.accion()))throw error(HttpStatus.CONFLICT,"Volvé a abrir Configuración.");
+        Path grant=datos.resolve("configuracion-local/autorizaciones/"+hash(v.sesion())+".json");
+        if(!Files.isRegularFile(grant))throw error(HttpStatus.FORBIDDEN,"Abrí Configuración en la PC servidor.");
+        var permiso=json.readTree(Files.readString(grant));
+        if(!permiso.path("sesionConfirmada").asBoolean()||!v.actor().equals(permiso.path("actor").asString())||!v.instalacion().equals(permiso.path("instalacion").asString()))throw error(HttpStatus.FORBIDDEN,"Abrí Configuración en la PC servidor.");
+        try(var files=Files.list(archivo(id).getParent())){
+            if(files.filter(f->f.toString().endsWith(".json")).anyMatch(f->{try{return json.readValue(Files.readString(f),Peticion.class).estado().equals("EN_CURSO");}catch(IOException e){throw new java.io.UncheckedIOException(e);}}))throw error(HttpStatus.CONFLICT,"Ya hay una operación local en curso. Consultá Mantenimiento.");
         }
-        if(!v.accion().equals("AUTORIZAR")){
-            Path pause=datos.resolve("configuracion-pausa");
-            if(Files.exists(pause)&&!Files.readString(pause).equals(id.toString()))throw error(HttpStatus.CONFLICT,"Hay una operación pendiente. Usá Iniciar o recuperar La Montaña.");
-            Files.writeString(pause,id.toString());
-        }
+        v=new Peticion(v.id(),v.instalacion(),v.sesion(),v.actor(),v.accion(),"EN_CURSO",v.vence(),v.version(),v.valores(),"Operación confirmada en Windows.");
+        Path pause=datos.resolve("configuracion-pausa");
+        if(Files.exists(pause)&&!Files.readString(pause).equals(id.toString()))throw error(HttpStatus.CONFLICT,"Hay una operación pendiente. Usá Iniciar o recuperar La Montaña.");
+        Files.writeString(pause,id.toString());
         escribir(archivo(id),v);auditar(v.actor(),v.accion(),v.estado());return vista(v);
     }
     @PostMapping("/api/admin/instalacion/correo")
@@ -215,7 +279,7 @@ public class ConfiguracionLocalController {
         if(last!=null&&last>System.currentTimeMillis()-30000)throw error(HttpStatus.TOO_MANY_REQUESTS,"Esperá 30 segundos antes de enviar otra prueba.");
         s.setAttribute("correoLocalPruebaFecha",System.currentTimeMillis());String codigo=UUID.randomUUID().toString().replace("-","").substring(0,12).toUpperCase(Locale.ROOT);
         s.removeAttribute("correoLocalPruebaHash");s.removeAttribute("correoLocalPruebaIntentos");
-        correo.enviarCodigo(in.destino(),"Comprobación de correo de la instalación",codigo);
+        correo.enviarCodigo(in.destino(),"Comprobación de correo de la imprenta",codigo);
         s.setAttribute("correoLocalPruebaConfiguracion",huella);s.setAttribute("correoLocalPruebaHash",hash(codigo));s.setAttribute("correoLocalPruebaIntentos",0);
         auditar(p.getName(),"CORREO","ENVIO_ACEPTADO");return Map.of("mensaje","Envío aceptado. Ingresá el código recibido para comprobar la recepción.");
     }
@@ -227,12 +291,12 @@ public class ConfiguracionLocalController {
         if(huella==null||!huella.equals(estadoCorreo.huella())||!estadoCorreo.aplicada(huella))throw error(HttpStatus.CONFLICT,"El correo cambió después de enviar este código. Aplicá los cambios y enviá una nueva prueba.");
         s.setAttribute("correoLocalPruebaIntentos",intentos+1);
         if(!hash(in.codigo()).equals(s.getAttribute("correoLocalPruebaHash")))throw error(HttpStatus.BAD_REQUEST,"El código no coincide.");
-        estadoCorreo.confirmar(huella);s.removeAttribute("correoLocalPruebaHash");s.removeAttribute("correoLocalPruebaIntentos");s.removeAttribute("correoLocalPruebaConfiguracion");auditar(p.getName(),"CORREO","RECEPCION_CONFIRMADA");return Map.of("mensaje","Recepción comprobada y guardada para esta configuración de correo. No necesitás repetirla al reiniciar o cerrar sesión.");
+        estadoCorreo.confirmar(huella);s.removeAttribute("correoLocalPruebaHash");s.removeAttribute("correoLocalPruebaIntentos");s.removeAttribute("correoLocalPruebaConfiguracion");auditar(p.getName(),"CORREO","RECEPCION_CONFIRMADA");return Map.of("mensaje","Recepción comprobada y guardada para esta configuración de correo.");
     }
     @PostMapping("/api/admin/instalacion/publicacion")
     public Map<String,String> publicacion(java.security.Principal p,HttpSession s)throws IOException{
         exigirLocal(s,p.getName());Properties cfg=config();String origin=cfg.getProperty("origenProxy","");if(origin.isBlank()&&!cfg.getProperty("dominio","").isBlank())origin="https://"+cfg.getProperty("dominio");
-        if(origin.isBlank())return Map.of("mensaje","La instalación está configurada para acceso local. No tiene publicación HTTPS.");
+        if(origin.isBlank())return Map.of("mensaje","La imprenta está configurada para acceso local. No tiene publicación HTTPS.");
         if(!origin.matches("https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}"))throw error(HttpStatus.CONFLICT,"Revisá el dominio configurado.");
         try{
             var client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).followRedirects(HttpClient.Redirect.NEVER).build();

@@ -53,7 +53,7 @@ import {isSiteState,isSiteReview,isSitePublication,isSiteOptions,normalizedWhats
 const ownerSteps=["Identidad de la imprenta","Funcionamiento local y carpeta","Biblioteca de imágenes","Productos y servicios","Contenido y vista previa","Revisar y publicar"];
 const help=[
  "Elegí el nombre y el mensaje con los que se presentará tu imprenta. Estos datos serán públicos al publicar; no ingreses contraseñas ni datos de acceso personales. El logotipo y la portada son opcionales y se eligen desde la biblioteca.",
- "Desde esta instalación podés consultar la dirección de la vidriera.",
+ "Acá podés consultar la dirección de la vidriera.",
  "Elegí las imágenes que representan a la imprenta. Las fotos subidas quedan en la biblioteca y podés reutilizarlas en las fichas.",
  "Cada ficha presenta una categoría del catálogo. Elegí una variante y cantidad para mostrar su tarifa vigente. Las fichas sin tarifa muestran «Consultá el precio».",
  "Elegí las secciones y su orden. Guardá el borrador para revisar su versión en escritorio y móvil. Esta vista previa es privada; la página pública conserva la última publicación hasta que confirmes otra.",
@@ -137,7 +137,7 @@ export function WebsiteWorkspace({initial,previewPath="/administracion/pagina-we
  </label>
  <label>Dirección o información de contacto<textarea aria-label="Dirección o información de contacto" maxLength={600} value={content.direccion} onChange={e=>change("direccion",e.target.value)}/></label><p className="admin-note">Elegí el logo y la portada en Biblioteca de imágenes.</p></div>}
  {phase===2&&<section className="admin-card admin-form">
-   <h3>Esta instalación</h3>
+   <h3>Dirección de la vidriera</h3>
    <p>Dirección de la página: <a href={localUrl||"/web"} target="_blank" rel="noopener noreferrer" data-action="view">{localUrl||"/web"}</a></p>
    <p>Una dirección de localhost abre esta computadora. Para que la vidriera se vea desde otros equipos, la instalación debe estar disponible en su red.</p>
    {canPublish&&<p><a href="/estado" data-action="view">Ver estado técnico de la instalación</a></p>}

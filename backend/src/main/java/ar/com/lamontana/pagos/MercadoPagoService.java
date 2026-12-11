@@ -121,7 +121,7 @@ class MercadoPagoService {
             pagos.bloquear();
             if(activar){
                 publico();
-                exigir(credencialesLegibles(cuenta(id)),"Volvé a vincular la cuenta para usar la clave de esta instalación.");
+                exigir(credencialesLegibles(cuenta(id)),"Volvé a vincular la cuenta para usar la clave del servidor.");
             }
             int filas=activar?db.update("UPDATE lamontana.mp_cuenta SET activa=true WHERE actual AND id=? AND aviso IS NOT NULL AND origen=?",id,origen)
                 :db.update("UPDATE lamontana.mp_cuenta SET actual=false,activa=false WHERE actual AND id=?",id);

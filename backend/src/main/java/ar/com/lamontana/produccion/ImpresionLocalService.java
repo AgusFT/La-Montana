@@ -93,7 +93,7 @@ public class ImpresionLocalService {
         try {
             UUID installation=local.instalacion();
             Conexion c=conexion(printer,installation);
-            if(c==null||!c.habilitada())throw conflict("Vinculá una cola de esta instalación antes de enviar el trabajo.");
+            if(c==null||!c.habilitada())throw conflict("Vinculá una cola del servidor antes de enviar el trabajo.");
             var options=opciones(c.capacidades(),item);
             jdbc.update("INSERT INTO lamontana.envio_impresion_local(id_trabajo_impresion,instalacion,cola,destino,opciones,detalle,id_actor) VALUES(?,?,?,?,?::jsonb,?,?)",
                 job,installation,c.cola(),c.capacidades().destino(),json.writeValueAsString(options),"Envío autorizado; pendiente de preparación local.",actor(correo));

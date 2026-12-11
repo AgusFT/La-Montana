@@ -38,7 +38,7 @@ public class ColaLocal {
     }
     public boolean disponible() { return !auxiliar.isBlank() && Files.isRegularFile(Path.of(auxiliar)) && Files.isExecutable(Path.of(auxiliar)); }
     public synchronized UUID instalacion() throws IOException {
-        if (!disponible()) throw new IOException("La impresión local no está preparada en esta instalación.");
+        if (!disponible()) throw new IOException("La impresión local no está preparada en el servidor.");
         if (identity != null) return identity;
         privado(root);
         Path marker = root.getParent().resolve("impresion-restaurada");

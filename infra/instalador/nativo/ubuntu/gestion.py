@@ -212,7 +212,7 @@ class Profile:
         try:
             account = pwd.getpwnam(self.user)
             if account.pw_dir != str(self.data) or account.pw_shell != '/usr/sbin/nologin':
-                raise ValueError('La cuenta del servicio pertenece a otra instalación.')
+                raise ValueError('La cuenta del servicio pertenece a otro servidor.')
         except KeyError:
             run('useradd', '--system', '--user-group', '--home-dir', self.data, '--shell', '/usr/sbin/nologin', self.user)
             account = pwd.getpwnam(self.user)
@@ -252,7 +252,7 @@ class Profile:
     def check_unit(self):
         unit = Path('/etc/systemd/system') / self.unit
         if unit.exists() and ('Description=La Montaña (' not in unit.read_text() or str(self.data) not in unit.read_text()):
-            raise ValueError('La unidad de servicio pertenece a otra instalación.')
+            raise ValueError('La unidad de servicio pertenece a otro servidor.')
 
     def backup(self, restart=True):
         self.check_unit()
@@ -290,7 +290,7 @@ class Profile:
         with tarfile.open(src) as tar:
             saved = json.load(tar.extractfile('instalacion.json'))
             if saved['id'] != self.config()['id']:
-                raise ValueError('El respaldo pertenece a otra instalación.')
+                raise ValueError('El respaldo pertenece a otro servidor.')
             members = tar.getmembers()
             expanded = sum(m.size for m in members)
             if len(members) > 1000000 or expanded > shutil.disk_usage(self.home).free // 2:
