@@ -101,8 +101,8 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   const route = path.join("/");
   if (process.env.LM_PUBLIC_ORIGIN && ["instalador","setup"].includes(path[0])) return error(404,"Ruta privada de instalación.");
   const webhook = path.length===3 && path[0]==="mercado-pago" && path[1]==="avisos" && uuidPattern.test(path[2]);
-  const mpAccount = route==="admin/mercado-pago" ? ["GET","POST"] : ["activar","desconectar"].some(action=>route==="admin/mercado-pago/"+action) ? ["POST"] : null;
-  const mpOrder = path.length===4 && ["cliente","admin"].includes(path[0]) && path[1]==="mercado-pago" && uuidPattern.test(path[2]) && (path[0]==="cliente"?path[3]==="checkout":["devolver","conciliar"].includes(path[3]));
+  const mpAccount = route==="admin/mercado-pago/recuperaciones" ? ["GET"] : route==="admin/mercado-pago" ? ["GET","POST"] : ["activar","desconectar"].some(action=>route==="admin/mercado-pago/"+action) ? ["POST"] : null;
+  const mpOrder = path.length===4 && ["cliente","admin"].includes(path[0]) && path[1]==="mercado-pago" && uuidPattern.test(path[2]) && (path[0]==="cliente"?path[3]==="checkout":["devolver","conciliar","cancelar","resolver","descartar-devolucion"].includes(path[3]));
   const configDraft = path[0] === "admin" && path[1] === "configuracion" && path[2] === "borradores" && uuidPattern.test(path[3] ?? "");
   const resourceMethods = configDraft && path.length === 5 && ["recursos", "entrega"].includes(path[4]) ? ["PUT"]
     : configDraft && path.length === 5 && path[4] === "impresoras" ? ["POST"]

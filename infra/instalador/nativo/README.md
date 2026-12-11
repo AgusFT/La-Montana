@@ -1,6 +1,6 @@
 # Instaladores nativos de Windows 11 y Ubuntu 26.04 x64
 
-La versión 0.4.9 verifica la clave de pagos antes de detener el servicio durante una actualización. Al restaurar una copia vuelve a generar los accesos de Windows con la dirección recuperada y deja los cobros de Mercado Pago pendientes de activación.
+La versión 0.4.10 reconoce también la marca de restauración del instalador 0.4.8. Verifica la clave de pagos antes de detener el servicio durante una actualización. Al restaurar una copia vuelve a generar los accesos de Windows con la dirección recuperada y deja los cobros de Mercado Pago pendientes de activación.
 
 La versión 0.4.8 corrige la recuperación de cobros interrumpidos, el tratamiento de contracargos y devoluciones, y la protección de la clave de pagos. En un equipo de reemplazo, el instalador puede recuperar un respaldo verificado en un perfil nuevo. El acceso final abre la dirección HTTPS configurada para la imprenta.
 

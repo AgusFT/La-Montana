@@ -99,3 +99,5 @@
 .support-page label {display: block; margin: 1rem 0;}
 .support-page input:not([type=hidden]), .support-page textarea {display: block; width: 100%; padding: .65rem; font: inherit;}
 .support-page button {padding: .7rem 1rem; cursor: pointer; font: inherit;}
+
+.mp-revision { background: #fff3c4; color: #513c09; border-inline-start: .3rem solid #ac7610; padding: .8rem 1rem; border-radius: .4rem; }

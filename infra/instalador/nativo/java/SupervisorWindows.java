@@ -237,7 +237,17 @@ public final class SupervisorWindows {
         env.put("SETUP_TOKEN", config.token());
         env.put("SESSION_COOKIE_SECURE", Boolean.toString(!config.origen().isEmpty()));
         env.put("LM_PUBLIC_ORIGIN", config.origen());
-        env.put("LM_MP_RESTORE_FILE", datos.resolve("pagos-restaurados").toString());
+        Path impresion = datos.resolve("impresion-restaurada");
+        Path pagos = datos.resolve("pagos-restaurados");
+        if (Files.isRegularFile(impresion)) {
+            String restauracion = java.util.UUID.fromString(Files.readString(impresion).strip()).toString();
+            Path temporal = Files.createTempFile(datos, "pagos-restaurados-", ".tmp");
+            try {
+                Files.writeString(temporal, restauracion);
+                Files.move(temporal, pagos, ATOMIC_MOVE, REPLACE_EXISTING);
+            } finally { Files.deleteIfExists(temporal); }
+        }
+        env.put("LM_MP_RESTORE_FILE", pagos.toString());
         env.put("LM_MP_KEY_FILE", datos.resolveSibling("claves-pagos").resolve("maestra").toString());
         env.put("CLAMAV_HOST", LOCAL);
         env.put("CLAMAV_PORT", Integer.toString(config.clam()));

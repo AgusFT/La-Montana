@@ -9,6 +9,7 @@ import {AdminShell} from "@/components/admin-shell";
 import {PaymentQueue} from "@/components/payment-queue";
 import {PointFinanceAdmin,PointFinanceHistory,ReportForPoint} from "@/components/point-finance-admin";
 import {BranchCash} from "@/components/branch-cash";
+import {RevisionesMercadoPago} from "@/components/mercado-pago";
 import {GlobalCash} from "@/components/global-cash";
 import {IdentityShell} from "@/components/identity-shell";
 import {getSession} from "@/lib/identity-server";
@@ -28,6 +29,7 @@ export default async function AdminCashPage({searchParams}:{searchParams:Promise
  const branches=await getBranches(),requested=(await searchParams).sucursal;
  const selected=branches?.find(branch=>branch.codigoPublico===requested)??branches?.find(branch=>branch.estado==="ACTIVA")??branches?.[0];
  return <AdminShell title="Caja" description="Movimientos, pagos, rendiciones e historial de arqueos por sucursal." active="caja" name={`${session.profile.nombre} ${session.profile.apellido}`}>
+   <RevisionesMercadoPago/>
    {!branches?<p className="admin-warning" role="alert">No pudimos consultar las sucursales. Volvé a cargar la página.</p>:branches.length===0?<p className="admin-empty">No hay sucursales para consultar.</p>:<>
     <GlobalCash branches={branches}/>
     <nav className="cash-branch-tabs" aria-label="Caja por sucursal">{branches.map(branch=><a key={branch.codigoPublico} href={`/administracion/caja?sucursal=${branch.codigoPublico}`} aria-current={selected?.codigoPublico===branch.codigoPublico?"page":undefined}><strong>{branch.nombre}</strong><small>{branch.estado==="DESACTIVADA"?"Desactivada · ":branch.casaMatrizVigente?"Casa matriz · ":""}{branch.localidad}</small></a>)}</nav>

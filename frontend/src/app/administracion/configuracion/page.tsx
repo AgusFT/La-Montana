@@ -28,7 +28,7 @@
 
 import {redirect} from "next/navigation";
 import {AdminShell} from "@/components/admin-shell";
-import {MercadoPagoCuenta} from "@/components/mercado-pago";
+import {MercadoPagoCuenta,RevisionesMercadoPago} from "@/components/mercado-pago";
 import {ConfigurationWorkspace} from "@/components/configuration-workspace";
 import {getSession} from "@/lib/identity-server";
 import {roleHome} from "@/lib/roles";
@@ -43,7 +43,7 @@ export default async function ConfigurationPage({searchParams}:{searchParams:Pro
   if(session.profile.rol!=="ADMIN_ADMIN")redirect(roleHome(session.profile.rol));
   const state=await getConfiguration();const query=await searchParams;
   return <AdminShell title="Motor de configuración" description="Configuración operativa de la imprenta" name={`${session.profile.nombre} ${session.profile.apellido}`} active="configuracion">
-    <MercadoPagoCuenta/>
+    <MercadoPagoCuenta/><RevisionesMercadoPago/>
     {state?<ConfigurationWorkspace initial={state} initialPhase={state.borrador?.codigoPublico===query.borrador?2:1} tourOwner={session.profile.codigoPublico}/>:<div className="admin-card"><p role="alert">No pudimos consultar la configuración.</p><a className="admin-button" href="/administracion/configuracion" data-action="retry">Volver a intentar</a></div>}
   </AdminShell>;
 }

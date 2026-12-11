@@ -12,7 +12,7 @@ class MercadoPagoController {
     MercadoPagoController(MercadoPagoService mp){this.mp=mp;}
     record Credenciales(String token,String firma,boolean produccion){}
     record Cuenta(UUID cuenta){}
-    record Checkout(UUID operacion,String concepto,UUID cancelar){}
+    record Checkout(UUID operacion,String concepto,UUID cancelar,String importe){}
     @GetMapping("/api/admin/mercado-pago")
     MercadoPagoService.Estado estado(Principal p){return mp.estado(p.getName());}
     @PostMapping("/api/admin/mercado-pago")
@@ -24,10 +24,22 @@ class MercadoPagoController {
     @PostMapping("/api/cliente/mercado-pago/{quote}/checkout")
     MercadoPagoService.Resultado checkout(Principal p,@PathVariable UUID quote,@RequestBody Checkout c){
         if(c.operacion()==null)throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST);
-        return mp.checkout(quote,c.operacion(),c.concepto(),p.getName(),c.cancelar());
+        return mp.checkout(quote,c.operacion(),c.concepto(),p.getName(),c.cancelar(),c.importe());
     }
     @PostMapping("/api/admin/mercado-pago/{pago}/devolver")
     MercadoPagoService.Resultado devolver(Principal p,@PathVariable UUID pago,@RequestBody MercadoPagoService.Devolucion d){return mp.devolver(pago,d,p.getName());}
+    record Cancelacion(UUID operacion){}
+    @PostMapping("/api/admin/mercado-pago/{quote}/cancelar")
+    MercadoPagoService.Resultado cancelar(Principal p,@PathVariable UUID quote,@RequestBody Cancelacion in){
+        return mp.cancelarEnCaja(quote,in.operacion(),p.getName());
+    }
+    @GetMapping("/api/admin/mercado-pago/recuperaciones")
+    MercadoPagoService.Recuperaciones recuperaciones(Principal p){return mp.recuperaciones(p.getName());}
+    record Resolucion(String motivo){}
+    @PostMapping("/api/admin/mercado-pago/{id}/resolver")
+    void resolver(Principal p,@PathVariable UUID id,@RequestBody Resolucion in){mp.resolver(id,in.motivo(),p.getName());}
+    @PostMapping("/api/admin/mercado-pago/{id}/descartar-devolucion")
+    void descartar(Principal p,@PathVariable UUID id,@RequestBody Resolucion in){mp.descartarDevolucionRestaurada(id,in.motivo(),p.getName());}
     record Conciliar(String referencia,java.time.Instant fecha){}
     @PostMapping("/api/admin/mercado-pago/{operacion}/conciliar")
     MercadoPagoService.Resultado conciliar(Principal p,@PathVariable UUID operacion,@RequestBody Conciliar in){

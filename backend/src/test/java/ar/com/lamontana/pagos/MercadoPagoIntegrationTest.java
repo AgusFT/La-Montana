@@ -44,7 +44,7 @@ class MercadoPagoIntegrationTest {
         Runnable alConsultarPago;
         Boolean cobertura;
         String ordenNueva="ORD987";
-        int cancelaciones;
+        int cancelaciones,creaciones;
         boolean perderCancelacion;
         Simulado(String key){super(key);}
         @Override JsonNode contracargo(String token,String id,String vendedor){
@@ -55,6 +55,10 @@ class MercadoPagoIntegrationTest {
                 var params=new HashMap<String,String>();
                 for(String pair:path.substring(path.indexOf('?')+1).split("&")){
                     var kv=pair.split("=",2);params.put(kv[0],kv[1]);
+                }
+                if(!params.containsKey("external_reference")){
+                    assertEquals("30",params.get("limit"));assertEquals("0",params.get("offset"));
+                    return json.valueToTree(Map.of("paging",Map.of("total",orden==null?"0":"1","offset","0"),"data",orden==null?List.of():List.of(Map.of("id",orden.get("id")))));
                 }
                 assertEquals(orden.get("external_reference"),params.get("external_reference"));
                 var begin=Instant.parse(params.get("begin_date"));var end=Instant.parse(params.get("end_date"));
@@ -77,10 +81,10 @@ class MercadoPagoIntegrationTest {
         }
         @Override JsonNode enviar(String token,String path,UUID op,Object body){
             if(path.equals("/v1/orders")){
-                var entrada=(Map<?,?>)body;
+                creaciones++;var entrada=(Map<?,?>)body;
                 if(orden==null){
                     orden=new HashMap<>();
-                    for(String field:List.of("total_amount","external_reference","type"))orden.put(field,entrada.get(field));
+                    for(String field:List.of("total_amount","external_reference","type","items","config"))orden.put(field,entrada.get(field));
                     orden.putAll(Map.of("user_id","123","id",token.startsWith("TEST-")?"ORDTST987":ordenNueva,"currency","ARS","status","created",
                         "checkout_url","https://www.mercadopago.com.ar/checkout/v1/redirect?order_id="+ordenNueva));
                 }
@@ -118,6 +122,8 @@ class MercadoPagoIntegrationTest {
         INSERT INTO lamontana.usuario(codigo_publico,id_rol,correo,hash_contrasena,nombre,apellido,estado)
         SELECT gen_random_uuid(),id_rol,?,'solo-fixture','Cuenta','Prueba','ACTIVO' FROM lamontana.rol WHERE codigo=?
         """,email,rol);}
+    boolean senaEfectivo;
+    String totalFixture="30000.00";
     private void preparar(EmbeddedPostgres pg)throws Exception{
         var ds=pg.getPostgresDatabase();db=new JdbcTemplate(ds);tx=new TransactionTemplate(new DataSourceTransactionManager(ds));
         Flyway.configure().dataSource(ds).schemas("lamontana").target("43").load().migrate();
@@ -127,15 +133,7 @@ class MercadoPagoIntegrationTest {
         usuario(ADMIN,"ADMIN_ADMIN");usuario(CLIENTE,"CLIENTE");usuario("operador@example.test","EMPLEADO");usuario("soporte@example.test","ADMIN_ADMIN");
         db.update("UPDATE lamontana.usuario SET es_soporte=true,correo='soporteyg@yg-soluciones.com' WHERE correo='soporte@example.test'");
         db.update("INSERT INTO lamontana.usuario_permiso(id_usuario,id_permiso,id_usuario_otorgante) SELECT u.id_usuario,p.id_permiso,a.id_usuario FROM lamontana.usuario u,lamontana.permiso p,lamontana.usuario a WHERE u.correo=? AND p.codigo=\'REGISTRAR_DEVOLUCION\' AND a.correo=?","operador@example.test",OWNER);
-        var branch=db.queryForObject("SELECT codigo_publico FROM lamontana.sucursal",UUID.class);
-        var c=new CotizacionService.Condiciones(true,false,"0.00","10000.00","20000.00","ANTES_APROBACION_Y_PRODUCCION",List.of(MedioPago.MERCADO_PAGO),List.of(),null);
-        var oferta=new CotizacionService.Oferta(UUID.randomUUID(),1,UUID.randomUUID(),1,new OfertaOperativaService.Sucursal(branch,"Centro","CABA"),List.of(),Modalidad.RETIRO_SUCURSAL,null,null,"Centro",MedioPago.MERCADO_PAGO,"30000.00","0.00","30000.00",c,null,List.of(MedioPago.EFECTIVO,MedioPago.MERCADO_PAGO),true);
-        quote=db.queryForObject("""
-           INSERT INTO lamontana.cotizacion(codigo_publico,id_usuario_creador,id_sucursal,id_configuracion_version,id_catalogo_revision,estado,
-            generada_en,aceptada_en,vigente_hasta,subtotal,costo_entrega,total,oferta)
-           SELECT gen_random_uuid(),(SELECT id_usuario FROM lamontana.usuario WHERE correo=?),id_sucursal,id_configuracion_version,
-            id_catalogo_revision,'VIGENTE',now(),now(),now()+interval '1 day',30000,0,30000,?::jsonb FROM lamontana.cotizacion LIMIT 1 RETURNING codigo_publico
-           """,UUID.class,CLIENTE,json.writeValueAsString(oferta));
+        quote=otraCotizacion();
         org=new OrganizacionService(db,null,null);var oper=mock(OfertaOperativaService.class);
         when(oper.leer()).thenReturn(new OfertaOperativaService.Contexto(null,null,List.of(),List.of(),List.of()));
         pagos=new PagoService(db,org,oper,new EvaluadorFinanciero(),new CoberturaPagos(db),new CobroPedidoService(db));
@@ -145,6 +143,17 @@ class MercadoPagoIntegrationTest {
         assertThrows(ResponseStatusException.class,()->mp.aviso(cid,"simulado","solicitud","invalida",json.createObjectNode()));
         aviso("ORDSIMULADOR","order");assertTrue(mp.cambiar(OWNER,cid,true).activa());
         assertFalse(new String(db.queryForObject("SELECT token FROM lamontana.mp_cuenta WHERE id=?",byte[].class,cid),StandardCharsets.UTF_8).contains(TOKEN));
+    }
+    private UUID otraCotizacion(){
+        var branch=db.queryForObject("SELECT codigo_publico FROM lamontana.sucursal",UUID.class);
+        var c=new CotizacionService.Condiciones(true,false,"0.00",totalFixture.equals("100.00")?"0.00":"10000.00",totalFixture.equals("100.00")?"100.00":"20000.00","ANTES_APROBACION_Y_PRODUCCION",(senaEfectivo?List.of(MedioPago.MERCADO_PAGO,MedioPago.EFECTIVO):List.of(MedioPago.MERCADO_PAGO)),List.of(),null);
+        var oferta=new CotizacionService.Oferta(UUID.randomUUID(),1,UUID.randomUUID(),1,new OfertaOperativaService.Sucursal(branch,"Centro","CABA"),List.of(),Modalidad.RETIRO_SUCURSAL,null,null,"Centro",MedioPago.MERCADO_PAGO,totalFixture,"0.00",totalFixture,c,null,List.of(MedioPago.EFECTIVO,MedioPago.MERCADO_PAGO),true);
+        return db.queryForObject("""
+           INSERT INTO lamontana.cotizacion(codigo_publico,id_usuario_creador,id_sucursal,id_configuracion_version,id_catalogo_revision,estado,
+            generada_en,aceptada_en,vigente_hasta,subtotal,costo_entrega,total,oferta)
+           SELECT gen_random_uuid(),(SELECT id_usuario FROM lamontana.usuario WHERE correo=?),id_sucursal,id_configuracion_version,
+            id_catalogo_revision,'VIGENTE',now(),now(),now()+interval '1 day',?,0,?,?::jsonb FROM lamontana.cotizacion LIMIT 1 RETURNING codigo_publico
+           """,UUID.class,CLIENTE,new BigDecimal(totalFixture),new BigDecimal(totalFixture),json.writeValueAsString(oferta));
     }
     private UUID cobrar()throws Exception{
         var op=UUID.randomUUID();api.perderOrden=true;
@@ -390,6 +399,162 @@ class MercadoPagoIntegrationTest {
             var wrong=temp.resolve("otra");Files.write(wrong,new SecureRandom().generateSeed(32));
             var bytes=api.sellar("privado","cuenta:token");assertEquals("privado",new MercadoPagoApi(temp.resolve("maestra").toString()).abrir(bytes,"cuenta:token"));
             assertThrows(ResponseStatusException.class,()->new MercadoPagoApi(wrong.toString()).abrir(bytes,"cuenta:token"));
+        }
+    }
+    @Test void contratoDosCheckoutsConcurrentesConIdsDiferentes() throws Exception {
+        try(var pg=EmbeddedPostgres.builder().start()){
+            preparar(pg);
+            var claves=ConcurrentHashMap.<UUID>newKeySet();
+            api=new Simulado(temp.resolve("maestra").toString()){
+                @Override synchronized JsonNode enviar(String token,String ruta,UUID id,Object body){
+                    if(ruta.equals("/v1/orders")){
+                        var b=json.valueToTree(body);
+                        assertEquals("manual",b.path("processing_mode").asString());
+                        assertEquals("online",b.path("type").asString());
+                        assertEquals(id.toString(),b.path("external_reference").asString());
+                        assertEquals(new BigDecimal("30000.00"),new BigDecimal(b.path("total_amount").asString()));
+                        assertEquals(b.path("total_amount").asString(),b.path("items").path(0).path("unit_price").asString());
+                        assertEquals(1,b.path("items").path(0).path("quantity").asInt());
+                        claves.add(id);
+                    }
+                    return super.enviar(token,ruta,id,body);
+                }
+            };
+            mp=new MercadoPagoService(db,pagos,org,api,tx,ORIGIN);
+            var inicio=new CountDownLatch(1); var grupo=Executors.newFixedThreadPool(6);
+            try{
+                var enlaces=new ArrayList<Future<String>>();
+                for(int i=0;i<6;i++)enlaces.add(grupo.submit(()->{inicio.await();return mp.checkout(quote,UUID.randomUUID(),"SALDO",CLIENTE).checkout();}));
+                inicio.countDown(); var unicos=new HashSet<String>();
+                for(var enlace:enlaces)unicos.add(enlace.get(15,TimeUnit.SECONDS));
+                assertEquals(1,unicos.size()); assertFalse(unicos.contains(null)); assertEquals(1,claves.size());
+                api.acreditar();
+                var avisos=new ArrayList<Future<Void>>();
+                for(int i=0;i<6;i++)avisos.add(grupo.submit(()->{aviso("ORD987","order");return null;}));
+                for(var aviso:avisos)aviso.get(15,TimeUnit.SECONDS);
+                assertEquals(1,db.queryForObject("SELECT count(*) FROM lamontana.pago WHERE medio='MERCADO_PAGO'",Integer.class));
+                assertEquals(1,db.queryForObject("SELECT count(*) FROM lamontana.caja_movimiento WHERE medio='MERCADO_PAGO'",Integer.class));
+                assertEquals("0.00",pagos.vista(quote,CLIENTE,false).pendiente());
+            } finally {grupo.shutdownNow();}
+        }
+    }
+
+    @Test void aceptacionUnReintentoEnSandboxNoEntregaEnlaceReal() throws Exception {
+        try(var pg=EmbeddedPostgres.builder().start()){
+            preparar(pg); var operacion=UUID.randomUUID();
+            var origen=mp.checkout(quote,operacion,"SALDO",CLIENTE).checkout();
+            cid=mp.vincular(OWNER,"TEST-credencial-ficticia",SECRET,false).cuenta();
+            aviso("simulado","order"); mp.cambiar(OWNER,cid,true);
+            try{assertNotEquals(origen,mp.checkout(quote,operacion,"SALDO",CLIENTE).checkout());}
+            catch(ResponseStatusException esperado){assertEquals(409,esperado.getStatusCode().value());}
+        }
+    }
+    @Test void aceptacionMismoFalloGanadoConservaSaldo() throws Exception {
+        try(var pg=EmbeddedPostgres.builder().start()){
+            preparar(pg); var pago=cobrar(); api.cobertura=true; aviso("123","topic_chargebacks");
+            var detalle=new HashMap<>((Map<String,Object>)api.orden.get("transactions"));
+            detalle.put("chargebacks",List.of(Map.of("id","CBK987","case_id","123","transaction_id","PAY123")));
+            api.orden.put("transactions",detalle); aviso("ORD987","order");
+            assertEquals("30000.00",pagos.saldoReembolso(pago).toPlainString());
+        }
+    }
+    @Test void aceptacionCobroEnCajaRetiraElEnlace() throws Exception {
+        try(var pg=EmbeddedPostgres.builder().start()){
+            senaEfectivo=true; preparar(pg); var op=UUID.randomUUID(); mp.checkout(quote,op,"SALDO",CLIENTE);
+            assertThrows(ResponseStatusException.class,()->tx.executeWithoutResult(s->pagos.recibir(quote,new PagoController.Recibir(UUID.randomUUID(),null,MedioPago.EFECTIVO,"1","SUPERPUESTO",Instant.now(),true,"Cobro presencial",true),OWNER)));
+            assertEquals("CANCELED",mp.cancelarEnCaja(quote,op,OWNER).estado());
+            tx.executeWithoutResult(s->pagos.recibir(quote,new PagoController.Recibir(UUID.randomUUID(),null,MedioPago.EFECTIVO,"30000","RECIBO01",Instant.now(),true,"Cobro presencial",true),OWNER));
+            db.update("UPDATE lamontana.mp_orden SET consultada=now()-interval '1 day'");
+            mp.pendientes();
+            assertEquals("canceled",api.orden.get("status"));
+            assertEquals("0.00",pagos.vista(quote,CLIENTE,false).pendiente());
+        }
+    }
+    @Test void aceptacionReembolsoConfirmadoSinFechaDisponible() throws Exception {
+        try(var pg=EmbeddedPostgres.builder().start()){
+            preparar(pg); cobrar(); api.externa("7000","REFPARCIAL").remove("date_created"); aviso("ORD987","order");
+            assertEquals("23000.00",pagos.vista(quote,CLIENTE,false).aplicado());
+            assertEquals(0,db.queryForObject("SELECT count(*) FROM lamontana.caja_movimiento WHERE concepto='REFPARCIAL'",Integer.class));
+        }
+    }
+    private void efectivo(String monto){
+        tx.executeWithoutResult(s->pagos.recibir(quote,new PagoController.Recibir(UUID.randomUUID(),null,MedioPago.EFECTIVO,monto,
+            UUID.randomUUID().toString(),Instant.now(),true,"Entrega comprobada en caja",true),OWNER));
+    }
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans={false,true})
+    void cienPesosEnDosMedios(boolean primeroCaja)throws Exception{
+        try(var pg=EmbeddedPostgres.builder().start()){
+            senaEfectivo=true;totalFixture="100.00";preparar(pg);
+            if(primeroCaja)efectivo("79.99");
+            var intento=UUID.randomUUID();assertNotNull(mp.checkout(quote,intento,"PARCIAL",CLIENTE,null,"20.01").checkout());
+            assertThrows(ResponseStatusException.class,()->mp.checkout(quote,intento,"PARCIAL",CLIENTE,null,"21"));
+            assertThrows(ResponseStatusException.class,()->efectivo("80.00"));
+            if(!primeroCaja)efectivo("79.99");
+            api.acreditar();aviso("ORD987","order");aviso("ORD987","order");
+            assertEquals("ACREDITADA",mp.checkout(quote,intento,"PARCIAL",CLIENTE,null,"20.01").estado());
+            assertEquals("0.00",pagos.vista(quote,CLIENTE,false).pendiente());
+            assertEquals("100.00",db.queryForObject("SELECT sum(importe)::text FROM lamontana.caja_movimiento WHERE cotizacion=?",String.class,quote));
+            assertThrows(ResponseStatusException.class,()->efectivo("0.01"));
+        }
+    }
+    @Test void cienPesosSimultaneosEnCajaYCheckout()throws Exception{
+        try(var pg=EmbeddedPostgres.builder().start()){
+            senaEfectivo=true;totalFixture="100.00";preparar(pg);
+            var inicio=new CountDownLatch(1);var grupo=Executors.newFixedThreadPool(2);
+            try{
+                var caja=grupo.submit(()->{inicio.await();try{efectivo("100");return true;}catch(ResponseStatusException e){return false;}});
+                var online=grupo.submit(()->{inicio.await();try{return mp.checkout(quote,UUID.randomUUID(),"SALDO",CLIENTE).checkout()!=null;}catch(ResponseStatusException e){return false;}});
+                inicio.countDown();boolean cajaAceptada=caja.get(15,TimeUnit.SECONDS);assertNotEquals(cajaAceptada,online.get(15,TimeUnit.SECONDS));
+                if(!cajaAceptada){api.acreditar();aviso("ORD987","order");}
+                assertEquals("100.00",db.queryForObject("SELECT sum(importe)::text FROM lamontana.caja_movimiento WHERE cotizacion=?",String.class,quote));
+                assertEquals(1,db.queryForObject("SELECT count(*) FROM lamontana.pago p JOIN lamontana.cotizacion c USING(id_cotizacion) WHERE c.codigo_publico=?",Integer.class,quote));
+            }finally{grupo.shutdownNow();}
+        }
+    }
+    private void restaurar()throws Exception{
+        var marca=temp.resolve("pagos-restaurados");Files.writeString(marca,UUID.randomUUID().toString());
+        ReflectionTestUtils.setField(mp,"archivoRestauracion",marca.toString());mp.comprobarClaveInstalada();
+    }
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans={true,false})
+    void ordenFueraDelRespaldoSoloSeConciliaConEvidencia(boolean existePedido)throws Exception{
+        try(var pg=EmbeddedPostgres.builder().start()){
+            senaEfectivo=true;totalFixture="100.00";preparar(pg);
+            UUID otra=otraCotizacion();
+            var intento=UUID.randomUUID();mp.checkout(quote,intento,"PARCIAL",CLIENTE,null,"20");api.acreditar();
+            // Estado local de la copia anterior a crear el intento. El proveedor conserva la orden confirmada.
+            db.update("DELETE FROM lamontana.mp_orden WHERE id=?",intento);
+            if(!existePedido){api.orden.remove("config");api.orden.remove("items");}
+            restaurar();mp.pendientes();mp.pendientes();
+            var revision=mp.recuperaciones(ADMIN);
+            assertEquals(0,revision.busquedas());assertEquals(1,revision.movimientos().size());
+            var movimiento=revision.movimientos().get(0);assertEquals(existePedido?quote:null,movimiento.cotizacion());
+            if(existePedido){assertThrows(ResponseStatusException.class,()->efectivo("81"));efectivo("80");}
+            UUID original=quote;quote=otra;efectivo("100");quote=original;
+            assertThrows(ResponseStatusException.class,()->mp.resolver(movimiento.id(),"Revisado",CLIENTE));
+            mp.resolver(movimiento.id(),"Comprobante cotejado",ADMIN);mp.resolver(movimiento.id(),"Comprobante cotejado",ADMIN);
+            assertEquals(0,mp.recuperaciones(ADMIN).movimientos().size());assertEquals(1,api.creaciones);assertEquals(0,api.envios);
+            assertEquals(existePedido?1:0,db.queryForObject("SELECT count(*) FROM lamontana.pago WHERE medio='MERCADO_PAGO'",Integer.class));
+            assertEquals(ADMIN,db.queryForObject("SELECT revisada_por FROM lamontana.mp_revision_restaurada",String.class));
+        }
+    }
+    @Test void reservaDeDevolucionAntesDelEnvioSobreviveAlReinicio()throws Exception{
+        try(var pg=EmbeddedPostgres.builder().start()){
+            preparar(pg);cobrar();var op=UUID.randomUUID();
+            db.update("INSERT INTO lamontana.mp_devolucion(id,orden,actor,motivo,importe) SELECT ?,id,?,'Confirmada por administrador',100 FROM lamontana.mp_orden",op,ADMIN);
+            mp.pendientes();mp.pendientes();assertEquals(1,api.envios);
+            assertEquals("CONFIRMADA",db.queryForObject("SELECT estado FROM lamontana.mp_devolucion WHERE id=?",String.class,op));
+        }
+    }
+    @Test void recuperadaSinUrlSePuedeCancelarSinCrearOtraOrden()throws Exception{
+        try(var pg=EmbeddedPostgres.builder().start()){
+            preparar(pg);var op=UUID.randomUUID();api.perderOrden=true;
+            assertThrows(MercadoPagoApi.ErrorProveedor.class,()->mp.checkout(quote,op,"SALDO",CLIENTE));api.orden.remove("checkout_url");
+            restaurar();db.update("UPDATE lamontana.mp_orden SET consultada=now()-interval '1 day'");
+            mp.pendientes();aviso("simulado","order");mp.cambiar(OWNER,cid,true);
+            var resultado=mp.checkout(quote,op,"SALDO",CLIENTE);assertEquals(op,resultado.anterior());assertNull(resultado.checkout());
+            assertEquals("CANCELED",mp.checkout(quote,op,"SALDO",CLIENTE,op).estado());assertEquals(1,api.creaciones);
         }
     }
 }

@@ -319,6 +319,7 @@ public class PagoService {
                 throw conflicto("Primero informá la transferencia y su cuenta de destino.");
         } else if(ar.com.lamontana.puntos.CuentaPuntoAcceso.punto(jdbc,correo)!=null && in.medio()==MedioPago.TRANSFERENCIA)
             throw conflicto("Primero informá la transferencia y su cuenta de destino.");
+        if(Boolean.TRUE.equals(in.aplicarAlPedido()))exigirSaldoLibre(q,importe);
         String clave=retiro!=null&&in.medio()==MedioPago.EFECTIVO
             ?in.medio().name()+":"+retiro+":"+huella(null,referenciaNormalizada(referencia)):clave(q,in.medio(),referencia);
         if(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.pago WHERE clave_referencia=?)",Boolean.class,clave))throw conflicto("Ese movimiento o recibo ya fue registrado. Consultá el pago existente.");
@@ -356,6 +357,7 @@ public class PagoService {
         if(cantidad.compareTo(disponible)>0)throw conflicto("El importe supera el dinero disponible después de las devoluciones y aplicaciones.");
         BigDecimal pendiente=new BigDecimal(q.datos().total()).subtract(cobertura.acreditado(q.id(),List.of(MedioPago.values())));
         if(cantidad.compareTo(pendiente)>0)throw conflicto("El importe supera el saldo de esta cotización. El excedente debe conservarse o devolverse.");
+        exigirSaldoLibre(q,cantidad);
         reservarAnticipo(q,p.medio(),cantidad);
         long e=evento(in.operacion(),q.id(),a,"APLICAR",hash,in.motivo());
         for(var old:liberar)jdbc.update("INSERT INTO lamontana.liberacion_aplicacion_pago(id_aplicacion,id_evento,importe) VALUES (?,?,?)",old.id(),e,old.neto());
@@ -392,6 +394,18 @@ public class PagoService {
         return q.datos().medioPago()==DIGITAL || q.datos().mediosGenerales()!=null && q.datos().mediosGenerales().contains(DIGITAL)
             || q.datos().condiciones().mediosAcreditacion().contains(DIGITAL);
     }
+    void autorizarIntento(UUID quote,String correo,boolean interno){
+        autorizar(quote,actor(correo,interno),correo);
+        if(interno)permisoFinanciero(correo);
+    }
+    private BigDecimal saldoLibre(Oferta q){
+        BigDecimal aplicado=cobertura.acreditado(q.id(),List.of(MedioPago.values()));
+        BigDecimal reservado=jdbc.queryForObject("SELECT coalesce(sum(importe),0) FROM lamontana.mp_reserva_cobro WHERE cotizacion=?",BigDecimal.class,q.codigo());
+        return new BigDecimal(q.datos().total()).subtract(aplicado).subtract(reservado).max(BigDecimal.ZERO);
+    }
+    private void exigirSaldoLibre(Oferta q,BigDecimal monto){
+        if(monto.compareTo(saldoLibre(q))>0)throw conflicto("El importe supera el saldo libre. Verificá los pagos y cancelá cualquier enlace superpuesto antes de cobrar.");
+    }
     BigDecimal importeCheckout(UUID quote,String correo,String concepto){
         bloquear();
         var q=autorizar(quote,actor(correo,false),correo);
@@ -405,7 +419,7 @@ public class PagoService {
             var actual=condicionesFinales(q);
             if(actual!=null&&actual.mediosAcreditacion().contains(DIGITAL))faltante=faltante.max(new BigDecimal(actual.pagoPrevioRequerido()).add(new BigDecimal(actual.senaRequerida())).subtract(cobertura.acreditado(q.id(),actual.mediosAcreditacion())));
             saldo=saldo.min(faltante);
-        }else exigir("SALDO".equals(concepto),"Elegí seña o saldo total.");
+        }else exigir("PARCIAL".equals(concepto)||"SALDO".equals(concepto),"Elegí seña o saldo total.");
         if(saldo.signum()<=0)throw conflicto("No hay importe pendiente para este concepto.");
         return saldo.setScale(2);
     }
@@ -426,7 +440,7 @@ public class PagoService {
         if(bloquearDisputa&&jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM lamontana.mp_orden WHERE pago=? AND contracargo IS NOT NULL)",Boolean.class,p.codigo()))return BigDecimal.ZERO;
         BigDecimal reservas=jdbc.queryForObject("""
             SELECT coalesce(sum(d.importe),0) FROM lamontana.mp_orden o JOIN lamontana.mp_devolucion d ON d.orden=o.id
-            WHERE o.pago=? AND d.estado IN ('RESERVADA','ENVIANDO','EN_REVISION','FECHA_PENDIENTE')
+            WHERE o.pago=? AND NOT EXISTS(SELECT 1 FROM lamontana.reembolso r WHERE r.codigo_publico=d.id) AND d.estado IN ('RESERVADA','ENVIANDO','EN_REVISION','FECHA_PENDIENTE')
             """,BigDecimal.class,p.codigo());
         return saldo.subtract(reservas).max(BigDecimal.ZERO);
     }
@@ -456,7 +470,7 @@ public class PagoService {
         if(cantidad.compareTo(saldoReembolso(p,!contracargo))>0)return false;
         long evento=eventoDigital(operacion,q,"DEVOLVER",motivo,correo);
         long id=jdbc.queryForObject("INSERT INTO lamontana.reembolso(codigo_publico,id_pago,id_evento,importe,medio,referencia,clave_referencia,devuelto_en) VALUES (?,?,?,?,'MERCADO_PAGO',?,?,?) RETURNING id_reembolso",
-            Long.class,operacion,p.id(),evento,cantidad,referencia,"MP:"+referencia,Timestamp.from(fecha));
+            Long.class,operacion,p.id(),evento,cantidad,referencia,"MP:"+referencia,fecha==null?null:Timestamp.from(fecha));
         descontarAplicaciones(id,cantidad,p,asignaciones(p.id()));
         cobro.movimiento(q.id(),operacion,null,"DEVOLVER",motivo);
         return true;
@@ -490,7 +504,7 @@ public class PagoService {
         var pagos=new ArrayList<Pago>();var ids=jdbc.query("SELECT p.codigo_publico FROM lamontana.pago p WHERE lamontana.cotizacion_descendiente(?,p.id_cotizacion) ORDER BY p.id_pago",(r,n)->r.getObject(1,UUID.class),q.id());
         for(var id:ids){var p=fondos(id);var origen=oferta(codigo(p.origen()));if(interno&&!acceso(origen,a,correo))continue;
             var apps=jdbc.query("SELECT c.codigo_publico,c.id_cotizacion,a.importe,a.neto,e.fecha,e.motivo FROM lamontana.aplicacion_pago_neta a JOIN lamontana.cotizacion c USING(id_cotizacion) JOIN lamontana.evento_financiero e USING(id_evento) WHERE a.id_pago=? ORDER BY a.id_aplicacion",(r,n)->new Aplicacion(r.getObject(1,UUID.class),r.getLong(2),r.getBigDecimal(3).toPlainString(),r.getBigDecimal(4).toPlainString(),r.getTimestamp(5).toInstant(),r.getString(6)),p.id());
-            var dev=jdbc.query("SELECT r.*,e.motivo FROM lamontana.reembolso r JOIN lamontana.evento_financiero e USING(id_evento) WHERE r.id_pago=? ORDER BY r.id_reembolso",(r,n)->new Devolucion(r.getObject("codigo_publico",UUID.class),r.getBigDecimal("importe").toPlainString(),r.getString("medio"),r.getString("referencia"),r.getTimestamp("devuelto_en").toInstant(),r.getString("motivo")),p.id());
+            var dev=jdbc.query("SELECT r.*,coalesce(r.devuelto_en,d.fecha_efectiva) AS fecha_libro,e.motivo FROM lamontana.reembolso r LEFT JOIN lamontana.mp_devolucion d ON d.id=r.codigo_publico JOIN lamontana.evento_financiero e USING(id_evento) WHERE r.id_pago=? ORDER BY r.id_reembolso",(r,n)->new Devolucion(r.getObject("codigo_publico",UUID.class),r.getBigDecimal("importe").toPlainString(),r.getString("medio"),r.getString("referencia"),r.getTimestamp("fecha_libro")==null?null:r.getTimestamp("fecha_libro").toInstant(),r.getString("motivo")),p.id());
             BigDecimal maximo=maximoAplicable(q,p,a,correo,interno);
             boolean puedeDevolver=interno&&permisos.contains("REGISTRAR_DEVOLUCION")&&p.importe().compareTo(p.devuelto())>0&&asignaciones(p.id()).stream().allMatch(x->acceso(oferta(x.codigo()),a,correo))&&(p.disponible().signum()>0||asignaciones(p.id()).stream().noneMatch(x->pedidoCerrado(oferta(x.codigo()))));
             var pago=jdbc.queryForObject("SELECT referencia,recibido_en,destino_cobro_punto,nombre_destino_cobro FROM lamontana.pago WHERE id_pago=?",(r,n)->new Pago(p.codigo(),origen.codigo(),origen.id(),origen.datos().sucursal().nombre(),p.medio().name(),dinero(p.importe()),r.getString(1),r.getTimestamp(2).toInstant(),dinero(p.aplicado()),dinero(p.devuelto()),dinero(p.disponible()),dinero(maximo),version(p),apps.stream().filter(v->!interno||acceso(oferta(v.cotizacion()),a,correo)).toList(),dev,maximo.signum()>0,puedeDevolver,dinero(saldoReembolso(p)),interno&&p.medio()==DIGITAL&&a.rol().equals("ADMIN_ADMIN")&&Boolean.FALSE.equals(jdbc.queryForObject("SELECT es_soporte FROM lamontana.usuario WHERE id_usuario=?",Boolean.class,a.id())),r.getString(3)==null?null:new CobroEnPunto(DestinoCobro.valueOf(r.getString(3)),r.getString(4))),p.id());pagos.add(pago);
@@ -503,7 +517,7 @@ public class PagoService {
               coalesce(p.importe,ap.importe,re.importe,i.importe_informado) AS importe,
               coalesce(p.medio,pa.medio,re.medio,CASE WHEN i.id_intento_pago IS NOT NULL THEN 'TRANSFERENCIA' END) AS medio,
               coalesce(p.referencia,pa.referencia,re.referencia,i.referencia_informada) AS referencia,
-              coalesce(p.recibido_en,re.devuelto_en) AS movimiento_en
+              coalesce(p.recibido_en,re.devuelto_en,(SELECT fecha_efectiva FROM lamontana.mp_devolucion d WHERE d.id=re.codigo_publico)) AS movimiento_en
             FROM lamontana.evento_financiero e
             LEFT JOIN lamontana.pago p ON p.id_evento=e.id_evento
             LEFT JOIN lamontana.aplicacion_pago_cotizacion ap ON ap.id_evento=e.id_evento
@@ -516,8 +530,8 @@ public class PagoService {
         String cliente=jdbc.queryForObject("SELECT nombre FROM lamontana.destinatario_cotizacion WHERE id_cotizacion=?",String.class,q.id());
         var ambientes=origenPublico.isBlank()?List.<Boolean>of():jdbc.query("SELECT produccion FROM lamontana.mp_cuenta WHERE actual AND activa AND origen=?",(rs,n)->rs.getBoolean(1),origenPublico);
         var digitales=jdbc.query("""
-            SELECT concepto,importe,estado,revision,comision,neto,id,remota,false,creada FROM lamontana.mp_orden WHERE cotizacion=?
-            UNION ALL SELECT 'DEVOLUCION',d.importe,d.estado,null,null,null,d.id,d.remota,(d.actor IS NOT NULL AND d.estado IN ('RESERVADA','ENVIANDO','EN_REVISION') OR d.estado='FECHA_PENDIENTE'),d.creada FROM lamontana.mp_devolucion d
+            SELECT concepto,importe,estado,CASE WHEN restaurada THEN concat_ws(' · ','Revisión manual por restauración',revision) ELSE revision END,comision,neto,id,remota,false,creada FROM lamontana.mp_orden WHERE cotizacion=?
+            UNION ALL SELECT 'DEVOLUCION',d.importe,d.estado,CASE WHEN d.restaurada THEN 'Revisión manual por restauración' END,null,null,d.id,d.remota,(d.actor IS NOT NULL AND d.estado IN ('RESERVADA','ENVIANDO','EN_REVISION') OR d.estado='FECHA_PENDIENTE'),d.creada FROM lamontana.mp_devolucion d
             JOIN lamontana.mp_orden o ON d.orden=o.id WHERE o.cotizacion=? ORDER BY creada DESC LIMIT 30
             """,(rs,n)->new EstadoDigital(rs.getString(1),rs.getBigDecimal(2).toPlainString(),rs.getString(3),interno?rs.getString(4):null,interno?rs.getString(5):null,interno?rs.getString(6):null,rs.getObject(7,UUID.class),rs.getString(8),rs.getBoolean(9)&&interno&&a.rol().equals("ADMIN_ADMIN")&&Boolean.FALSE.equals(jdbc.queryForObject("SELECT es_soporte FROM lamontana.usuario WHERE id_usuario=?",Boolean.class,a.id()))),q.codigo(),q.codigo());
         return new Vista(q.codigo(),q.id(),cliente,q.datos().sucursal().nombre(),estado(q.estado(),q.vence()),q.aceptada()!=null,q.datos().total(),dinero(asignado),(terminado||sustituida)?"0.00":dinero(new BigDecimal(q.datos().total()).subtract(asignado)),anticipo,dinero(cobertura.acreditado(q.id(),c.mediosAcreditacion())),actual==null?null:dinero(new BigDecimal(actual.pagoPrevioRequerido()).add(new BigDecimal(actual.senaRequerida()))),actual==null?null:dinero(cobertura.acreditado(q.id(),actual.mediosAcreditacion())),actual==null?List.of():actual.mediosAcreditacion(),!terminado&&!sustituida&&!cerrado&&!interno&&asignado.compareTo(new BigDecimal(q.datos().total()))<0&&q.aceptada()!=null&&admite(q,MedioPago.TRANSFERENCIA)&&(cobro.pedido(q.id())==null||cobro.vista(cobro.pedido(q.id()),false)==null||cobro.vista(cobro.pedido(q.id()),false).puedeInformar()),Arrays.stream(MedioPago.values()).filter(m->admite(q,m)).toList(),permisos,intentos,pagos,relacionadas,eventos,terminado,sustituida,cerrado,!interno&&!ambientes.isEmpty()&&ofertadoDigital(q)&&q.aceptada()!=null&&q.activa()&&admiteAplicacion(q)&&asignado.compareTo(new BigDecimal(q.datos().total()))<0,!ambientes.isEmpty()&&!ambientes.get(0),digitales,cobro.pedido(q.id())==null?null:cobro.vista(cobro.pedido(q.id()),a.rol().equals("ADMIN_ADMIN")));
@@ -527,7 +541,7 @@ public class PagoService {
         BigDecimal disponible=p.disponible();for(var x:asignaciones(p.id()))if(x.cotizacion()!=q.id()){
             var origen=oferta(x.codigo());if(!acceso(origen,a,correo)||!puedeLiberarHacia(origen,q))return BigDecimal.ZERO;disponible=disponible.add(x.neto());
         }
-        BigDecimal pendiente=new BigDecimal(q.datos().total()).subtract(cobertura.acreditado(q.id(),List.of(MedioPago.values())));
+        BigDecimal pendiente=saldoLibre(q);
         var c=q.datos().condiciones();BigDecimal maximo=disponible.min(pendiente).min(topeMedios(q,p.medio(),c.pagoPrevioRequerido(),c.senaRequerida(),c.mediosAcreditacion()));
         var actual=condicionesFinales(q);if(actual!=null){maximo=maximo.min(topeMedios(q,p.medio(),actual.pagoPrevioRequerido(),actual.senaRequerida(),actual.mediosAcreditacion()));}
         return maximo.max(BigDecimal.ZERO);

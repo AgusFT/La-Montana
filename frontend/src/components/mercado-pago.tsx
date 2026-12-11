@@ -48,10 +48,12 @@ export function MercadoPagoCuenta({onEstado}:{onEstado?:(activa:boolean)=>void})
 }
 export function MercadoPagoCheckout({v,disabled}:{v:PaymentView;disabled:boolean}){
   const [busy,wait]=useState(false),[error,fail]=useState("");const key=useRef<{tipo:string;id:string}|null>(null);
+  const [importe,setImporte]=useState("");
   const [anterior,pendiente]=useState<{id:string;tipo:string}|null>(null);
   async function start(tipo:string,cancelar?:string){
-    wait(true);fail("");if(!key.current||key.current.tipo!==tipo)key.current={tipo,id:crypto.randomUUID()};
-    try{const result=await post("/api/cliente/mercado-pago/"+v.cotizacion+"/checkout",{concepto:tipo,operacion:key.current.id,cancelar});
+    const intento=tipo==="PARCIAL"?tipo+"-"+importe:tipo;
+    wait(true);fail("");if(!key.current||key.current.tipo!==intento)key.current={tipo:intento,id:crypto.randomUUID()};
+    try{const result=await post("/api/cliente/mercado-pago/"+v.cotizacion+"/checkout",{concepto:tipo,operacion:key.current.id,cancelar,importe:tipo==="PARCIAL"?importe:null});
       pendiente(null);
       if(result.estado==="CAMBIO_REQUERIDO"){pendiente({id:result.anterior,tipo});return;}
       if(result.checkout){window.location.assign(result.checkout);return;}
@@ -66,18 +68,30 @@ export function MercadoPagoCheckout({v,disabled}:{v:PaymentView;disabled:boolean
     {v.pruebaDigital&&<p>Las compras de prueba quedan fuera del saldo y de Caja.</p>}
     <div className="client-actions">{sena>0&&sena<Number(v.pendiente)&&<button className="client-button secondary" disabled={disabled||busy} onClick={()=>start("SENA")}>Pagar seña · {ars(String(sena))}</button>}
     <button className="client-button" disabled={disabled||busy} onClick={()=>start("SALDO")}>Pagar saldo · {ars(v.pendiente)}</button></div>
+    <form className="client-actions" onSubmit={e=>{e.preventDefault();void start("PARCIAL");}}>
+      <label>Importe parcial en pesos<input value={importe} onChange={e=>setImporte(e.target.value)} type="number" min="0.01" step="0.01" max={v.pendiente} required/></label>
+      <button className="client-button secondary" disabled={disabled||busy}>Pagar una parte</button>
+    </form>
     {anterior&&<p>Ya hay un pago iniciado. Para cambiarlo, primero cancelá el intento anterior. <button type="button" className="client-button secondary" disabled={disabled||busy} onClick={()=>start(anterior.tipo,anterior.id)}>Cancelar intento anterior</button></p>}
     {error&&<p role="alert">{error}</p>}</section>;
 }
-export function ConciliarReembolso({operacion,referencia,estado,onChange}:{operacion:string;referencia?:string|null;estado:string;onChange:()=>void}){
+export function ConciliarReembolso({operacion,referencia,estado,restaurada,onChange}:{restaurada?:boolean;operacion:string;referencia?:string|null;estado:string;onChange:()=>void}){
   const [ref,set]=useState(referencia??""),[fecha,setFecha]=useState(""),[busy,wait]=useState(false),[error,fail]=useState("");
+  const [motivo,setMotivo]=useState(""),[confirmar,confirmacion]=useState(false);
+  async function descartar(){
+    wait(true);try{await secureMutation(accountPath+"/"+operacion+"/descartar-devolucion",JSON.stringify({motivo}),"application/json");onChange();}
+    catch(e){fail(message(e));}finally{wait(false);}
+  }
   async function check(){
     wait(true);try{await post("/api/admin/mercado-pago/"+operacion+"/conciliar",{referencia:ref.trim(),fecha:fecha?new Date(fecha).toISOString():null});onChange();}
     catch(e){fail(message(e));}finally{wait(false);}
   }
   return <span className="client-actions"><label>Referencia del reembolso confirmado<input value={ref} onChange={e=>set(e.target.value)} maxLength={100}/></label>
     {estado==="FECHA_PENDIENTE"&&<label>Fecha y hora efectiva según el comprobante de Mercado Pago<input type="datetime-local" value={fecha} onChange={e=>setFecha(e.target.value)}/></label>}
-    <button className="client-button secondary" type="button" disabled={busy||!ref.trim()||(estado==="FECHA_PENDIENTE"&&!fecha)} onClick={check}>Conciliar con Mercado Pago</button>{error&&<span role="alert">{error}</span>}</span>;
+    <button className="client-button secondary" type="button" disabled={busy||!ref.trim()||(estado==="FECHA_PENDIENTE"&&!fecha)} onClick={check}>Conciliar con Mercado Pago</button>
+    {restaurada&&!referencia&&estado==="EN_REVISION"&&(confirmar?<><label>Cómo verificaste que la devolución no se hizo<input value={motivo} onChange={e=>setMotivo(e.target.value)} maxLength={300}/></label>
+      <button type="button" className="client-button secondary" disabled={busy||!motivo.trim()} onClick={descartar}>Confirmar que no se devolvió dinero</button></>:
+      <button type="button" className="client-button secondary" onClick={()=>confirmacion(true)}>Registrar devolución no realizada</button>)}{error&&<span role="alert">{error}</span>}</span>;
 }
 export function MercadoPagoDevolver({p,disabled,onChange}:{p:Payment;disabled:boolean;onChange:()=>void}){
   const [busy,wait]=useState(false),[info,set]=useState("");const cmd=useRef<{operacion:string;importe:string;motivo:string}|null>(null);
@@ -97,4 +111,45 @@ export function MercadoPagoDevolver({p,disabled,onChange}:{p:Payment;disabled:bo
     <label><input type="checkbox" required/> Confirmo el envío del dinero al comprador original.</label>
     <button type="submit" className="client-button" disabled={disabled||busy}>Ordenar devolución</button>
     {info&&<p role="status">{info}</p>}</form></details>;
+}
+
+export function CancelarEnlace({pedido,operacion,onChange}:{pedido:string;operacion:string;onChange:()=>void}){
+  const [confirmar,setConfirmar]=useState(false),[busy,wait]=useState(false),[error,fail]=useState("");
+  async function cancelar(){
+    wait(true);fail("");
+    try{await post(accountPath+"/"+pedido+"/cancelar",{operacion});setConfirmar(false);onChange();}
+    catch(e){fail(message(e));}finally{wait(false);}
+  }
+  return <span className="client-actions">{confirmar?<><span>Si el enlace sigue abierto, dejará de aceptar pagos.</span>
+    <button type="button" className="client-button" disabled={busy} onClick={cancelar}>Confirmar cancelación</button>
+    <button type="button" className="client-button secondary" disabled={busy} onClick={()=>setConfirmar(false)}>Volver</button></>:
+    <button type="button" className="client-button secondary" onClick={()=>setConfirmar(true)}>Consultar y cancelar enlace</button>}
+    {error&&<span role="alert">{error}</span>}</span>;
+}
+
+type Recuperacion={id:string;remota:string;cotizacion:string|null;importe:string;estado:string;motivo:string};
+export function RevisionesMercadoPago(){
+  const [movimientos,set]=useState<Recuperacion[]>([]),[busquedas,contar]=useState(0),[aviso,informar]=useState(""),[error,fail]=useState(""),[busy,wait]=useState(false);
+  async function leer(){
+    try{const r=await fetch(accountPath+"/recuperaciones",{cache:"no-store"});if(r.status===403)return;
+      if(!r.ok)throw Error("No pudimos consultar las recuperaciones de pagos.");
+      const datos=await r.json();set(datos.movimientos);contar(datos.busquedas);informar(datos.aviso??"");fail("");
+    }catch(e){fail(message(e));}
+  }
+  useEffect(()=>{void leer();},[]);
+  async function resolver(e:FormEvent<HTMLFormElement>,id:string){
+    e.preventDefault();const motivo=new FormData(e.currentTarget).get("motivo");wait(true);
+    try{await secureMutation(accountPath+"/"+id+"/resolver",JSON.stringify({motivo}),"application/json");await leer();}
+    catch(e){fail(message(e));}finally{wait(false);}
+  }
+  if(!movimientos.length&&!busquedas&&!error)return null;
+  return <section className="admin-card"><h3>Revisión manual por restauración</h3>
+    {busquedas>0&&<p>Consultas de movimientos pendientes de completar: {busquedas}. {aviso}</p>}
+    {movimientos.map(r=><form key={r.id} className="admin-form mp-revision" onSubmit={e=>resolver(e,r.id)}>
+      <strong>{ars(r.importe)} · {r.remota} · {r.estado}</strong><p>{r.motivo}</p>
+      <p>{r.cotizacion?"Cotización verificada "+r.cotizacion+". Al confirmar se conciliará el movimiento con este pedido.":"Sin pedido verificable. Documentá el cotejo con el comprobante del comercio para cerrar la revisión."}</p>
+      <label>Resultado de la verificación<input name="motivo" maxLength={300} required/></label>
+      <button className="admin-button" disabled={busy}>Confirmar revisión</button></form>)}
+    <button type="button" className="admin-button secondary" disabled={busy} onClick={leer}>Actualizar revisiones</button>
+    {error&&<p role="alert">{error}</p>}</section>;
 }

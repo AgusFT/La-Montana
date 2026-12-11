@@ -553,8 +553,9 @@ function Restore-Installation([string] $DataDir, [string] $BackupDir) {
             Assert-LmColdCluster $stage
             # Un respaldo no debe volver a enviar trabajos históricos. El supervisor
             # conservará los registros y renovará la identidad de impresión al arrancar.
-            [IO.File]::WriteAllText((Join-Path $stage "impresion-restaurada"), [guid]::NewGuid().ToString())
-            [IO.File]::WriteAllText((Join-Path $stage "pagos-restaurados"), [guid]::NewGuid().ToString())
+            $marcaRestauracion = [guid]::NewGuid().ToString()
+            [IO.File]::WriteAllText((Join-Path $stage "impresion-restaurada"), $marcaRestauracion)
+            [IO.File]::WriteAllText((Join-Path $stage "pagos-restaurados"), $marcaRestauracion)
             if ($existing) {
                 $original = $stage + '-anterior'
                 [IO.Directory]::Move($DataDir, $original)
