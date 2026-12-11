@@ -141,6 +141,24 @@ function Register-Menu($Profile,$Program,$Url,$Version,[int]$ControlPort) {
     foreach ($key in $props.Keys) { $null = New-ItemProperty $uninstall -Name $key -Value $props[$key] -Force }
 }
 
+function Assert-InstalledRelease($Profile,$Program,$ProfileFile,$ExpectedVersion,$PackageInventory) {
+    $profileVersion = ([IO.File]::ReadAllText($ProfileFile) | ConvertFrom-Json).version
+    $key = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\LaMontanaNativa-$Profile"
+    $registered = Get-ItemProperty -LiteralPath $key
+    if ($profileVersion -ne $ExpectedVersion -or $registered.DisplayVersion -ne $ExpectedVersion -or
+        $registered.InstallLocation -ine $Program) {
+        throw "Windows y la ficha del perfil deben registrar La Montaña $ExpectedVersion. Volvé a abrir el instalador y elegí Retomar, reparar o actualizar."
+    }
+    $expected = Read-LmPayloadInventory $PackageInventory
+    $installed = Read-LmPayloadInventory (Join-Path $Program 'inventario.sha256')
+    if ($installed.Count -ne $expected.Count) { throw 'El inventario instalado no coincide con el paquete. Volvé a ejecutar el instalador para reparar el programa.' }
+    foreach ($relative in $expected.Keys) {
+        if (!$installed.ContainsKey($relative) -or $installed[$relative] -ine $expected[$relative]) {
+            throw "El inventario instalado no coincide con el paquete en $relative. Volvé a ejecutar el instalador para reparar el programa."
+        }
+    }
+}
+
 function Invoke-Assistant {
     $inventory = Join-Path $PSScriptRoot 'inventario-instalador.sha256'
     $package = [IO.File]::Exists($inventory)
@@ -365,6 +383,8 @@ function Invoke-Assistant {
         [IO.File]::WriteAllText($updated,($prior|ConvertTo-Json),$utf8)
         [IO.File]::Replace($updated,$saved,"$updated.bak")
         [IO.File]::Delete("$updated.bak")
+        # Registrar la versión junto a la ficha, antes del arranque y de la entrega del primer acceso.
+        Register-Menu $Perfil $program (Get-Entry $cfg) $Version $cfg.controlPuerto
         Wait-LocalService $name $data
         Complete-LmLegacyMail $script:legacyMail
         $script:legacyMail=$null
@@ -375,7 +395,7 @@ function Invoke-Assistant {
         $response = Invoke-WebRequest -UseBasicParsing -Uri $localUrl -TimeoutSec 20 -MaximumRedirection 0
         if ($response.StatusCode -ne 200) { throw 'La vidriera local todavía no responde.' }
         $script:WizardEntry = Get-Entry $cfg
-        Register-Menu $Perfil $program $script:WizardEntry $Version $cfg.controlPuerto
+        Assert-InstalledRelease $Perfil $program $saved $Version $inventory
         return 0
     } finally { Close-InstallationProgress; $lock.ReleaseMutex(); $lock.Dispose() }
 }

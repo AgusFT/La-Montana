@@ -1,5 +1,7 @@
 # Instaladores nativos de Windows 11 y Ubuntu 26.04 x64
 
+En Windows, la versión 0.4.15 permite guardar la vigencia de la cotización en minutos, horas o días. En Pagos y reglas, el aviso junto al botón identifica la edición guardada. **Continuar a recursos** abre la siguiente fase con los datos del borrador. Para actualizar una imprenta existente, elegí **Retomar, reparar o actualizar La Montaña**. El instalador comprueba la versión del perfil y la registrada en Windows antes de informar que terminó.
+
 La versión 0.4.11 actualiza el tutorial integrado con el recorrido de Configuración: autorización local en Windows, modos y prueba de correo, red, controladores y asociación de impresoras, recuperación y respaldos. Explica el envío desde Preparar producción y el registro de trabajos ya impresos fuera del sistema. Conserva el avance previo del tutorial.
 
 La versión 0.4.10 incorpora **Configuración** para correo, red, comprobaciones e impresoras desde la cuenta propietaria en la PC servidor. Standard permite correo real o buzón local persistente; el asistente de Windows confirma los cambios y prepara los controladores. Corrige el acceso de Mantenimiento y conserva la recuperación aunque la aplicación no arranque.

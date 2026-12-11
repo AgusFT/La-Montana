@@ -11,7 +11,7 @@
 "use client";
 import {createContext,useCallback,useContext,useEffect,useRef,useState,type ReactNode} from "react";
 import {continuationHref,installationAllowed,installationChanged,isPreparation,nextStep,type Preparation} from "@/lib/installation-types";
-import {useConfirmNavigation} from "./navigation-boundary";
+import {useGuardedVisit} from "./navigation-boundary";
 type InstallationContext={data:Preparation|null;loading:boolean;error:boolean;enabled:boolean;refresh:()=>Promise<Preparation|null>};
 const Context=createContext<InstallationContext>({data:null,loading:false,error:false,enabled:false,refresh:async()=>null});
 export function useInstallation(){return useContext(Context);}
@@ -52,14 +52,12 @@ export function InstallationGate({area,children}:{area:string;children:ReactNode
 
 /** La continuación siempre consulta los datos guardados; un error nunca adivina el destino. */
 export function InstallationContinue({label="Continuar instalación",disabled=false,beforeNavigate}:{label?:string;disabled?:boolean;beforeNavigate?:()=>boolean}){
-  const {refresh,data}=useInstallation(),confirmNavigation=useConfirmNavigation();const [busy,setBusy]=useState(false),[error,setError]=useState(false);
+  const {refresh,data}=useInstallation(),visit=useGuardedVisit();const [busy,setBusy]=useState(false),[error,setError]=useState(false);
   async function continueSetup(){
-    if(busy||!confirmNavigation()||beforeNavigate&&!beforeNavigate())return;setBusy(true);setError(false);
+    if(busy||beforeNavigate&&!beforeNavigate())return;setBusy(true);setError(false);
     const current=await refresh();
     if(current){
-      const destination=new URL(continuationHref(current),window.location.href);
-      if(destination.href===window.location.href)window.location.reload();
-      else window.location.assign(destination.href);
+      visit(continuationHref(current));
       setBusy(false);
     }else{setError(true);setBusy(false);}
   }

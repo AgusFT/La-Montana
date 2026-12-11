@@ -13,6 +13,13 @@ function Get-LmItem([string] $Path, [string] $Name = '') {
     } catch [System.Management.Automation.ItemNotFoundException] {
         return
     }
+    if ($null -eq $item) {
+        # En Windows PowerShell 5.1, un nombre ausente con corchetes puede no producir ItemNotFound.
+        try { [void][IO.File]::GetAttributes($Path) }
+        catch [IO.FileNotFoundException] { return }
+        catch [IO.DirectoryNotFoundException] { return }
+        throw "No se pudo identificar el elemento existente: $Path"
+    }
     if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
         throw "La ruta contiene un punto de reanálisis: $Path"
     }

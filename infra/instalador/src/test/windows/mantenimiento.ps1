@@ -5,6 +5,12 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = Join-Path $env:LOCALAPPDATA ('LaMontana-Prueba-' + [Guid]::NewGuid().ToString('N'))
 $null = [IO.Directory]::CreateDirectory($root)
 try {
+    $chunkName = '[turbopack]_runtime.js'
+    $chunkPath = Join-Path $root $chunkName
+    if ($null -ne (Get-LmItem $chunkPath $chunkName)) { throw 'El archivo nuevo con corchetes debe estar ausente.' }
+    [IO.File]::WriteAllText($chunkPath, 'prueba')
+    if ((Get-LmItem $chunkPath $chunkName).Name -cne $chunkName) { throw 'Se debe reconocer el nombre literal con corchetes.' }
+
     $program = Join-Path $root 'programa'
     $data = Join-Path $root 'datos'
     $content = Join-Path $root 'contenido'

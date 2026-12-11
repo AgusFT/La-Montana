@@ -108,7 +108,7 @@ export const ownerChapters: Chapter[] = [
         action:"Guardar modelo operativo",result:"El borrador usa revisión humana. El primer pedido confirmado ingresará en Pendientes de revisión."}]},
   {id:"pagos",title:"Guardar pagos y reglas",path:"Administración › Configuración › Fase 3 · Pagos y reglas",
     intro:"La imprenta admite una transferencia de muestra y solicita el 20 % como seña. En un pedido de $10 ARS eso representa $2 de seña y $8 pendientes.",
-    groups:[{key:"pagosGuardados",title:"Cobro y condiciones de aprobación",intro:"Configurá el medio de pago y comprobá qué importes tendrá que ver el cliente.",
+    groups:[{key:"pagosGuardados",title:"Cobro y condiciones de aprobación",intro:"Elegí un medio de pago. En Vigencia de la cotización indicá cuánto tiempo tendrá el cliente para aceptar el precio. Podés elegir minutos, horas o días. Guardá las reglas y, cuando veas el aviso junto al botón, pulsá Continuar a recursos.",
       fields:[choice("pagoMedio","Medio habilitado","Seleccioná el medio que usará el cliente en este ejemplo.","Transferencia","Efectivo"),
         sample("pagoInstr","Instrucciones de transferencia","En la práctica se usan instrucciones ficticias.","ALIAS.TALLER.EJEMPLO"),
         choice("pagoSena","Seña requerida","El anticipo del ejemplo equivale a una quinta parte del precio.","20 %","Pago previo total"),
