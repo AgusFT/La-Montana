@@ -94,7 +94,7 @@ public class PreparacionController {
         boolean entregaLista=b!=null&&!b.entrega().modalidades().isEmpty()&&bloqueos.stream().noneMatch(h->h.fase()==5)
                 &&r.hallazgos().stream().noneMatch(h->h.codigo().equals("MODALIDAD_SIN_DESTINO"));
         var correoActual=correo.estado();
-        var guia=GuiaInstalacion.crear(activa,correoActual.comprobado(),correoActual.gestionada(),correoActual.configurado(),sucursal,papelesListos,servicioBase,catalogoListo,b!=null,modeloListo,pagosListos,
+        var guia=GuiaInstalacion.crear(activa,correoActual.gestionada(),correoActual.configurado(),sucursal,papelesListos,servicioBase,catalogoListo,b!=null,modeloListo,pagosListos,
                 recursosListos,entregaLista,b==null?null:b.version(),List.of());
         var pendientes=new ArrayList<String>();
         int fase=guia.faseDisponible();

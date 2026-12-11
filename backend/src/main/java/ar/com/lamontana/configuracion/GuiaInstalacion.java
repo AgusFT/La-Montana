@@ -19,15 +19,17 @@ public final class GuiaInstalacion {
     public record Etapa(String codigo,String titulo,String detalle,boolean completa,boolean habilitada,String enlace) {}
     public record Estado(boolean primeraInstalacion,int faseDisponible,Long versionBorrador,List<Etapa> etapas,List<String> pendientesFase) {}
 
-    public static Estado crear(boolean activa,boolean correo,boolean correoGestionado,boolean correoConfigurado,boolean sucursal,boolean papeles,boolean servicios,boolean precios,
+    public static Estado crear(boolean activa,boolean correoGestionado,boolean correoConfigurado,boolean sucursal,boolean papeles,boolean servicios,boolean precios,
                                boolean borrador,boolean modelo,boolean pagos,boolean recursos,boolean entrega,
                                Long version,List<String> pendientes) {
         String[] codigos={"propietario","correo","sucursal","papeles","servicios","precios","modelo","pagos","recursos","entrega","activacion"};
-        String[] titulos={"Cuenta propietaria creada","Configurar y comprobar el correo","Crear la sucursal","Elegir los papeles","Crear los servicios","Guardar las tarifas",
+        String[] titulos={"Cuenta propietaria creada","Configurar el correo","Crear la sucursal","Elegir los papeles","Crear los servicios","Guardar las tarifas",
                 "Definir el modelo operativo","Definir pagos y condiciones","Registrar impresoras y capacidades","Definir preparación y entrega","Revisar y activar"};
         String[] detalles={
                 "Ya ingresaste con la cuenta propietaria. Desde aquí vas a preparar los datos que necesita tu imprenta para aceptar pedidos.",
-                correoGestionado?correoConfigurado?"El correo ya está aplicado. En Comprobar correo enviá una prueba, abrí el mensaje en el buzón correspondiente y confirmá su código para completar este paso.":"En Configuración elegí correo real o buzón local Mailpit, aplicá los cambios y enviá una prueba. Abrí el mensaje y confirmá su código para guardar la comprobación.":"El correo de este despliegue se administra fuera de la herramienta de Windows. Su responsable debe comprobar el envío y la recepción con el proveedor configurado.",
+                !correoGestionado ? "El correo se administra con el proveedor configurado por la imprenta."
+                    : correoConfigurado ? "El servidor ya tiene guardado el modo de correo. Podés cambiarlo en Configuración."
+                    : "En Configuración, abrí Correo, elegí Correo real o Buzón local de pruebas y pulsá Guardar cambios.",
                 "Creá una sucursal activa: indicá nombre, dirección, provincia y al menos un día con horario de apertura y cierre. Será la sede de tus impresoras y del retiro presencial.",
                 "En Catálogo base, Papeles, habilitá al menos una variante de papel que puedas ofrecer. Después podrás cargar el stock de cada impresora por separado.",
                 "En Catálogo base, Servicios, creá y dejá activo al menos un servicio que vas a vender; por ejemplo, impresión de documentos.",
@@ -38,12 +40,12 @@ public final class GuiaInstalacion {
                 "Guardá los días y horarios de producción, tiempos de preparación y modalidades de entrega. Completá las franjas y destinos que requiera cada modalidad elegida.",
                 "Ejecutá la revisión integral, corregí los bloqueos y autorizá la activación inmediata. Una versión guardada o programada para más adelante todavía no permite operar ahora."
         };
-        String[] enlaces={"/cuenta/seguridad","/administracion/configuracion#"+(correoConfigurado?"instalacion-prueba":"instalacion-correo"),"/administracion/sucursales",
+        String[] enlaces={"/cuenta/seguridad","/administracion/configuracion#instalacion-correo","/administracion/sucursales",
                 "/administracion/catalogo?bloque=papeles#catalogo-base","/administracion/catalogo?bloque=servicios#catalogo-base",
                 "/administracion/catalogo#revision-comercial","/administracion/configuracion?fase="+(borrador?2:1)+"#configuracion-operativa",
                 "/administracion/configuracion?fase=3#configuracion-operativa","/administracion/configuracion?fase=4#configuracion-operativa",
                 "/administracion/configuracion?fase=5#configuracion-operativa","/administracion/configuracion?fase=6#configuracion-operativa"};
-        boolean[] minimos={true,correo||!correoGestionado,sucursal,papeles,servicios,precios,borrador&&modelo,pagos,recursos,entrega,activa};
+        boolean[] minimos={true,correoConfigurado||!correoGestionado,sucursal,papeles,servicios,precios,borrador&&modelo,pagos,recursos,entrega,activa};
         var etapas=new ArrayList<Etapa>();boolean anteriores=true;
         for(int i=0;i<codigos.length;i++) {
             boolean completa=minimos[i];

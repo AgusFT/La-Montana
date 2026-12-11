@@ -284,14 +284,11 @@ function Invoke-Assistant {
             }
             $mailMode=Get-LmMailMode $cfg
             if ($mailMode -eq 'REAL') {
-                $dest=(Show-Page 'Comprobar correo' 'Enviaremos un código por el SMTP configurado.' @(@{Key='correo';Label='Dirección de prueba'})).correo
-                $code=(New-Secret).Substring(0,12).ToUpperInvariant()
+                $dest=(Show-Page 'Comprobar correo' 'Escribí el destinatario del mensaje de prueba que enviará el proveedor configurado.' @(@{Key='correo';Label='Dirección de prueba'})).correo
                 $script:WizardCanGoBack = $false
-                $null=Local-Api $cfg 'correo' @{destino=$dest;codigo=$code}
-                $answer=(Show-Page 'Confirmar recepción' 'Leé el mensaje recibido e ingresá el código.' @(@{Key='codigo';Label='Código recibido'})).codigo
-                if ($answer -ne $code) { throw 'No se pudo confirmar la recepción del mensaje.' }
-                Message 'Recepción del correo confirmada.'
-            } elseif ($mailMode -eq 'LOCAL') { Message "El correo usa el buzón local de pruebas en http://127.0.0.1:$($cfg.buzonPuerto)/. Los mensajes se guardan en esta PC y no llegan a destinatarios reales. Podés comprobar un envío desde Configuración en La Montaña." }
+                $resultado=Local-Api $cfg 'correo' @{destino=$dest}
+                Message $resultado.mensaje
+            } elseif ($mailMode -eq 'LOCAL') { Message "El correo usa el buzón local de pruebas en http://127.0.0.1:$($cfg.buzonPuerto)/. Los mensajes se guardan en esta PC y no llegan a destinatarios reales. Podés abrir el buzón desde Correo en Configuración." }
             else { Message 'El correo todavía no está configurado. Elegí correo real o buzón local en Configuración de La Montaña, o en Configurar red y correo de Mantenimiento.' }
             return 0
         }

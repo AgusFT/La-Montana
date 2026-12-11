@@ -1,6 +1,5 @@
 package ar.com.lamontana.instalacion;
 
-import ar.com.lamontana.identidad.CorreoService;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
@@ -30,23 +29,20 @@ public class ConfiguracionLocalController {
     private final String token;
     private final JdbcTemplate jdbc;
     private final SessionRepository<? extends Session> sesiones;
-    private final CorreoService correo;
     private final EstadoCorreoInstalacion estadoCorreo;
     private final ObjectMapper json = new ObjectMapper();
 
     public ConfiguracionLocalController(@Value("${lamontana.instalacion.directorio:}") String directorio,
             @Value("${lamontana.instalacion.token:}") String token, JdbcTemplate jdbc,
-            SessionRepository<? extends Session> sesiones, CorreoService correo, EstadoCorreoInstalacion estadoCorreo) {
+            SessionRepository<? extends Session> sesiones, EstadoCorreoInstalacion estadoCorreo) {
         datos=directorio.isBlank()?null:Path.of(directorio).toAbsolutePath().normalize();
-        this.token=token;this.jdbc=jdbc;this.sesiones=sesiones;this.correo=correo;this.estadoCorreo=estadoCorreo;
+        this.token=token;this.jdbc=jdbc;this.sesiones=sesiones;this.estadoCorreo=estadoCorreo;
     }
     public record Solicitar(@NotNull UUID operacion,@Pattern(regexp="CONFIGURAR|IMPRESORAS") @NotNull String accion,
                             @Size(max=12) Map<String,String> valores,@Size(max=64) String version) {
         @JsonAnySetter public void desconocido(String campo,Object valor){throw new IllegalArgumentException("Campo desconocido.");}
         @Override public String toString(){return "SolicitudLocal[privada]";}
     }
-    public record Prueba(@NotBlank @Email @Size(max=254) String destino){}
-    public record Codigo(@Pattern(regexp="[A-Z0-9]{12}") @NotNull String codigo){}
     public record Peticion(String id,String instalacion,String sesion,String actor,String accion,String estado,long vence,
                            String version,Map<String,String> valores,String resultado) {
         @Override public String toString(){return "PeticionLocal[privada]";}
@@ -269,29 +265,6 @@ public class ConfiguracionLocalController {
         if(Files.exists(pause)&&!Files.readString(pause).equals(id.toString()))throw error(HttpStatus.CONFLICT,"Hay una operación pendiente. Usá Iniciar o recuperar La Montaña.");
         Files.writeString(pause,id.toString());
         escribir(archivo(id),v);auditar(v.actor(),v.accion(),v.estado());return vista(v);
-    }
-    @PostMapping("/api/admin/instalacion/correo")
-    public synchronized Map<String,String> probar(java.security.Principal p,HttpSession s,@Valid @RequestBody Prueba in)throws IOException{
-        exigirLocal(s,p.getName());String huella=estadoCorreo.huella();
-        if(!estadoCorreo.estado().configurado())throw error(HttpStatus.CONFLICT,"Primero elegí correo real o buzón local y aplicá los cambios en Windows.");
-        if(!estadoCorreo.aplicada(huella)||Files.exists(datos.resolve("configuracion-pausa")))throw error(HttpStatus.CONFLICT,"Esperá a que termine de aplicarse la configuración y se reinicien los servicios antes de enviar la prueba.");
-        Long last=(Long)s.getAttribute("correoLocalPruebaFecha");
-        if(last!=null&&last>System.currentTimeMillis()-30000)throw error(HttpStatus.TOO_MANY_REQUESTS,"Esperá 30 segundos antes de enviar otra prueba.");
-        s.setAttribute("correoLocalPruebaFecha",System.currentTimeMillis());String codigo=UUID.randomUUID().toString().replace("-","").substring(0,12).toUpperCase(Locale.ROOT);
-        s.removeAttribute("correoLocalPruebaHash");s.removeAttribute("correoLocalPruebaIntentos");
-        correo.enviarCodigo(in.destino(),"Comprobación de correo de la imprenta",codigo);
-        s.setAttribute("correoLocalPruebaConfiguracion",huella);s.setAttribute("correoLocalPruebaHash",hash(codigo));s.setAttribute("correoLocalPruebaIntentos",0);
-        auditar(p.getName(),"CORREO","ENVIO_ACEPTADO");return Map.of("mensaje","Envío aceptado. Ingresá el código recibido para comprobar la recepción.");
-    }
-    @PostMapping("/api/admin/instalacion/correo/confirmar")
-    public synchronized Map<String,String> recepcion(java.security.Principal p,HttpSession s,@Valid @RequestBody Codigo in)throws IOException{
-        exigirLocal(s,p.getName());Long fecha=(Long)s.getAttribute("correoLocalPruebaFecha");Integer intentos=(Integer)s.getAttribute("correoLocalPruebaIntentos");
-        if(fecha==null||fecha<System.currentTimeMillis()-900000||intentos==null||intentos>=5)throw error(HttpStatus.CONFLICT,"El código de prueba venció o ya se usó. Enviá otra prueba; la configuración guardada sigue vigente.");
-        String huella=(String)s.getAttribute("correoLocalPruebaConfiguracion");
-        if(huella==null||!huella.equals(estadoCorreo.huella())||!estadoCorreo.aplicada(huella))throw error(HttpStatus.CONFLICT,"El correo cambió después de enviar este código. Aplicá los cambios y enviá una nueva prueba.");
-        s.setAttribute("correoLocalPruebaIntentos",intentos+1);
-        if(!hash(in.codigo()).equals(s.getAttribute("correoLocalPruebaHash")))throw error(HttpStatus.BAD_REQUEST,"El código no coincide.");
-        estadoCorreo.confirmar(huella);s.removeAttribute("correoLocalPruebaHash");s.removeAttribute("correoLocalPruebaIntentos");s.removeAttribute("correoLocalPruebaConfiguracion");auditar(p.getName(),"CORREO","RECEPCION_CONFIRMADA");return Map.of("mensaje","Recepción comprobada y guardada para esta configuración de correo.");
     }
     @PostMapping("/api/admin/instalacion/publicacion")
     public Map<String,String> publicacion(java.security.Principal p,HttpSession s)throws IOException{

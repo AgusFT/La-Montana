@@ -44,16 +44,16 @@ La elección **Standard** registra el servicio `LaMontana-Standard`. **Desarroll
 
 ### Primer ingreso del propietario
 
-El dashboard muestra únicamente el paso pendiente actual. La flecha **Ver todos los pasos y el avance guardado** despliega el recorrido: 0 cuenta propietaria, 1 correo aplicado y comprobado, 2 sucursal con dirección y horarios, 3 papeles habilitados, 4 servicios activos, 5 tarifas publicadas, 6 modelo operativo, 7 pagos y condiciones, 8 impresoras y capacidades, 9 preparación y entrega, 10 revisión y activación efectiva. Una activación programada no habilita la imprenta antes de su fecha.
+El dashboard muestra únicamente el paso pendiente actual. La flecha **Ver todos los pasos y el avance guardado** despliega el recorrido: 0 cuenta propietaria, 1 correo guardado, 2 sucursal con dirección y horarios, 3 papeles habilitados, 4 servicios activos, 5 tarifas publicadas, 6 modelo operativo, 7 pagos y condiciones, 8 impresoras y capacidades, 9 preparación y entrega, 10 revisión y activación efectiva. Una activación programada no habilita la imprenta antes de su fecha.
 
 **Continuar instalación** vuelve a consultar los datos guardados y abre el primer requisito pendiente, incluyendo el apartado exacto de Catálogo o la fase de Configuración. Los pasos válidos conservan su marca aunque falte otro anterior. Empleados, página web y publicación HTTPS son opcionales para trabajar localmente.
 
-### Configurar y comprobar el correo en Windows
+### Configurar el correo en Windows
 
 1. En la PC que hace de servidor, abrí La Montaña desde su dirección local, ingresá como propietario y elegí **Configuración → Configuración del servidor**.
 2. En **Correo**, elegí **Correo real**, completá los datos del proveedor y guardá. Una contraseña vacía conserva la guardada si no cambiás el usuario. **Buzón local de pruebas** guarda los mensajes solo en esta PC, sin entregarlos a destinatarios reales; persisten al reiniciar y no se publican por LAN o HTTPS.
 3. Pulsá **Guardar cambios**. Si el navegador pregunta, permití abrir la herramienta. Aceptá el permiso de Windows para aplicar los cambios o cancelá para seguir editando. Se reinician los servicios; no se permite aplicar mientras haya despachos pendientes. Ante un fallo, el asistente o el próximo arranque recupera la configuración anterior.
-4. En **Comprobar el correo guardado**, enviá un código a una dirección que puedas consultar e ingresalo para confirmar la recepción. El enlace al buzón local aparece cuando ese modo está activo. Ingresá el código dentro de los 15 minutos. La recepción se guarda para los parámetros de correo aplicados y solo hay que repetirla si estos cambian.
+4. Esperá el aviso junto a **Guardar cambios** y pulsá **Continuar instalación** para abrir el próximo paso pendiente. Con Mailpit activo, **Abrir buzón local en esta PC** permite consultar los mensajes de la imprenta.
 5. Desde **Red y publicación**, elegí acceso local, LAN o publicación HTTPS. Una prueba HTTPS desde esta PC no certifica acceso desde Internet. DNS y Funnel se configuran por separado.
 
 **Impresoras → Agregar o preparar impresora en Windows** abre el asistente para consultar controladores, agregar una cola IPP o abrir la instalación de impresoras de Windows. Después actualizá la lista y continuá en **Impresoras y papel** para asociarla. No cambia la predeterminada ni imprime una prueba automáticamente.

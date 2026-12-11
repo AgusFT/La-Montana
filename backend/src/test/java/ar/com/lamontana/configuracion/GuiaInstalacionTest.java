@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class GuiaInstalacionTest {
     private GuiaInstalacion.Estado estado(boolean[] hechos,boolean nativo){
-        return GuiaInstalacion.crear(hechos[9],hechos[0],nativo,hechos[0],hechos[1],hechos[2],hechos[3],hechos[4],hechos[5],hechos[5],hechos[6],hechos[7],hechos[8],9L,List.of());
+        return GuiaInstalacion.crear(hechos[9],nativo,hechos[0],hechos[1],hechos[2],hechos[3],hechos[4],hechos[5],hechos[5],hechos[6],hechos[7],hechos[8],9L,List.of());
     }
     @Test void recorreCadaGuardadoYConservaLosCompletosAlQuitarUnRequisito(){
         var hechos=new boolean[10];
@@ -24,9 +24,11 @@ class GuiaInstalacionTest {
         assertThat(corregir.etapas().subList(4,10)).allMatch(e->e.completa()&&e.habilitada());
         assertThat(corregir.etapas().get(10).habilitada()).isFalse();
     }
-    @Test void correoGuardadoSinRecepcionLlevaDirectamenteALaPrueba(){
-        var guia=GuiaInstalacion.crear(false,false,true,true,false,false,false,false,false,false,false,false,false,null,List.of());
-        var correo=guia.etapas().get(1);assertThat(correo.completa()).isFalse();assertThat(correo.enlace()).endsWith("#instalacion-prueba");assertThat(correo.detalle()).contains("ya está aplicado");
+    @Test void correoGuardadoHabilitaSucursal(){
+        var guia=GuiaInstalacion.crear(false,true,true,false,false,false,false,false,false,false,false,false,null,List.of());
+        assertThat(guia.etapas().get(1).completa()).isTrue();
+        assertThat(guia.etapas().get(2).habilitada()).isTrue();
+        assertThat(guia.etapas().get(2).enlace()).isEqualTo("/administracion/sucursales");
     }
     @Test void destinosAbrenElApartadoExactoYCorreoExternoNoBloquea(){
         var guia=estado(new boolean[10],false);

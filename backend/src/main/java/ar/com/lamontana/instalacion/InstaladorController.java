@@ -41,12 +41,21 @@ public class InstaladorController {
         return Map.of("mensaje","Propietario creado. La identidad de soporte quedó reservada. Podés definir su acceso desde la aplicación.");
     }
     @PostMapping("/correo")
-    public Map<String,String> probarCorreo(@RequestHeader("X-LaMontana-Instalacion") String recibido,@Valid @RequestBody PruebaCorreo v){autenticar(recibido);correo.enviarCodigo(v.destino(),"Comprobación SMTP del instalador",v.codigo());return Map.of("mensaje","Correo enviado; falta confirmar la recepción.");}
+    public Map<String,String> probarCorreo(@RequestHeader("X-LaMontana-Instalacion") String recibido,@Valid @RequestBody PruebaCorreo v){
+        autenticar(recibido);
+        if (v.codigo() == null) {
+            correo.enviarAviso(v.destino(), "Prueba de envío", "La imprenta envió este mensaje desde Mantenimiento para probar el proveedor de correo configurado.");
+        } else {
+            // Versiones anteriores del asistente todavía esperan este código.
+            correo.enviarCodigo(v.destino(), "Comprobación SMTP del instalador", v.codigo());
+        }
+        return Map.of("mensaje", "El proveedor aceptó el mensaje de prueba para su envío.");
+    }
     public record Cuenta(@NotBlank @Size(max=100) String nombre,@NotBlank @Size(max=100) String apellido,@NotBlank @Email @Size(max=254) String correo,@NotBlank @Size(min=12,max=128) String contrasena){@Override public String toString(){return "Cuenta[privada]";}}
     public record Cuentas(@NotNull @Valid Cuenta propietario) {
         @JsonAnySetter
         public void rechazarCampo(String campo, Object valor) { throw new IllegalArgumentException("Campo de instalación desconocido."); }
         @Override public String toString() { return "Cuentas[privadas]"; }
     }
-    public record PruebaCorreo(@NotBlank @Email @Size(max=254) String destino,@Pattern(regexp="[A-Z0-9]{10,32}") @NotNull String codigo){}
+    public record PruebaCorreo(@NotBlank @Email @Size(max=254) String destino,@Pattern(regexp="[A-Z0-9]{10,32}") String codigo){}
 }
