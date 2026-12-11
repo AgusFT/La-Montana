@@ -85,7 +85,7 @@ public final class SupervisorWindows {
     private void ejecutar() throws Exception {
         try (var canal = FileChannel.open(datos.resolve("supervisor.lock"), CREATE, WRITE);
              var bloqueo = canal.tryLock()) {
-            if (bloqueo == null) throw new IOException("Otro supervisor ya administra esta instalación.");
+            if (bloqueo == null) throw new IOException("El supervisor de este perfil ya está en ejecución.");
             Thread trabajo = Thread.currentThread();
             CountDownLatch limpieza = new CountDownLatch(1);
             Thread cierre = new Thread(() -> {

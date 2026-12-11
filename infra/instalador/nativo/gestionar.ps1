@@ -277,7 +277,7 @@ function Invoke-Assistant {
             return 0
         }
         if ($op -eq 'Comprobar') {
-            if (!$cfg.dominio -and !$cfg.origenProxy) { Message 'Esta instalación usa la vidriera local. La comprobación de HTTPS público requiere un dominio configurado.' }
+            if (!$cfg.dominio -and !$cfg.origenProxy) { Message 'La vidriera de la imprenta usa la dirección local. La comprobación de HTTPS público requiere un dominio configurado.' }
             else {
                 $health=Invoke-WebRequest -UseBasicParsing -Uri ((Get-Entry $cfg)+'health') -MaximumRedirection 0 -TimeoutSec 15
                 if ($health.StatusCode -eq 200) { Message 'HTTPS responde desde este equipo con un certificado válido. La accesibilidad desde una red externa requiere una comprobación desde esa red.' }

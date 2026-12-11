@@ -156,10 +156,10 @@ Function ElegirOperacion
   ${AndIf} $Estado != 14
     Abort
   ${EndIf}
-  !insertmacro MUI_HEADER_TEXT "Mantenimiento de La Montaña" "Ya hay una instalación del perfil $Perfil en esta PC."
+  !insertmacro MUI_HEADER_TEXT "Mantenimiento de La Montaña" "La Montaña ya está instalada con el perfil $Perfil en esta PC."
   nsDialogs::Create 1018
   Pop $0
-  ${NSD_CreateLabel} 0 0 100% 20u "Elegí qué querés hacer con esta instalación."
+  ${NSD_CreateLabel} 0 0 100% 20u "Elegí qué querés hacer con el perfil $Perfil."
   Pop $0
   ${NSD_CreateListBox} 0 20u 100% 72u ""
   Pop $Lista
@@ -221,7 +221,7 @@ Function MostrarAcuerdo
   StrCpy $Aceptado ""
   ${If} $Estado == 12
   ${OrIf} $Estado == 14
-    SendMessage $mui.LicensePage.TopText ${WM_SETTEXT} 0 "STR:Esta instalación necesita aceptar la versión del acuerdo que se muestra a continuación."
+    SendMessage $mui.LicensePage.TopText ${WM_SETTEXT} 0 "STR:Para continuar, leé y aceptá el acuerdo que se muestra a continuación."
   ${EndIf}
 FunctionEnd
 

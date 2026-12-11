@@ -159,7 +159,7 @@ function Read-Settings($Profile,$Current=$null) {
     }
     $description = 'Para usar la vidriera en este equipo, conservá 127.0.0.1. Para abrirla desde la red de la imprenta, ingresá la dirección IPv4 de este equipo en esa red.'
     if ($dev) { $description += ' Desarrollo guarda los mensajes en su buzón local de pruebas.' }
-    else { $description += ' Elegí correo real, buzón local de pruebas o sin configurar. Podés ajustarlo después desde Configuración en La Montaña, confirmando el acceso en Windows. Para correo real usá los datos del proveedor. Con Caddy, dirigí el dominio a los puertos 80 y 443. Con Funnel, usá la URL pública y apuntá el túnel a la vidriera local.' }
+    else { $description += ' Elegí correo real, buzón local de pruebas o sin configurar. Podés cambiarlo después desde Configuración en La Montaña. Al guardar, aceptá el permiso si Windows lo solicita. Para correo real usá los datos del proveedor. Con Caddy, dirigí el dominio a los puertos 80 y 443. Con Funnel, usá la URL pública y apuntá el túnel a la vidriera local.' }
     $action = if ($Current) { '&Guardar' } else { '&Instalar' }
     while ($true) {
         $v = Show-Page "Configuración · $Profile" $description $fields $action
