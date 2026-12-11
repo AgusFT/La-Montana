@@ -52,12 +52,12 @@ export function InstallationGate({area,children}:{area:string;children:ReactNode
 
 /** La continuación siempre consulta los datos guardados; un error nunca adivina el destino. */
 export function InstallationContinue({label="Continuar instalación",disabled=false,beforeNavigate}:{label?:string;disabled?:boolean;beforeNavigate?:()=>boolean}){
-  const {refresh}=useInstallation(),confirmNavigation=useConfirmNavigation();const [busy,setBusy]=useState(false),[error,setError]=useState(false);
+  const {refresh,data}=useInstallation(),confirmNavigation=useConfirmNavigation();const [busy,setBusy]=useState(false),[error,setError]=useState(false);
   async function continueSetup(){
     if(busy||!confirmNavigation()||beforeNavigate&&!beforeNavigate())return;setBusy(true);setError(false);
     const current=await refresh();
     if(current)window.location.assign(continuationHref(current));
     else{setError(true);setBusy(false);}
   }
-  return <div className="installation-continue"><button type="button" className="admin-button" data-action="next" disabled={disabled||busy} onClick={()=>void continueSetup()}>{busy?"Comprobando pasos guardados…":label}</button>{error&&<p className="admin-error" role="alert">No pudimos comprobar qué paso falta. Tus datos guardados se conservan. Volvé a pulsar Continuar para reintentar.</p>}</div>;
+  return <div className="installation-continue"><button type="button" className="admin-button" data-action="next" disabled={disabled||busy} onClick={()=>void continueSetup()}>{busy?"Comprobando pasos guardados…":data?.activa&&label==="Continuar instalación"?"Volver al dashboard":label}</button>{error&&<p className="admin-error" role="alert">No pudimos comprobar qué paso falta. Tus datos guardados se conservan. Volvé a pulsar Continuar para reintentar.</p>}</div>;
 }
