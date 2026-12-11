@@ -56,8 +56,12 @@ export function InstallationContinue({label="Continuar instalación",disabled=fa
   async function continueSetup(){
     if(busy||!confirmNavigation()||beforeNavigate&&!beforeNavigate())return;setBusy(true);setError(false);
     const current=await refresh();
-    if(current)window.location.assign(continuationHref(current));
-    else{setError(true);setBusy(false);}
+    if(current){
+      const destination=new URL(continuationHref(current),window.location.href);
+      if(destination.href===window.location.href)window.location.reload();
+      else window.location.assign(destination.href);
+      setBusy(false);
+    }else{setError(true);setBusy(false);}
   }
   return <div className="installation-continue"><button type="button" className="admin-button" data-action="next" disabled={disabled||busy} onClick={()=>void continueSetup()}>{busy?"Comprobando pasos guardados…":data?.activa&&label==="Continuar instalación"?"Volver al dashboard":label}</button>{error&&<p className="admin-error" role="alert">No pudimos comprobar qué paso falta. Tus datos guardados se conservan. Volvé a pulsar Continuar para reintentar.</p>}</div>;
 }
