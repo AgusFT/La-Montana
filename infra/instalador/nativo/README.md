@@ -1,5 +1,7 @@
 # Instaladores nativos de Windows 11 y Ubuntu 26.04 x64
 
+La versión 0.4.11 actualiza el tutorial integrado con el recorrido de Configuración: autorización local en Windows, modos y prueba de correo, red, controladores y asociación de impresoras, recuperación y respaldos. Explica el envío desde Preparar producción y el registro de trabajos ya impresos fuera del sistema. Conserva el avance previo del tutorial.
+
 La versión 0.4.10 incorpora **Configuración** para correo, red, comprobaciones e impresoras desde la cuenta propietaria en la PC instalada. Standard permite correo real o buzón local persistente; el asistente de Windows confirma los cambios y prepara los controladores. Corrige el acceso de Mantenimiento y conserva la recuperación aunque la aplicación no arranque.
 
 Esta versión reconoce también la marca de restauración del instalador 0.4.8. Verifica la clave de pagos antes de detener el servicio durante una actualización. Al restaurar una copia vuelve a generar los accesos de Windows con la dirección recuperada y deja los cobros de Mercado Pago pendientes de activación.

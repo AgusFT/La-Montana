@@ -10,7 +10,7 @@ final class Segmentos {
     private Segmentos() {}
 
     private static final Map<String,Set<String>> PROPIETARIO = Map.ofEntries(
-            Map.entry("inicio", Set.of("ubicacion","contadores","estados","sucursal")),
+            Map.entry("inicio", Set.of("ubicacion","configuracion-local","correo","correo-prueba","red","impresoras-windows","recuperacion","contadores","estados","sucursal")),
             Map.entry("sucursal", Set.of("identificacion","direccion","horarios","matriz")),
             Map.entry("papeles", Set.of("papel-activo")),
             Map.entry("servicios", Set.of("servicio-creado")),

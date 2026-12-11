@@ -2,7 +2,7 @@
 
 import {useEffect, useRef, useState, type FormEvent} from "react";
 import type {ScenarioProps} from "@/lib/tutorial-practice";
-import {ownerChapters, ownerFieldSegments, type OwnerField} from "@/lib/tutorial-owner-lessons";
+import {ownerChapters, ownerFieldSegments, ownerInstallationGuide, type OwnerField} from "@/lib/tutorial-owner-lessons";
 import {practicePrice} from "@/lib/tutorial-sample-rates";
 import {segment} from "@/lib/tutorial-segments";
 import "@/app/tutorial/staff.css";
@@ -55,9 +55,12 @@ function Queues({withOrder, refreshed, findOrder, open}: {withOrder?: boolean; r
 function FirstDashboard(props: ScenarioProps) {
   const [queue, setQueue] = useState("");
   const [papers, setPapers] = useState(false);
-  return <><div className="owner-intro" {...segment("ubicacion","Dónde estás y qué vas a preparar","Estás en **Administración › Dashboard administrativo**. Acá podés ver qué está pasando en la imprenta y qué falta configurar. Vamos a preparar el primer punto de retiro.")}>
+  return <><div className="owner-intro" {...segment("ubicacion","Dónde estás y qué vas a preparar","Estás en **Administración › Dashboard administrativo**. Acá podés ver qué está pasando en la imprenta. Antes de preparar el primer punto de retiro, conocé los ajustes de **Configuración**.")}>
     <p className="owner-path">{ownerChapters[0].path}</p>
     <p>{ownerChapters[0].intro}</p></div>
+    {ownerInstallationGuide.map(part=><section key={part.id} className="owner-queues" {...segment(part.id,part.title,part.explanation)}>
+      <h3>{part.title}</h3><ol>{part.steps.map(step=><li key={step}>{step}</li>)}</ol>
+    </section>)}
     <section className="owner-intro" aria-label="Tablero de la imprenta de práctica">
       <Queues open={i=>setQueue(states[i]+" · Todavía no hay pedidos en esta bandeja.")}/>
       {queue && <p className="staff-note" role="status">{queue}</p>}

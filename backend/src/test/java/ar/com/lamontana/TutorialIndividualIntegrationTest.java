@@ -294,13 +294,22 @@ class TutorialIndividualIntegrationTest {
         v = respuesta(a.get(),200);
         assertThat(respuesta(b.get(),200)).isEqualTo(v);
         var antes = negocio();
+        for (String segmento : List.of("configuracion-local","correo","correo-prueba","red","impresoras-windows","recuperacion")) {
+            v = paso(s,v,"leer",Map.of("segmento",segmento));
+            var recuperado = leer(sesion(DUENO));
+            assertThat(recuperado.get("segmento").asString()).isEqualTo(segmento);
+            assertThat(recuperado.get("completados").isEmpty()).isTrue();
+            assertThat(recuperado.get("elecciones").isEmpty()).isTrue();
+            assertThat(recuperado.get("version").asInt()).isEqualTo(3);
+        }
+        long revisionAnterior = v.get("revision").asLong();
         var original = orden(s,v,"completar",Map.of("inicioDestino","Sucursales","inicioVisto","si"));
         var paralelo = orden(s,v,"completar",Map.of("inicioDestino","Sucursales","inicioVisto","si"));
         var r1 = s.http().sendAsync(solicitud(s,original,true),HttpResponse.BodyHandlers.ofString());
         var r2 = s.http().sendAsync(solicitud(s,paralelo,true),HttpResponse.BodyHandlers.ofString());
         assertThat(List.of(r1.get().statusCode(),r2.get().statusCode())).containsExactlyInAnyOrder(200,409);
         v = leer(s);
-        assertThat(v.get("revision").asLong()).isEqualTo(2);
+        assertThat(v.get("revision").asLong()).isEqualTo(revisionAnterior+1);
         assertThat(v.get("paso").asString()).isEqualTo("sucursal");
         v = paso(s,v,"leer",Map.of("segmento","identificacion"));
         v = paso(s,v,"guardar",Map.of("sucCodigo","SU","sucNombre","Taller"));

@@ -45,7 +45,7 @@
       "propietario"
     ],
     "title": "Organizar producción y calendarios",
-    "path": "Administración › Configurador › Recursos y entrega",
+    "path": "Administración › Configuración › Recursos y entrega",
     "intro": "Taller Sur y Centro tienen impresoras y calendarios propios. El catálogo comercial es global, pero cada planta sólo puede producir con sus equipos compatibles.",
     "facts": [
       "Cada impresora necesita una sucursal activa. La casa matriz es el respaldo cuando corresponde, no el calendario universal.",
@@ -261,7 +261,8 @@
     "facts": [
       "Consultá la planta, el estado, los formatos y el papel disponible antes de elegir equipo.",
       "Quien tiene Gestión de impresoras registra los cambios diarios. Producción trabaja con los equipos habilitados de la planta asignada.",
-      "Para enviar desde La Montaña, el equipo necesita una cola asociada y habilitada en esta instalación. Confirmá PDF, destino, papel, copias, color y caras antes de pulsar Enviar a imprimir. Las opciones no admitidas bloquean el envío.",
+      "En Producción, abrí Preparar producción y elegí Imprimir desde La Montaña. El equipo necesita una cola asociada y habilitada en esta instalación. Revisá PDF, destino, papel, copias, color y caras, marcá la autorización y pulsá Enviar a imprimir en ese mismo diálogo. Las opciones no admitidas bloquean el envío.",
+      "Si el trabajo ya se imprimió fuera del sistema, elegí Registrar impresión manual dentro de Preparar producción y confirmá Registrar impresión realizada. No se selecciona una impresora, no se envía el PDF ni se descuenta papel del inventario. El motivo es opcional; queda terminado y pendiente de Controlar calidad. Volver o Escape cierran la preparación sin enviar.",
       "Aceptado por la cola todavía no significa impreso. Finalizado según la cola permite pasar a calidad; verificá físicamente las hojas. Un resultado desconocido requiere revisar la cola y registrar una verificación manual: no vuelvas a enviar a ciegas.",
       "Cancelar solicita detener las páginas pendientes; algunas pueden haber salido. El papel previsto se imputa una sola vez y no se devuelve automáticamente. La práctica del tutorial nunca envía trabajos reales."
     ],
@@ -305,8 +306,9 @@
     "facts": [
       "El stock y la disponibilidad deben reflejar el estado físico. Revisá la unidad y la cantidad que pide el formulario.",
       "Pausar un equipo evita asignarle nuevos trabajos; resolver una falla no equivale a registrar una impresión terminada.",
-      "Desde el instalador, prepará la impresora con el controlador del sistema o su familia compatible. Después, en Envío a impresoras de esta instalación, asociá cada equipo con una cola distinta. Esta acción requiere Gestión de impresoras y conserva el alcance de sucursal.",
-      "Las capacidades del controlador complementan las declaradas en el configurador. Una cola instalada no certifica que la impresora esté encendida ni que todas las hojas hayan salido.",
+      "El propietario prepara el equipo desde la PC instalada en Configuración › Esta instalación › Impresoras › Agregar o preparar impresora en Windows. El asistente de Windows permite agregarla por USB o red y usar el controlador compatible. Después debe Consultar impresoras instaladas para actualizar la lista. El personal sin acceso a esos ajustes debe pedir esta preparación al propietario.",
+      "Luego, en Impresoras y papel › Envío a impresoras de esta instalación, asociá cada equipo con una cola distinta y habilitá el vínculo. Esta acción requiere Gestión de impresoras y conserva el alcance de sucursal. Agregar una cola en Windows no crea el equipo ni su stock en La Montaña.",
+      "Las capacidades del controlador complementan las declaradas en Configuración. Una cola instalada no certifica que la impresora esté encendida ni que todas las hojas hayan salido.",
       "Tras restaurar un respaldo, revisá los trabajos pendientes y volvé a habilitar las asociaciones. Los envíos históricos no se reanudan solos. Se conservan las colas compartidas al desinstalar el programa."
     ],
     "fields": [
