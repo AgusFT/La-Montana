@@ -136,6 +136,7 @@ Este borrado es permanente. Escribí BORRAR para confirmarlo."
             }
             if ((Get-LmItem $menu) -and ![IO.Directory]::GetFileSystemEntries($menu).Length) { [IO.Directory]::Delete($menu) }
             if (Test-Path -LiteralPath $uninstall) { Remove-Item -LiteralPath $uninstall }
+            if (Get-Command Remove-LocalProtocol -ErrorAction SilentlyContinue) { Remove-LocalProtocol $Profile $program }
             [IO.File]::Delete($saved)
             try { [IO.Directory]::Delete($State.Home) }
             catch {

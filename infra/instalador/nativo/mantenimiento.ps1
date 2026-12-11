@@ -551,6 +551,9 @@ function Restore-Installation([string] $DataDir, [string] $BackupDir) {
             Assert-LmDataInventory $expected (Get-LmDataInventory $source $stage)
             Assert-LmDataInventory $expected (Get-LmDataInventory $stage)
             Assert-LmColdCluster $stage
+            # Las autorizaciones de escritorio y solicitudes son temporales, no datos restaurables.
+            $temporaryAccess = Join-Path $stage 'configuracion-local'
+            if ([IO.Directory]::Exists($temporaryAccess)) { [IO.Directory]::Delete($temporaryAccess,$true) }
             # Un respaldo no debe volver a enviar trabajos históricos. El supervisor
             # conservará los registros y renovará la identidad de impresión al arrancar.
             $marcaRestauracion = [guid]::NewGuid().ToString()

@@ -30,8 +30,8 @@ export function InstallationProvider({initial,enabled,children}:{initial:Prepara
   },[refresh]);
   return <Context.Provider value={{data,loading,error,enabled,refresh}}>{children}</Context.Provider>;
 }
-export function GuidedNavLink({area,href,current,action,children}:{area:string;href:string;current?:boolean;action?:"orders"|"catalog"|"settings"|"history"|"branch"|"team";children:ReactNode}){
-  const {data,enabled,error}=useInstallation(),allowed=!enabled||!error&&installationAllowed(data,area),next=data&&nextStep(data);
+export function GuidedNavLink({area,href,current,action,children,unrestricted=false}:{area:string;href:string;current?:boolean;unrestricted?:boolean;action?:"orders"|"catalog"|"settings"|"history"|"branch"|"team";children:ReactNode}){
+  const {data,enabled,error}=useInstallation(),allowed=unrestricted||!enabled||!error&&installationAllowed(data,area),next=data&&nextStep(data);
   return allowed?<a href={href} data-action={action} aria-current={current?"page":undefined}>{children}</a>:<span role="link" data-action={action} aria-disabled="true" tabIndex={0} className="guided-link-disabled" title={next?`Primero: ${next.titulo}.`:"Esperá a comprobar el estado de la instalación."}>{children}<span aria-hidden="true">🔒</span></span>;
 }
 export function InstallationGate({area,children}:{area:string;children:ReactNode}){

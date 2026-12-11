@@ -95,8 +95,10 @@ lamontana:
   asistencia:
     url: ${LM_YG_URL:}
   correo:
+    prueba: ${LM_CORREO_PRUEBA:false}
     remitente: ${SMTP_FROM:noreply@lamontana.local}
   instalacion:
+    directorio: ${LM_INSTALLATION_DIR:}
     token: ${SETUP_TOKEN:}
     modo: ${LAMONTANA_MODO:DESARROLLO}
   archivos:

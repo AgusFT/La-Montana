@@ -108,6 +108,13 @@ function Report-WizardError([string]$Detail) {
     } catch { [Console]::Error.WriteLine($_.Exception.Message) }
 }
 
+function Remove-LocalProtocol($Profile,$Program) {
+    $protocol='HKLM:\SOFTWARE\Classes\lamontana-'+$Profile.ToLowerInvariant()
+    if (Test-Path -LiteralPath ($protocol+'\shell\open\command')) {
+        $command=(Get-Item -LiteralPath ($protocol+'\shell\open\command')).GetValue('')
+        if ($command -ieq ('"'+$Program+'\mantenimiento.exe" "%1"')) { Remove-Item -LiteralPath $protocol -Recurse }
+    }
+}
 function Register-Menu($Profile,$Program,$Url,$Version) {
     $label = "La Montaña - $Profile"
     $root = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) $label
@@ -118,13 +125,18 @@ function Register-Menu($Profile,$Program,$Url,$Version) {
         $shortcut.TargetPath = $Url; $shortcut.Save()
     }
     $helper = $shell.CreateShortcut((Join-Path $root 'Mantenimiento.lnk'))
-    $helper.TargetPath = "$PSHOME\powershell.exe"
-    $helper.Arguments = '-NoProfile -STA -WindowStyle Hidden -File "'+$Program+'\gestionar.ps1" -Perfil '+$Profile
+    $helper.TargetPath = Join-Path $Program 'mantenimiento.exe'
+    $helper.Arguments = $Profile+' Menu'
     $helper.IconLocation = "$Program\montana.ico"; $helper.Save()
+    $protocol = 'HKLM:\SOFTWARE\Classes\lamontana-'+$Profile.ToLowerInvariant()
+    $null = New-Item ($protocol+'\shell\open\command') -Force
+    Set-Item -LiteralPath $protocol -Value 'URL:Configuración local de La Montaña'
+    $null = New-ItemProperty $protocol -Name 'URL Protocol' -Value '' -Force
+    Set-Item -LiteralPath ($protocol+'\shell\open\command') -Value ('"'+$Program+'\mantenimiento.exe" "%1"')
     $uninstall = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\LaMontanaNativa-$Profile"
     $null = New-Item $uninstall -Force
     $props = @{DisplayName=$label;DisplayVersion=$Version;DisplayIcon="$Program\montana.ico";Publisher='YG Soluciones';InstallLocation=$Program;
-        UninstallString=('"'+$PSHOME+'\powershell.exe" -NoProfile -STA -WindowStyle Hidden -File "'+$Program+'\gestionar.ps1" -Perfil '+$Profile+' -Accion Desinstalar')}
+        UninstallString=('"'+$Program+'\mantenimiento.exe" '+$Profile+' Desinstalar')}
     foreach ($key in $props.Keys) { $null = New-ItemProperty $uninstall -Name $key -Value $props[$key] -Force }
 }
 
@@ -134,7 +146,7 @@ function Invoke-Assistant {
     $admin = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
     if (!$admin.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
         if (!$Perfil -or $package -or $Asistente) { throw 'Iniciá el instalador con permisos de administración de Windows.' }
-        $p = Start-Process "$PSHOME\powershell.exe" -ArgumentList ('-STA -NoProfile -WindowStyle Hidden -File "'+$PSCommandPath+'" -Perfil '+$Perfil+' -Accion '+$Accion) -Verb RunAs -PassThru -Wait
+        $p = Start-Process "$PSHOME\powershell.exe" -ArgumentList ('-STA -NoProfile -ExecutionPolicy RemoteSigned -WindowStyle Hidden -File "'+$PSCommandPath+'" -Perfil '+$Perfil+' -Accion '+$Accion) -Verb RunAs -PassThru -Wait
         return $p.ExitCode
     }
     if ($package -and !$Asistente) { throw 'Abrí el instalador de La Montaña para elegir la operación.' }
@@ -169,7 +181,7 @@ function Invoke-Assistant {
         elseif ($Accion -eq 'Desinstalar') { $op = 'Desinstalar' }
         else {
             $actions = [ordered]@{'Respaldar'='Respaldar';'Restaurar'='Restaurar';'Configurar red y correo'='Configurar';
-                'Comprobar publicación y correo'='Comprobar';'Preparar impresoras y controladores'='Impresoras';'Desinstalar y conservar datos'='Desinstalar';'Desinstalar y borrar todos los datos'='BorrarTodo'}
+                'Comprobar publicación y correo'='Comprobar';'Preparar impresoras y controladores'='Impresoras';'Iniciar o recuperar La Montaña'='Recuperar';'Desinstalar y conservar datos'='Desinstalar';'Desinstalar y borrar todos los datos'='BorrarTodo'}
             $label = (Show-Page "Mantenimiento · $Perfil" 'Usá el instalador comercial para reparar o actualizar La Montaña.' @(
                 @{Key='op';Label='Operación';Type='choice';Values=@($actions.Keys)})).op
             $op = $actions[$label]
@@ -178,6 +190,10 @@ function Invoke-Assistant {
             ($op -eq 'BorrarTodo' -and !$prior) -or
             ($op -notin @('Instalar','Reparar','BorrarTodo') -and !$state.Complete)) { throw 'La operación elegida no está disponible para este perfil.' }
 
+        if ($program -and $op -in @('Instalar','Reparar','Desinstalar','BorrarTodo') -and
+            @(Get-Process -Name mantenimiento -ErrorAction SilentlyContinue | Where-Object { $_.Path -ieq (Join-Path $program 'mantenimiento.exe') }).Count) {
+            throw 'Cerrá los avisos abiertos de Configuración o Mantenimiento de este perfil y volvé a intentar. El programa todavía está en uso.'
+        }
         if ($op -eq 'BorrarTodo') {
             Remove-EntireProfile $state $Perfil
             return 0
@@ -193,6 +209,7 @@ function Invoke-Assistant {
             Stop-OwnedService $name $program $data
             if (Get-Service $name -ErrorAction SilentlyContinue) { Sc-Command @('delete',$name) }
             Remove-Payload $program
+            Remove-LocalProtocol $Perfil $program
             $label="La Montaña - $Perfil"
             $root=Join-Path ([Environment]::GetFolderPath('CommonPrograms')) $label
             foreach ($file in @((Join-Path $root "$label.url"),(Join-Path $root 'Mantenimiento.lnk'),(Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) "$label.url"))) { [IO.File]::Delete($file) }
@@ -237,21 +254,20 @@ function Invoke-Assistant {
             $next = Read-Settings $Perfil $previousConfig
             $script:WizardCanGoBack = $false
             Show-InstallationProgress 'Aplicando los cambios de red y correo…'
-            Stop-OwnedService $name $program $data
-            try {
-                Write-Properties $file $next
-                Wait-LocalService $name $data
-            } catch {
-                $failure = $_
-                Stop-OwnedService $name $program $data
-                Write-Properties $file $previousConfig
-                Wait-LocalService $name $data
-                throw $failure
-            }
+            Apply-LmConfiguration $Perfil $program $data $previousConfig $next ([guid]::NewGuid().ToString())
             $entry = Get-Entry $next
             Register-Menu $Perfil $program $entry $prior.version
             Close-InstallationProgress
-            Message "La vidriera está disponible en $entry. Podés comprobar HTTPS y el correo desde Mantenimiento."
+            Message ("Servicios locales disponibles. Dirección elegida: $entry. Acceso local de recuperación: "+(Get-LocalEntry $next)+'. Podés comprobar HTTPS y el correo desde Mantenimiento.')
+            return 0
+        }
+        if ($op -eq 'Recuperar') {
+            if (Test-Path -LiteralPath (Join-Path $data 'configuracion-pausa')) {
+                Assert-LmNoPrintJobs
+                Stop-OwnedService $name $program $data
+            }
+            Wait-LocalService $name $data
+            Message ('La Montaña está disponible. Acceso local: '+(Get-LocalEntry (Read-Properties (Join-Path $data 'instalacion.properties'))))
             return 0
         }
         if ($op -eq 'Impresoras') {
@@ -265,7 +281,8 @@ function Invoke-Assistant {
                 $health=Invoke-WebRequest -UseBasicParsing -Uri ((Get-Entry $cfg)+'health') -MaximumRedirection 0 -TimeoutSec 15
                 if ($health.StatusCode -eq 200) { Message 'HTTPS responde desde este equipo con un certificado válido. La accesibilidad desde una red externa requiere una comprobación desde esa red.' }
             }
-            if ($Perfil -eq 'Standard' -and $cfg.smtpHost) {
+            $mailMode=Get-LmMailMode $cfg
+            if ($mailMode -eq 'REAL') {
                 $dest=(Show-Page 'Comprobar correo' 'Enviaremos un código por el SMTP configurado.' @(@{Key='correo';Label='Dirección de prueba'})).correo
                 $code=(New-Secret).Substring(0,12).ToUpperInvariant()
                 $script:WizardCanGoBack = $false
@@ -273,7 +290,8 @@ function Invoke-Assistant {
                 $answer=(Show-Page 'Confirmar recepción' 'Leé el mensaje recibido e ingresá el código.' @(@{Key='codigo';Label='Código recibido'})).codigo
                 if ($answer -ne $code) { throw 'No se pudo confirmar la recepción del mensaje.' }
                 Message 'Recepción del correo confirmada.'
-            } else { Message $(if ($Perfil -eq 'Desarrollo') { "Abrí el buzón local de pruebas en http://127.0.0.1:$($cfg.buzonPuerto)/" } else { 'El correo todavía no está configurado. En Mantenimiento elegí Configurar red y correo, cargá los datos del proveedor, guardá y volvé a Comprobar publicación y correo.' }) }
+            } elseif ($mailMode -eq 'LOCAL') { Message "El correo usa el buzón local de pruebas en http://127.0.0.1:$($cfg.buzonPuerto)/. Los mensajes se guardan en esta PC y no llegan a destinatarios reales. Podés comprobar un envío desde Configuración en La Montaña." }
+            else { Message 'El correo todavía no está configurado. Elegí correo real o buzón local en Configuración de La Montaña, o en Configurar red y correo de Mantenimiento.' }
             return 0
         }
         if (!$package -or $Version -notmatch '\A\d+\.\d+\.\d+\z' -or $Huella -notmatch '\A[a-f0-9]{64}\z' -or
@@ -324,12 +342,14 @@ function Invoke-Assistant {
         $wasRunning = $oldService -and $oldService.Status -eq 'Running'
         Stop-OwnedService $name $program $data
         try {
+            $script:legacyMail=Prepare-LmLegacyMail $Perfil $program $data $cfg
             if ([IO.File]::Exists("$data\postgres\PG_VERSION")) {
                 Private-Directory $store
                 Backup-Installation $data (Join-Path $store ([DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss-fff')))
             }
             Install-Payload $program $data "$PSScriptRoot\contenido.zip" $inventory { param($message) Show-InstallationProgress $message }
         } catch {
+            if ($script:legacyMail) { Restore-LmLegacyMail $script:legacyMail; $script:legacyMail=$null }
             if ($wasRunning) { Start-Service $name }
             throw
         }
@@ -348,6 +368,8 @@ function Invoke-Assistant {
         [IO.File]::Replace($updated,$saved,"$updated.bak")
         [IO.File]::Delete("$updated.bak")
         Wait-LocalService $name $data
+        Complete-LmLegacyMail $script:legacyMail
+        $script:legacyMail=$null
         Close-InstallationProgress
         $script:WizardReceipt = Confirm-Owner $cfg $Perfil $homeDir
         $localUrl = Get-LocalEntry $cfg
@@ -359,6 +381,8 @@ function Invoke-Assistant {
         return 0
     } finally { Close-InstallationProgress; $lock.ReleaseMutex(); $lock.Dispose() }
 }
+
+if ($MyInvocation.InvocationName -eq '.') { return }
 
 $interfaceReady = $false
 $rc = 1
@@ -394,6 +418,13 @@ try {
         } else { Message $_.Exception.Message 'La Montaña · Se requiere atención' }
     } else {
         if ($Asistente -or $Consultar) { Report-WizardError $_.Exception.Message }
+        if (!$Asistente -and !$Consultar) {
+            try {
+                Add-Content -LiteralPath (Join-Path $env:LOCALAPPDATA 'LaMontana-mantenimiento.log') -Value ((Get-Date).ToString('s')+' Fallo al cargar Mantenimiento: '+$_.Exception.GetType().Name)
+                Add-Type -AssemblyName System.Windows.Forms
+                [void][Windows.Forms.MessageBox]::Show(('No se pudo abrir Mantenimiento. '+$_.Exception.Message),'La Montaña')
+            } catch { }
+        }
         [Console]::Error.WriteLine($_.Exception.Message)
     }
 } finally {

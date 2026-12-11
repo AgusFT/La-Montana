@@ -52,6 +52,8 @@ public final class SupervisorWindows {
     private final HttpClient http = HttpClient.newBuilder()
         .version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(2)).build();
     private Config config;
+    private Properties cambioConfiguracion;
+    private boolean configuracionRecuperada;
     private RutasNativas rutas;
     private ProcessHandle postgres;
     private boolean postgresArrancado;
@@ -94,6 +96,7 @@ public final class SupervisorWindows {
             Runtime.getRuntime().addShutdownHook(cierre);
             try {
                 publicarEstado();
+                recuperarConfiguracion();
                 config = Config.leer(datos.resolve("instalacion.properties"));
                 ejecutarServicios();
             } catch (Detener | InterruptedException orden) {
@@ -142,19 +145,20 @@ public final class SupervisorWindows {
         verificarPuerto(LOCAL, config.control());
         verificarPuerto(LOCAL, config.clam());
         verificarPuerto(config.webBind(), config.web());
-        if (!config.standard()) {
+        if (config.correoLocal()) {
             verificarPuerto(LOCAL, config.smtpPrueba());
             verificarPuerto(LOCAL, config.buzon());
         }
         prepararPostgres();
         arrancarAntivirus();
-        if (!config.standard()) arrancarCorreo();
+        if (config.correoLocal()) arrancarCorreo();
         arrancarBackend();
         servicio("frontend", programa.resolve("web"), Map.of(
             "PORT", Integer.toString(config.web()), "HOSTNAME", config.webBind(),
             "LM_PUBLIC_ORIGIN", config.origen(), "BACKEND_INTERNAL_URL", "http://" + LOCAL + ":" + config.control(), "NEXT_TELEMETRY_DISABLED", "1"),
             bin(programa, "node/node.exe").toString(), "server.js");
         esperar("frontend", 90, () -> httpBien(config.webBind(), config.web(), "/health"));
+        confirmarConfiguracion();
         estado = "SALUDABLE";
         detalle = "Servicios locales disponibles.";
         if (!config.dominio().isEmpty()) caddy = "ESPERA_PROPIETARIO";
@@ -220,7 +224,7 @@ public final class SupervisorWindows {
 
     private void arrancarCorreo() throws Exception {
         servicio("correo", datos, Map.of("MP_SMTP_BIND_ADDR", LOCAL + ":" + config.smtpPrueba(),
-            "MP_UI_BIND_ADDR", LOCAL + ":" + config.buzon(), "MP_DATABASE", datos.resolve("correo.db").toString()),
+            "MP_UI_BIND_ADDR", LOCAL + ":" + config.buzon(), "MP_IGNORE_DUPLICATE_IDS", "true", "MP_DISABLE_VERSION_CHECK", "true", "MP_DATABASE", datos.resolve("correo.db").toString()),
             bin(programa, "correo/mailpit.exe").toString());
         esperar("correo", 30, () -> httpBien(LOCAL, config.buzon(), "/") && abierto(LOCAL, config.smtpPrueba()));
         smtp = "LOCAL";
@@ -259,6 +263,8 @@ public final class SupervisorWindows {
         env.put("PDF_INSPECTOR_JAR", programa.resolve("backend.jar").toString());
         env.put("PRINT_HELPER", bin(programa, "impresion/impresion-local.exe").toString());
         env.put("PRINT_WORK_DIR", Files.createDirectories(datos.resolve("impresion")).toString());
+        if (WINDOWS) env.put("LM_INSTALLATION_DIR", datos.toString());
+        env.put("LM_CORREO_PRUEBA", Boolean.toString(config.correoLocal()));
         env.put("SMTP_HOST", config.smtpHost());
         env.put("SMTP_PORT", Integer.toString(config.smtpPuerto()));
         env.put("SMTP_FROM", config.smtpFrom());
@@ -271,7 +277,7 @@ public final class SupervisorWindows {
         servicio("backend", datos, env, bin(programa, "java/bin/java.exe").toString(),
             "-Dfile.encoding=UTF-8", "-jar", programa.resolve("backend.jar").toString());
         esperar("backend", 240, () -> httpBien(LOCAL, config.control(), "/actuator/health/readiness"));
-        if (config.standard()) smtp = config.smtpConfigurado() ? "PENDIENTE_VERIFICACION" : "SIN_CONFIGURAR";
+        if (!config.correoLocal()) smtp = config.smtpConfigurado() ? "PENDIENTE_VERIFICACION" : "SIN_CONFIGURAR";
     }
 
     private void actualizarPropietario() throws IOException, InterruptedException {
@@ -374,6 +380,45 @@ public final class SupervisorWindows {
     private boolean httpBien(String host, int puerto, String ruta) throws IOException, InterruptedException {
         var respuesta = http.send(solicitud(host, puerto, ruta).build(), HttpResponse.BodyHandlers.discarding());
         return respuesta.statusCode() == 200;
+    }
+
+    private Properties propiedades(Path path) throws IOException {
+        Properties p=new Properties();try(var input=Files.newBufferedReader(path)){p.load(input);}return p;
+    }
+    private void guardarPropiedades(Path path,Properties p) throws IOException {
+        Path tmp=Files.createTempFile(datos,"configuracion-",".tmp");
+        try {try(var out=Files.newBufferedWriter(tmp)){p.store(out,null);}Files.move(tmp,path,ATOMIC_MOVE,REPLACE_EXISTING);}
+        finally {Files.deleteIfExists(tmp);}
+    }
+    private void recuperarConfiguracion() throws IOException {
+        Path journal=datos.resolve("configuracion-pendiente.properties"), pause=datos.resolve("configuracion-pausa");
+        if (Files.exists(journal)) {
+            cambioConfiguracion=propiedades(journal);
+            java.util.UUID.fromString(cambioConfiguracion.getProperty("id"));
+            String phase=cambioConfiguracion.getProperty("fase","");
+            if (!List.of("PREPARADA","INTENTANDO","RECUPERANDO","SALUDABLE","RECUPERADA").contains(phase)) throw new IOException("Estado de configuración desconocido. Abrí Mantenimiento.");
+            configuracionRecuperada=List.of("INTENTANDO","RECUPERANDO","RECUPERADA").contains(phase);
+            if (phase.equals("INTENTANDO") || phase.equals("RECUPERANDO")) {
+                Files.copy(datos.resolve("configuracion-anterior.properties"),datos.resolve("instalacion.properties"),REPLACE_EXISTING);
+                cambioConfiguracion.setProperty("fase","RECUPERANDO");
+            } else if (phase.equals("PREPARADA")) cambioConfiguracion.setProperty("fase","INTENTANDO");
+            guardarPropiedades(journal,cambioConfiguracion);
+        } else if (Files.exists(pause)) {
+            cambioConfiguracion=new Properties();cambioConfiguracion.setProperty("id",java.util.UUID.fromString(Files.readString(pause).strip()).toString());
+            configuracionRecuperada=true;
+        }
+    }
+    private void confirmarConfiguracion() throws IOException {
+        if(cambioConfiguracion==null)return;
+        String result=configuracionRecuperada?"RECUPERADA":"COMPLETADA";
+        cambioConfiguracion.setProperty("fase",configuracionRecuperada?"RECUPERADA":"SALUDABLE");
+        guardarPropiedades(datos.resolve("configuracion-pendiente.properties"),cambioConfiguracion);
+        Properties p=new Properties();p.setProperty("id",cambioConfiguracion.getProperty("id"));p.setProperty("estado",result);
+        guardarPropiedades(datos.resolve("configuracion-resultado.properties"),p);
+        Files.deleteIfExists(datos.resolve("configuracion-anterior.properties"));
+        Files.deleteIfExists(datos.resolve("configuracion-pendiente.properties"));
+        Files.deleteIfExists(datos.resolve("configuracion-pausa"));
+        cambioConfiguracion=null;
     }
 
     private void publicarEstado() throws IOException {
@@ -563,7 +608,7 @@ public final class SupervisorWindows {
     record Config(boolean standard, String webBind, int web, int control, int pg, int clam, int smtpPrueba,
                   int buzon, String dominio, String origen, String token, String dbPassword, boolean smtpConfigurado,
                   String smtpHost, int smtpPuerto, String smtpFrom, String smtpUser, String smtpPassword,
-                  boolean smtpTls, boolean smtpSsl, String urlYg) {
+                  boolean smtpTls, boolean smtpSsl, String urlYg, boolean correoLocal) {
         static Config leer(Path archivo) throws IOException {
             var p = new Properties();
             try (var entrada = Files.newBufferedReader(archivo)) { p.load(entrada); }
@@ -585,26 +630,29 @@ public final class SupervisorWindows {
             boolean publica = !dominio.isEmpty();
             int webActivo = publica ? interna : web;
             var activos = new ArrayList<>(List.of(control, pg, clam, webActivo));
-            if (!standard) activos.addAll(List.of(smtpPrueba, buzon));
+            String correoModo=p.getProperty("correoModo",standard?(p.getProperty("smtpHost","").isBlank()?"NINGUNO":"REAL"):"LOCAL");
+            if (!List.of("NINGUNO","REAL","LOCAL").contains(correoModo) || !standard&&!correoModo.equals("LOCAL")) throw invalido("correoModo");
+            boolean correoLocal=correoModo.equals("LOCAL"), correoReal=correoModo.equals("REAL");
+            if (correoLocal) activos.addAll(List.of(smtpPrueba, buzon));
             if (publica) activos.addAll(List.of(80, 443));
             if (new HashSet<>(activos).size() != activos.size()) throw invalido("puertos repetidos");
             String token = p.getProperty("token", "");
             String clave = p.getProperty("dbPassword", "");
             if (!token.matches("[A-Za-z0-9_+=/-]{32,256}")) throw invalido("token");
             if (!clave.matches("[^\\s\\p{Cntrl}]{32,256}")) throw invalido("dbPassword");
-            String host = standard ? p.getProperty("smtpHost", "").strip() : LOCAL;
-            String remitente = standard ? p.getProperty("smtpFrom", "").strip() : "";
-            String usuario = standard ? p.getProperty("smtpUser", "") : "";
-            String contrasena = standard ? p.getProperty("smtpPassword", "") : "";
-            boolean tls = standard && booleano(p, "smtpTls");
-            boolean ssl = standard && booleano(p, "smtpSsl");
+            String host = correoLocal ? LOCAL : correoReal ? p.getProperty("smtpHost", "").strip() : "";
+            String remitente = correoReal ? p.getProperty("smtpFrom", "").strip() : "";
+            String usuario = correoReal ? p.getProperty("smtpUser", "") : "";
+            String contrasena = correoReal ? p.getProperty("smtpPassword", "") : "";
+            boolean tls = correoReal && booleano(p, "smtpTls");
+            boolean ssl = correoReal && booleano(p, "smtpSsl");
             if (tls && ssl) throw invalido("smtpTls/smtpSsl");
             if (usuario.isEmpty() != contrasena.isEmpty()) throw invalido("credenciales SMTP incompletas");
-            int smtpPuerto = standard ? puerto(p, "smtpPuerto", ssl ? 465 : 587) : smtpPrueba;
+            int smtpPuerto = !correoLocal ? puerto(p, "smtpPuerto", ssl ? 465 : 587) : smtpPrueba;
             return new Config(standard, publica ? LOCAL : bind, webActivo, control, pg, clam, smtpPrueba, buzon,
                 dominio, origen, token, clave, !host.isEmpty(), host.isEmpty() ? "smtp-sin-configurar.invalid" : host, smtpPuerto,
                 remitente.isEmpty() ? "noreply@lamontana.local" : remitente, usuario, contrasena, tls, ssl,
-                p.getProperty("lmYgUrl", ""));
+                p.getProperty("lmYgUrl", ""), correoLocal);
         }
 
         private static int puerto(Properties p, String nombre) throws IOException {

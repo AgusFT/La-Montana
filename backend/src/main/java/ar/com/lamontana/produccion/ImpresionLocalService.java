@@ -28,6 +28,7 @@ public class ImpresionLocalService {
     private final ColaLocal local;
     private final TransactionTemplate tx;
     private final JsonMapper json=JsonMapper.builder().build();
+    @org.springframework.beans.factory.annotation.Value("${lamontana.instalacion.directorio:}") private String directorioInstalacion="";
     static final Set<String> TERMINALES=Set.of("FINALIZADO_COLA","FINALIZADO_IMPRESORA","ERROR","CANCELADO","VERIFICADO_MANUAL");
 
     public ImpresionLocalService(JdbcTemplate jdbc,OrganizacionService org,OperacionImpresoraService impresoras,ColaLocal local,PlatformTransactionManager manager) {
@@ -88,6 +89,7 @@ public class ImpresionLocalService {
         return list.isEmpty()?null:list.get(0);
     }
     public void encolar(long job,UUID printer,CotizacionService.ItemCotizado item,String correo) {
+        if(!directorioInstalacion.isBlank()&&java.nio.file.Files.exists(java.nio.file.Path.of(directorioInstalacion,"configuracion-pausa")))throw conflict("La instalación está aplicando una configuración. Esperá a que termine.");
         try {
             UUID installation=local.instalacion();
             Conexion c=conexion(printer,installation);

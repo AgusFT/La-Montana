@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class EntornoInstalacion {
     private final JdbcTemplate jdbc;
     private final String modo;
+    @Value("${lamontana.correo.prueba:false}") private boolean correoPrueba;
     public EntornoInstalacion(JdbcTemplate jdbc,@Value("${lamontana.instalacion.modo:DESARROLLO}") String modo){this.jdbc=jdbc;this.modo=modo;}
     @PostConstruct
     void verificar(){
@@ -22,5 +23,5 @@ public class EntornoInstalacion {
     }
     public boolean desarrollo(){return modo.equals("DESARROLLO");}
     @GetMapping("/api/sistema/entorno")
-    public Map<String,Object> estado(){return Map.of("modo",modo,"simulacionesPermitidas",desarrollo(),"correoDePrueba",desarrollo());}
+    public Map<String,Object> estado(){return Map.of("modo",modo,"simulacionesPermitidas",desarrollo(),"correoDePrueba",desarrollo()||correoPrueba);}
 }

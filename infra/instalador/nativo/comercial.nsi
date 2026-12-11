@@ -81,6 +81,7 @@ Function .onInit
   File "${RECURSOS}/AVISOS-TERCEROS.txt"
   File "${RECURSOS}/interfaz.ps1"
   File "${RECURSOS}/operaciones.ps1"
+  File "${RECURSOS}/configuracion-funciones.ps1"
   File "${RECURSOS}/gestionar.ps1"
   File "${RECURSOS}/mantenimiento.ps1"
   File "${RECURSOS}/borrar-perfil.ps1"

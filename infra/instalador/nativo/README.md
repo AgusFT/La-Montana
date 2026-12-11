@@ -1,6 +1,8 @@
 # Instaladores nativos de Windows 11 y Ubuntu 26.04 x64
 
-La versión 0.4.10 reconoce también la marca de restauración del instalador 0.4.8. Verifica la clave de pagos antes de detener el servicio durante una actualización. Al restaurar una copia vuelve a generar los accesos de Windows con la dirección recuperada y deja los cobros de Mercado Pago pendientes de activación.
+La versión 0.4.10 incorpora **Configuración** para correo, red, comprobaciones e impresoras desde la cuenta propietaria en la PC instalada. Standard permite correo real o buzón local persistente; el asistente de Windows confirma los cambios y prepara los controladores. Corrige el acceso de Mantenimiento y conserva la recuperación aunque la aplicación no arranque.
+
+Esta versión reconoce también la marca de restauración del instalador 0.4.8. Verifica la clave de pagos antes de detener el servicio durante una actualización. Al restaurar una copia vuelve a generar los accesos de Windows con la dirección recuperada y deja los cobros de Mercado Pago pendientes de activación.
 
 La versión 0.4.8 corrige la recuperación de cobros interrumpidos, el tratamiento de contracargos y devoluciones, y la protección de la clave de pagos. En un equipo de reemplazo, el instalador puede recuperar un respaldo verificado en un perfil nuevo. El acceso final abre la dirección HTTPS configurada para la imprenta.
 
@@ -34,16 +36,23 @@ El directorio de entrega contiene el EXE y un archivo `.exe.sha256`. En Windows 
 
 ## Instalación y mantenimiento
 
-Elegí **Standard** para usar La Montaña en tu imprenta, incluso si vas a trabajar únicamente en la PC donde la instalás. Con la dirección predeterminada `127.0.0.1` podés dejar el dominio y el SMTP en blanco. Más adelante, desde **Mantenimiento → Configurar la red y el correo**, podés conectar un remitente para enviar mensajes reales o publicar la vidriera.
+Elegí **Standard** para usar La Montaña en tu imprenta, incluso si vas a trabajar únicamente en la PC donde la instalás. Con la dirección predeterminada `127.0.0.1` podés dejar el dominio y el SMTP en blanco. Más adelante, desde **Configuración → Esta instalación**, el propietario puede conectar el correo y publicar la vidriera, confirmando el acceso en Windows. Standard también permite elegir un buzón local de pruebas.
 
-La elección **Standard** registra el servicio `LaMontana-Standard`. **Desarrollo** registra `LaMontana-Desarrollo` y agrega Mailpit. Cada perfil conserva su identidad y sus puertos. Los procesos de PostgreSQL, antivirus y aplicación se ejecutan con la cuenta virtual del servicio. Elegí una IP de la imprenta si querés habilitar acceso por LAN y configurá las reglas de red del equipo para la dirección elegida. Una instalación con dominio requiere resolución DNS y acceso a los puertos 80 y 443. La prueba de correo confirma la recepción de un código.
+La elección **Standard** registra el servicio `LaMontana-Standard`. **Desarrollo** registra `LaMontana-Desarrollo` y usa Mailpit; Standard también lo usa si elegís explícitamente el buzón de pruebas. Cada perfil conserva su identidad y sus puertos. Los procesos de PostgreSQL, antivirus y aplicación se ejecutan con la cuenta virtual del servicio. Elegí una IP de la imprenta si querés habilitar acceso por LAN y configurá las reglas de red del equipo para la dirección elegida. Una instalación con dominio requiere resolución DNS y acceso a los puertos 80 y 443. La prueba de correo confirma la recepción de un código.
 
 ### Configurar y comprobar el correo en Windows
 
-1. Abrí **La Montaña → Mantenimiento** desde Inicio. En el perfil **Standard**, elegí **Configurar red y correo**.
-2. Copiá el servidor SMTP, el puerto y el tipo de cifrado que indique tu proveedor. Son habituales el puerto 587 con STARTTLS y el 465 con TLS. Escribí el correo remitente autorizado por el proveedor. Si exige autenticación, completá el usuario y la contraseña SMTP o contraseña de aplicación.
-3. Guardá los cambios. Cuando vuelva a abrir la vidriera, elegí **Comprobar publicación y correo** en Mantenimiento. Ingresá una dirección real que puedas consultar y escribí en el asistente el código que recibiste. Si el envío falla, revisá el servidor, el puerto, el cifrado y las credenciales. Si se aceptó el envío pero el mensaje tarda, revisá el correo no deseado y el remitente.
-4. En el perfil **Desarrollo** consultá el buzón local desde esa misma comprobación. Para dar acceso a un empleado de prueba en cualquier perfil, un administrador puede marcar **Correo de prueba local** en el alta de personal. En ese caso, el administrador administra la clave del empleado y no se envían códigos a su dirección.
+1. Ingresá como propietario y abrí **Configuración → Esta instalación**. Elegí **Habilitar configuración en esta PC** y **Continuar en Windows**. Confirmá la solicitud en el escritorio de la PC instalada; el permiso dura 20 minutos y corresponde a esa sesión.
+2. En **Correo**, elegí **Correo real**, completá los datos del proveedor y guardá. Una contraseña vacía conserva la guardada si no cambiás el usuario. **Buzón local de pruebas** guarda los mensajes solo en esta PC, sin entregarlos a destinatarios reales; persisten al reiniciar y no se publican por LAN o HTTPS.
+3. Confirmá la aplicación en Windows. Se reinician los servicios; no se permite aplicar mientras haya despachos pendientes. Ante un fallo, el asistente o el próximo arranque recupera la configuración anterior.
+4. En **Comprobar el correo guardado**, enviá un código a una dirección que puedas consultar e ingresalo para confirmar la recepción. El enlace al buzón local aparece cuando ese modo está activo.
+5. Desde **Red y publicación**, elegí acceso local, LAN o publicación HTTPS. Una prueba HTTPS desde esta PC no certifica acceso desde Internet. DNS y Funnel se configuran por separado.
+
+**Impresoras → Agregar o preparar impresora en Windows** abre el asistente para consultar controladores, agregar una cola IPP o abrir la instalación de impresoras de Windows. Después actualizá la lista y continuá en **Impresoras y papel** para asociarla. No cambia la predeterminada ni imprime una prueba automáticamente.
+
+Si la app no arranca, **Inicio → La Montaña → Mantenimiento** sigue ofreciendo recuperación, red/correo, respaldo y restauración. El lanzador muestra errores de apertura y escribe diagnósticos en `%LOCALAPPDATA%\LaMontana-mantenimiento.log`; los registros de servicios están en `datos\registros`. La política de ejecución se aplica solo al proceso, respetando las políticas de Windows.
+
+Al actualizar una instalación preparada con el script manual de Mailpit, el asistente reconoce únicamente la tarea y los puertos del perfil, propone conservar sus mensajes y retira la tarea duplicada después de comprobar el reemplazo. Conserva una copia de los mensajes exportados y de la configuración anterior dentro de `datos\correo-anterior-*`. Una tarea o proceso diferente requiere revisión y no se reemplaza automáticamente.
 
 El programa queda en una subcarpeta de `%ProgramFiles%\La Montana Comercial`. En `%ProgramData%\LaMontana-Comercial\<perfil>` se guardan los datos, los respaldos y las constancias del acuerdo. El botón **Sí, acepto** registra la aceptación expresa para esa instalación, la fecha con zona horaria, las versiones del acuerdo y del instalador y el SHA-256 del texto. Se conservan las constancias de versiones anteriores. Si los términos cambian, el asistente presenta el nuevo acuerdo antes de actualizar. Podés recuperar el acuerdo exacto en `licencias\<sha256>\acuerdo.txt`.
 

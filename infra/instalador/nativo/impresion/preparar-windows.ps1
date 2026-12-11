@@ -35,6 +35,7 @@
         return
     }
     if ($selection -eq $choices[2]) {
+        if (@(Get-Printer -ErrorAction Stop | ForEach-Object { Get-PrintJob -PrinterName $_.Name -ErrorAction Stop }).Count) { throw 'Esperá a que terminen los trabajos antes de abrir la instalación de impresoras.' }
         # El asistente nativo aplica políticas, firmas y aceptación de licencias del proveedor.
         Start-Process "$env:SystemRoot\System32\rundll32.exe" -ArgumentList 'printui.dll,PrintUIEntry /il' -Wait
         Message 'Volvé a consultar las colas y asociá el equipo desde Impresoras y papel. Si Windows solicita un controlador, usá el paquete oficial de su fabricante.'

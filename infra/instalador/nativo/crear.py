@@ -97,8 +97,15 @@ def build(deps, dest, tmp):
     subprocess.run([jdk/'javac','--release','17','-encoding','UTF-8','-d',classes,*(HERE/'java').glob('*.java')],check=True)
     subprocess.run([jdk/'jar','cfe',app/'supervisor.jar','SupervisorWindows','-C',classes,'.'],check=True)
     compiler = os.environ.get('MINGW_CC', 'x86_64-w64-mingw32-gcc')
+    windres = os.environ.get('MINGW_WINDRES', str(Path(compiler).with_name('x86_64-w64-mingw32-windres')))
+    shutil.copyfile(HERE/'mantenimiento.manifest', tmp/'mantenimiento.manifest')
+    (tmp/'mantenimiento.rc').write_text('1 24 "mantenimiento.manifest"\n')
+    subprocess.run([windres, '--preprocessor', compiler, '--preprocessor-arg=-E', '--preprocessor-arg=-xc',
+                    '--preprocessor-arg=-DRC_INVOKED', '-i', 'mantenimiento.rc', '-o', 'mantenimiento.o'], cwd=tmp, check=True)
     subprocess.run([compiler, '-Wall', '-Werror', '-municode', '-Os', '-s',
                     HERE/'servicio.c', '-ladvapi32', '-o', app/'servicio.exe'], check=True)
+    subprocess.run([compiler, '-Wall', '-Werror', '-municode', '-mwindows', '-Os', '-s',
+                    HERE/'mantenimiento.c', tmp/'mantenimiento.o', '-lshell32', '-luser32', '-o', app/'mantenimiento.exe'], check=True)
     subprocess.run([compiler, '-Wall', '-Werror', '-shared', '-Os', '-s',
                     '-I', tmp/'include', '-I', tmp/'include/win32', HERE/'entrada-web.c',
                     '-o', app/'entrada-web.dll'], check=True)
@@ -128,7 +135,7 @@ def build(deps, dest, tmp):
     shutil.copyfile(HERE/'dependencias.sha256',app/'componentes.sha256')
     (app/'version.txt').write_text(VERSION+'\n',encoding='ascii')
     for resource in ('montana.ico', 'EULA.txt', 'AVISOS-TERCEROS.txt', 'interfaz.ps1',
-                     'operaciones.ps1', 'mantenimiento.ps1', 'borrar-perfil.ps1', 'primer-acceso.ps1', 'gestionar.ps1'):
+                     'operaciones.ps1', 'mantenimiento.ps1', 'borrar-perfil.ps1', 'primer-acceso.ps1', 'gestionar.ps1', 'configuracion-local.ps1', 'configuracion-funciones.ps1'):
         shutil.copyfile(HERE/resource, app/resource)
     (app/'docs').mkdir()
     for name in ('impresion-local.md', 'compatibilidad-impresoras.md', 'mercado-pago.md'):

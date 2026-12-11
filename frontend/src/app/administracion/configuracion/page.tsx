@@ -29,6 +29,9 @@
 import {redirect} from "next/navigation";
 import {AdminShell} from "@/components/admin-shell";
 import {MercadoPagoCuenta,RevisionesMercadoPago} from "@/components/mercado-pago";
+import {InstallationSettings} from "@/components/installation-settings";
+import {InstallationGate} from "@/components/installation-guide";
+import "@/app/installation-settings.css";
 import {ConfigurationWorkspace} from "@/components/configuration-workspace";
 import {getSession} from "@/lib/identity-server";
 import {roleHome} from "@/lib/roles";
@@ -37,13 +40,16 @@ export const dynamic="force-dynamic";
 export default async function ConfigurationPage({searchParams}:{searchParams:Promise<{borrador?:string}>}){
   const session=await getSession();
   if(session.state==="anonymous")redirect("/acceso");
-  if(session.state==="unavailable")return <main className="shell"><h1>Motor de configuración</h1><p role="alert">No pudimos verificar tu sesión.</p><a href="/administracion/configuracion" data-action="retry">Volver a intentar</a></main>;
+  if(session.state==="unavailable")return <main className="shell"><h1>Configuración</h1><p role="alert">No pudimos verificar tu sesión.</p><a href="/administracion/configuracion" data-action="retry">Volver a intentar</a></main>;
   if(session.state!=="authenticated")return null;
   if(session.profile.debeCambiarContrasena)redirect("/cuenta/seguridad");
   if(session.profile.rol!=="ADMIN_ADMIN")redirect(roleHome(session.profile.rol));
   const state=await getConfiguration();const query=await searchParams;
-  return <AdminShell title="Motor de configuración" description="Configuración operativa de la imprenta" name={`${session.profile.nombre} ${session.profile.apellido}`} active="configuracion">
-    <MercadoPagoCuenta/><RevisionesMercadoPago/>
+  return <AdminShell title="Configuración" description="Funcionamiento de la imprenta y ajustes de esta instalación" name={`${session.profile.nombre} ${session.profile.apellido}`} active="configuracion">
+    {session.profile.propietario&&<InstallationSettings/>}
+    <h2>Funcionamiento de la imprenta</h2>
+    <InstallationGate area="configuracion"><MercadoPagoCuenta/><RevisionesMercadoPago/>
     {state?<ConfigurationWorkspace initial={state} initialPhase={state.borrador?.codigoPublico===query.borrador?2:1} tourOwner={session.profile.codigoPublico}/>:<div className="admin-card"><p role="alert">No pudimos consultar la configuración.</p><a className="admin-button" href="/administracion/configuracion" data-action="retry">Volver a intentar</a></div>}
+    </InstallationGate>
   </AdminShell>;
 }
