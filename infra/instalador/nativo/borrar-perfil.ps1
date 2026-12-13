@@ -207,7 +207,8 @@ function Save-LmUninstallProgram($State) {
     $temp = "$($State.Saved).$([guid]::NewGuid().ToString('N')).tmp"
     try {
         [IO.File]::WriteAllText($temp,($State.Prior | ConvertTo-Json),[Text.UTF8Encoding]::new($false))
-        [IO.File]::Replace($temp,$State.Saved,$null)
+        [IO.File]::Replace($temp,$State.Saved,"$temp.bak")
+        Remove-LmFileIfPresent "$temp.bak"
     } finally { Remove-LmFileIfPresent $temp }
 }
 
