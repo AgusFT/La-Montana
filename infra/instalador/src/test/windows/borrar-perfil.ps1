@@ -9,6 +9,46 @@ $null=[IO.Directory]::CreateDirectory($perfil)
 $null=[IO.Directory]::CreateDirectory($otro)
 $processOne=$processOther=$null
 try {
+    # Una ficha antigua debe fijar la ruta real antes de retirar servicio y
+    # registro; reintentar no debe cambiar su identidad ni otros campos.
+    $identityPath=Join-Path $perfil 'instalacion.json'
+    $identity=[pscustomobject]@{id=[guid]::NewGuid().ToString();carpeta='Carpeta anterior';version='0.4.15'}
+    [IO.File]::WriteAllText($identityPath,($identity | ConvertTo-Json))
+    $state=@{Prior=$identity;Saved=$identityPath;Program=$perfil}
+    Save-LmUninstallProgram $state
+    Save-LmUninstallProgram $state
+    $persisted=[IO.File]::ReadAllText($identityPath) | ConvertFrom-Json
+    if($persisted.programa -ne $perfil -or $persisted.id -ne $identity.id -or $persisted.version -ne $identity.version){
+        throw 'No se fijó la ruta real conservando la identidad.'
+    }
+
+    # Simular exclusivamente el Planificador: comprobar perfil, ejecutable,
+    # argumentos y principal antes de deshabilitar o eliminar su tarea.
+    $script:taskCalls=[Collections.Generic.List[string]]::new()
+    $script:legacyTask=$null
+    function Get-ScheduledTask { param($TaskName,$TaskPath) $script:taskCalls.Add("consultar:$TaskName"); $script:legacyTask }
+    function Disable-ScheduledTask { param($TaskName,$TaskPath) $script:taskCalls.Add('deshabilitar') }
+    function Stop-ScheduledTask { param($TaskName,$TaskPath) $script:taskCalls.Add('detener') }
+    function Unregister-ScheduledTask { param($TaskName,$TaskPath,[switch]$Confirm) $script:taskCalls.Add('eliminar'); $script:legacyTask=$null }
+    Remove-LmLegacyMailTask 'Desarrollo' $otro
+    if($script:taskCalls.Count){throw 'Se consultó la tarea Standard desde Desarrollo.'}
+    Remove-LmLegacyMailTask 'Standard' $perfil
+    $script:taskCalls.Clear()
+    $script:legacyTask=[pscustomobject]@{
+        Actions=@([pscustomobject]@{Execute=(Join-Path $otro 'correo\mailpit.exe');Arguments='--smtp 127.0.0.1:1025 --listen 127.0.0.1:8025'})
+        Principal=[pscustomobject]@{UserId='SYSTEM'}
+    }
+    try { Remove-LmLegacyMailTask 'Standard' $perfil; throw 'Se aceptó una tarea ajena.' }
+    catch { if($_.Exception.Message -notmatch 'no coincide'){throw} }
+    if($script:taskCalls.Count -ne 1){throw 'Se modificó una tarea ajena.'}
+    $script:taskCalls.Clear()
+    $script:legacyTask.Actions[0].Execute=Join-Path $perfil 'correo\mailpit.exe'
+    Remove-LmLegacyMailTask 'Standard' $perfil
+    Remove-LmLegacyMailTask 'Standard' $perfil
+    if(($script:taskCalls -join ',') -ne 'consultar:LaMontana-Mailpit-Standard,deshabilitar,detener,eliminar,consultar:LaMontana-Mailpit-Standard'){
+        throw 'El retiro de la tarea conocida no es reanudable.'
+    }
+
     # Reproducir el menú ya eliminado (incluyendo toda la carpeta padre).
     $menuBase=Join-Path $root 'Menú'
     $desktop=Join-Path $root 'Escritorio'
@@ -75,7 +115,7 @@ try {
     [IO.Directory]::Delete($perfil)
     Remove-LmDirectoryContents $perfil
     if([IO.File]::ReadAllText((Join-Path $otro 'archivo.txt')) -ne 'conservar'){throw 'Se modificó otro perfil.'}
-    'Borrado de carpeta personalizada, menú ausente, Mailpit bloqueado, solo lectura, enlaces, reintento y aislamiento verificados.'
+    'Borrado de carpeta personalizada, identidad antigua, tarea heredada, menú ausente, Mailpit bloqueado, solo lectura, enlaces, reintento y aislamiento verificados.'
 } finally {
     foreach($process in @($processOne,$processOther)){
         if($process){if(!$process.HasExited){$process.Kill();$null=$process.WaitForExit(5000)};$process.Dispose()}
