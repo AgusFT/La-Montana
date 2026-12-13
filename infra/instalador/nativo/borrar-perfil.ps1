@@ -30,11 +30,8 @@ function Remove-LmDirectoryContents([string]$Path,[string]$KeepFile='') {
     foreach ($item in $items | Sort-Object { $_.FullName.Length } -Descending) {
         if ($item.FullName -ieq $KeepFile) { continue }
         $null = Resolve-LmPath $item.FullName
-        if ($item -is [IO.DirectoryInfo]) { [IO.Directory]::Delete($item.FullName) }
-        else {
-            [IO.File]::SetAttributes($item.FullName,($item.Attributes -band (-bnot [IO.FileAttributes]::ReadOnly)))
-            [IO.File]::Delete($item.FullName)
-        }
+        if ($item -is [IO.DirectoryInfo]) { Remove-LmEmptyDirectory $item.FullName }
+        else { Remove-LmFileIfPresent $item.FullName }
     }
 }
 
@@ -44,7 +41,8 @@ function Remove-LmPersonalReceipts([string]$Profile,[guid]$Id) {
         $folder = Resolve-LmPath $folder
         if (Get-LmItem $folder) {
             Remove-LmDirectoryContents $folder
-            [IO.Directory]::Delete($folder)
+            Remove-LmEmptyDirectory $folder
+            if (Get-LmItem $folder) { throw "Quedaron archivos personales en $folder." }
         }
     }
 }
@@ -85,23 +83,187 @@ function Remove-LmProtectedReceipts($State,[string]$Profile,[guid]$Id) {
     }
 }
 
-function Remove-EntireProfile($State,[ValidateSet('Standard','Desarrollo')][string]$Profile) {
-    $id = [guid]$State.Prior.id
-    $program = $State.Program
-    $data = Join-Path $State.Home 'datos'
-    $saved = $State.Saved
+# Solo la tarea heredada conocida del Standard. No eliminar una tarea ajena
+# por su nombre ni detener procesos de otro perfil que compartan ejecutable.
+function Remove-LmLegacyMailTask([string]$Profile,[string]$Program) {
+    if ($Profile -ne 'Standard') { return }
+    $taskName = 'LaMontana-Mailpit-Standard'
+    $task = Get-ScheduledTask -TaskName $taskName -TaskPath '\' -ErrorAction SilentlyContinue
+    if (!$task) { return }
+    $exe = Resolve-LmPath (Join-Path $Program 'correo\mailpit.exe')
+    if (@($task.Actions).Count -ne 1 -or $task.Actions[0].Execute -ine $exe -or
+        $task.Actions[0].Arguments -cne '--smtp 127.0.0.1:1025 --listen 127.0.0.1:8025' -or
+        $task.Principal.UserId -notin @('SYSTEM','S-1-5-18','NT AUTHORITY\SYSTEM')) {
+        throw 'La tarea de correo local no coincide con la instalación Standard. Se conservó sin cambios; revisala antes de desinstalar.'
+    }
+    Disable-ScheduledTask -TaskName $taskName -TaskPath '\' | Out-Null
+    Stop-ScheduledTask -TaskName $taskName -TaskPath '\'
+    Unregister-ScheduledTask -TaskName $taskName -TaskPath '\' -Confirm:$false
+}
+
+function Get-LmRuntimeProcesses([string]$Program) {
+    $executables = @('servicio.exe','java\bin\java.exe','node\node.exe','clamav\clamd.exe',
+        'correo\mailpit.exe','caddy\caddy.exe','pg\bin\postgres.exe','pg\bin\pg_ctl.exe','pg\bin\initdb.exe')
+    $paths = @($executables | ForEach-Object { Resolve-LmPath (Join-Path $Program $_) })
+    foreach ($process in Get-Process) {
+        try {
+            $path = try { $process.Path } catch { $null }
+            if ($path -notin $paths) { continue }
+            # Obtener un objeto fresco, abrir su handle y leer su imagen antes
+            # de aceptarlo. Un PID reutilizado no identifica al proceso anterior.
+            try { $current = [Diagnostics.Process]::GetProcessById($process.Id) }
+            catch [ArgumentException] { continue }
+            try {
+                $null = $current.Handle
+                if ($current.MainModule.FileName -in $paths) { $current }
+                else { $current.Dispose() }
+            } catch {
+                $exited = $current.HasExited
+                $current.Dispose()
+                if (!$exited) { throw }
+            }
+        } finally { $process.Dispose() }
+    }
+}
+
+function Stop-LmRuntimeProcesses([string]$Program) {
+    # SCM detiene el supervisor primero. Dar tiempo a que el Job Object libere
+    # sus hijos. Una tarea antigua o un Mailpit manual pueden quedar fuera del Job.
+    $deadline = [datetime]::UtcNow.AddSeconds(10)
+    do {
+        $running = @(Get-LmRuntimeProcesses $Program)
+        if (!$running.Count) { return }
+        if ([datetime]::UtcNow -ge $deadline) { break }
+        foreach ($process in $running) { $process.Dispose() }
+        Start-Sleep -Milliseconds 250
+    } while ($true)
+    try {
+        foreach ($process in @($running | Sort-Object { if ($_.Path -like '*\pg\*') { 0 } else { 1 } })) {
+            try {
+                if ($process.HasExited) { continue }
+                # Fijar el handle antes de revalidar la ruta (evitar reutilización de PID).
+                $null = $process.Handle
+                $exe = $process.Path
+                if (!$exe -or !$exe.StartsWith($Program+'\',[StringComparison]::OrdinalIgnoreCase)) { throw 'No se pudo verificar el proceso restante.' }
+                $relative = $exe.Substring($Program.Length+1)
+                # Nunca forzar PostgreSQL: puede contener escrituras pendientes.
+                if ($relative -like 'pg\*' -or $relative -ieq 'servicio.exe') {
+                    throw "El proceso $exe sigue activo. Cerrá correctamente el servicio o la base antes de continuar."
+                }
+                if ($relative -in @('java\bin\java.exe','node\node.exe','clamav\clamd.exe','correo\mailpit.exe','caddy\caddy.exe')) {
+                    $process.Kill()
+                    if (!$process.WaitForExit(5000)) { throw "El proceso $exe todavía está activo." }
+                }
+            } catch {
+                if (!$process.HasExited) { throw }
+            }
+        }
+    } finally { foreach ($process in $running) { $process.Dispose() } }
+}
+
+function Get-LmProfileAccessPaths([string]$Profile,[string]$MenuBase=([Environment]::GetFolderPath('CommonPrograms','DoNotVerify')),
+    [string]$Desktop=([Environment]::GetFolderPath('CommonDesktopDirectory','DoNotVerify'))) {
     $label = "La Montaña - $Profile"
-    $menu = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) $label
-    $shortcut = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) "$label.url"
-    $uninstall = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\LaMontanaNativa-$Profile"
+    $menu = Join-Path (Resolve-LmPath $MenuBase) $label
+    $files = @((Join-Path $menu "$label.url"),(Join-Path $menu 'Mantenimiento.lnk'),(Join-Path (Resolve-LmPath $Desktop) "$label.url"))
+    foreach ($file in $files) {
+        $item = Get-LmItem (Resolve-LmPath $file)
+        if ($item -and $item.PSIsContainer) { throw "Se esperaba un acceso directo: $file" }
+    }
+    return @{Menu=$menu;Files=$files}
+}
+
+function Remove-LmProfileAccessFiles($Access) {
+    foreach ($file in $Access.Files) { Remove-LmFileIfPresent $file }
+    Remove-LmEmptyDirectory $Access.Menu
+}
+
+function Assert-LmUninstallOwnership($State,[string]$Profile) {
+    $id = [guid]$State.Prior.id
+    if ($id -eq [guid]::Empty -or !$State.Program) { throw 'Falta una identidad válida de instalación.' }
     $other = if ($Profile -eq 'Standard') { 'Desarrollo' } else { 'Standard' }
     $otherState = Get-ProfileState $other $Huella
-    if ($otherState.Program -and $otherState.Program -ieq $program) { throw 'Los perfiles apuntan a la misma carpeta de programa. Revisá sus rutas antes de borrar.' }
-    Assert-LmDisjoint @($program,$State.Home)
-    if ((Get-LmItem $saved) -and ([IO.File]::ReadAllText($saved) | ConvertFrom-Json).id -ne $id) { throw 'La identidad de la instalación cambió.' }
-    if ((Test-Path -LiteralPath $uninstall) -and (Get-ItemProperty -LiteralPath $uninstall).InstallLocation -ine $program) {
-        throw 'El registro de Windows apunta a otra carpeta de programa.'
+    $paths = @($State.Program,$State.Home,$otherState.Home)
+    if ($otherState.Program) { $paths += $otherState.Program }
+    Assert-LmDisjoint $paths
+    $saved = Get-LmItem (Resolve-LmPath $State.Saved)
+    if (!$saved -or [guid]([IO.File]::ReadAllText($State.Saved) | ConvertFrom-Json).id -ne $id) { throw 'La identidad de la instalación cambió.' }
+    $uninstall = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\LaMontanaNativa-$Profile"
+    if (Test-Path -LiteralPath $uninstall) {
+        $registered = Get-ItemProperty -LiteralPath $uninstall
+        if (($registered.InstallLocation -and (Resolve-LmPath $registered.InstallLocation) -ine $State.Program) -or
+            ($registered.UninstallString -and $registered.UninstallString -ine ('"'+$State.Program+'\mantenimiento.exe" '+$Profile+' Desinstalar'))) {
+            throw 'El registro de Windows apunta a otra carpeta de programa.'
+        }
     }
+    return $uninstall
+}
+
+# Las fichas antiguas pueden depender del registro o del servicio para
+# encontrar la ruta real. Dejarla registrada antes de retirar esas referencias.
+function Save-LmUninstallProgram($State) {
+    if ($State.Prior.programa -ieq $State.Program) { return }
+    $State.Prior | Add-Member -NotePropertyName programa -NotePropertyValue $State.Program -Force
+    $temp = "$($State.Saved).$([guid]::NewGuid().ToString('N')).tmp"
+    try {
+        [IO.File]::WriteAllText($temp,($State.Prior | ConvertTo-Json),[Text.UTF8Encoding]::new($false))
+        [IO.File]::Replace($temp,$State.Saved,$null)
+    } finally { Remove-LmFileIfPresent $temp }
+}
+
+function Remove-LmProfile($State,[ValidateSet('Standard','Desarrollo')][string]$Profile,[switch]$AllData) {
+    Invoke-LmMaintenance {
+        $uninstall = Assert-LmUninstallOwnership $State $Profile
+        $access = Get-LmProfileAccessPaths $Profile
+        $program = $State.Program
+        $data = Join-Path $State.Home 'datos'
+        # Validar antes de modificar: no seguir enlaces ni cruzar perfiles.
+        if ($AllData) {
+            $null = @(Get-LmDeletionItems $program)
+            $null = @(Get-LmDeletionItems $State.Home)
+        }
+        Save-LmUninstallProgram $State
+        $name = "LaMontana-$Profile"
+        Stop-OwnedService $name $program $data -Retiring
+        Remove-LmLegacyMailTask $Profile $program
+        Stop-LmRuntimeProcesses $program
+        if ($AllData) { Remove-LmProtectedReceipts $State $Profile ([guid]$State.Prior.id) }
+        # No quitar el servicio hasta confirmar que los procesos están detenidos.
+        Remove-LmOwnedService $name $program $data
+        # El acceso directo al mantenimiento puede haber iniciado PowerShell desde
+        # el propio programa. Soltar el directorio antes de eliminarlo.
+        Set-Location -LiteralPath ([Environment]::SystemDirectory)
+        [Environment]::CurrentDirectory = [Environment]::SystemDirectory
+        if ($AllData) {
+            Remove-LmDirectoryContents $program
+            Remove-LmEmptyDirectory $program
+            if (Get-LmItem $program) { throw "Quedaron archivos en $program." }
+            Remove-LmDirectoryContents $State.Home $State.Saved
+            if (@([IO.Directory]::GetFileSystemEntries($State.Home) | Where-Object { $_ -ine $State.Saved }).Count) {
+                throw "Quedaron archivos en $($State.Home)."
+            }
+        } else {
+            Remove-LmInstalledPayload $program
+        }
+        Remove-LmProfileAccessFiles $access
+        Remove-LocalProtocol $Profile $program
+        if (Test-Path -LiteralPath $uninstall) { Remove-Item -LiteralPath $uninstall }
+        if ($AllData) {
+            # La ficha se deja para el final, cuando no queda nada por retirar.
+            Remove-LmFileIfPresent $State.Saved
+            try {
+                Remove-LmEmptyDirectory $State.Home
+                if (Get-LmItem $State.Home) { throw "Quedaron archivos en $($State.Home)." }
+            } catch {
+                if (Get-LmItem $State.Home) { [IO.File]::WriteAllText($State.Saved,($State.Prior | ConvertTo-Json),[Text.UTF8Encoding]::new($false)) }
+                throw
+            }
+        }
+    } -AllowInterrupted
+}
+
+function Remove-EntireProfile($State,[ValidateSet('Standard','Desarrollo')][string]$Profile) {
+    $program = $State.Program
     $description = "Vas a eliminar por completo el perfil $Profile. Se borrarán sus cuentas, clientes, pedidos, archivos, configuración, registros, respaldos locales y constancias. También se eliminará su archivo personal original de primer acceso. Las copias que hayas guardado en otras ubicaciones se administran desde esas ubicaciones.
 
 Programa
@@ -119,32 +281,7 @@ Este borrado es permanente. Escribí BORRAR para confirmarlo."
     $script:WizardCanGoBack = $false
     Show-InstallationProgress "Eliminando el perfil $Profile y sus datos…"
     try {
-        Invoke-LmMaintenance {
-            Stop-OwnedService "LaMontana-$Profile" $program $data
-            # Validar ambos árboles completos antes de empezar la eliminación.
-            $null = @(Get-LmDeletionItems $program)
-            $null = @(Get-LmDeletionItems $State.Home)
-            Remove-LmProtectedReceipts $State $Profile $id
-            if (Get-Service "LaMontana-$Profile" -ErrorAction SilentlyContinue) { Sc-Command @('delete',"LaMontana-$Profile") }
-            Remove-LmDirectoryContents $program
-            if (Get-LmItem $program) { [IO.Directory]::Delete($program) }
-            # Conservar la identidad hasta el final permite retomar un borrado parcial.
-            Remove-LmDirectoryContents $State.Home $saved
-            foreach ($file in @((Join-Path $menu "$label.url"),(Join-Path $menu 'Mantenimiento.lnk'),$shortcut)) {
-                $null = Resolve-LmPath $file
-                [IO.File]::Delete($file)
-            }
-            if ((Get-LmItem $menu) -and ![IO.Directory]::GetFileSystemEntries($menu).Length) { [IO.Directory]::Delete($menu) }
-            if (Test-Path -LiteralPath $uninstall) { Remove-Item -LiteralPath $uninstall }
-            if (Get-Command Remove-LocalProtocol -ErrorAction SilentlyContinue) { Remove-LocalProtocol $Profile $program }
-            [IO.File]::Delete($saved)
-            try { [IO.Directory]::Delete($State.Home) }
-            catch {
-                # Restablecer solo la identidad si Windows impide quitar la raíz.
-                if (Get-LmItem $State.Home) { [IO.File]::WriteAllText($saved,($State.Prior | ConvertTo-Json),[Text.UTF8Encoding]::new($false)) }
-                throw
-            }
-        }
+        Remove-LmProfile $State $Profile -AllData
     } catch {
         throw "La eliminación del perfil $Profile quedó pendiente. Volvé a abrir el instalador y elegí Desinstalar el programa y borrar todos los datos. $($_.Exception.Message)"
     } finally { Close-InstallationProgress }

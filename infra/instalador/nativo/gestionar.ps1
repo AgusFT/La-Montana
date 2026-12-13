@@ -82,7 +82,7 @@ function Get-ProfileState($Profile,$Hash) {
     $complete = $false
     if (Get-LmItem $saved) {
         $prior = [IO.File]::ReadAllText($saved) | ConvertFrom-Json
-        if (!$prior.id) { throw 'No se pudo identificar la instalación anterior.' }
+        if (!$prior.id -or [guid]$prior.id -eq [guid]::Empty) { throw 'No se pudo identificar la instalación anterior.' }
         $program = Resolve-LmProgram $programFiles $programBase $homeDir $name $prior $registrado $servicio
         $programBase = Split-Path -Parent $program
         $complete = $prior.version -and (Get-LmItem "$program\inventario.sha256")
@@ -110,9 +110,15 @@ function Report-WizardError([string]$Detail) {
 
 function Remove-LocalProtocol($Profile,$Program) {
     $protocol='HKLM:\SOFTWARE\Classes\lamontana-'+$Profile.ToLowerInvariant()
+    if (!(Test-Path -LiteralPath $protocol)) { return }
+    $command=$null
     if (Test-Path -LiteralPath ($protocol+'\shell\open\command')) {
         $command=(Get-Item -LiteralPath ($protocol+'\shell\open\command')).GetValue('')
-        if ($command -ieq ('"'+$Program+'\mantenimiento.exe" "%1"')) { Remove-Item -LiteralPath $protocol -Recurse }
+    }
+    $label=(Get-Item -LiteralPath $protocol).GetValue('')
+    if ($command -ieq ('"'+$Program+'\mantenimiento.exe" "%1"') -or
+        (!$command -and $label -eq 'URL:Configuración local de La Montaña')) {
+        Remove-Item -LiteralPath $protocol -Recurse
     }
 }
 function Register-Menu($Profile,$Program,$Url,$Version,[int]$ControlPort) {
@@ -176,10 +182,15 @@ function Invoke-Assistant {
         $Perfil = $choice.perfil
     }
     $name = "LaMontana-$Perfil"
-    $lock = [Threading.Mutex]::new($false,"Global\YG-LaMontana-Instalador-$Perfil")
+    # Serializar ambos perfiles: dos asistentes no pueden reclamar una misma ruta.
+    $lock = [Threading.Mutex]::new($false,'Global\YG-LaMontana-Instalador')
     try { $acquired = $lock.WaitOne(0) } catch [Threading.AbandonedMutexException] { $acquired=$true }
-    if (!$acquired) { $lock.Dispose(); throw 'Ya hay un asistente abierto para este perfil.' }
+    if (!$acquired) { $lock.Dispose(); throw 'Ya hay un asistente de La Montaña abierto.' }
+    $profileLock = [Threading.Mutex]::new($false,"Global\YG-LaMontana-Instalador-$Perfil")
+    $profileAcquired = $false
     try {
+        try { $profileAcquired = $profileLock.WaitOne(0) } catch [Threading.AbandonedMutexException] { $profileAcquired = $true }
+        if (!$profileAcquired) { throw 'Ya hay un asistente abierto para este perfil.' }
         $state = Get-ProfileState $Perfil $Huella
         if ($Asistente -and $state.Code -ne $Estado) { throw 'La instalación cambió mientras el asistente estaba abierto. Cancelá y volvé a abrir el instalador.' }
         $base = $state.Base
@@ -206,8 +217,8 @@ function Invoke-Assistant {
             $op = $actions[$label]
         }
         if (($op -eq 'Instalar' -and $prior) -or ($op -eq 'Reparar' -and !$prior) -or
-            ($op -eq 'BorrarTodo' -and !$prior) -or
-            ($op -notin @('Instalar','Reparar','BorrarTodo') -and !$state.Complete)) { throw 'La operación elegida no está disponible para este perfil.' }
+            ($op -in @('Desinstalar','BorrarTodo') -and !$prior) -or
+            ($op -notin @('Instalar','Reparar','Desinstalar','BorrarTodo') -and !$state.Complete)) { throw 'La operación elegida no está disponible para este perfil.' }
 
         if ($program -and $op -in @('Instalar','Reparar','Desinstalar','BorrarTodo') -and
             @(Get-Process -Name mantenimiento -ErrorAction SilentlyContinue | Where-Object { $_.Path -ieq (Join-Path $program 'mantenimiento.exe') }).Count) {
@@ -225,17 +236,14 @@ function Invoke-Assistant {
             $null = Show-Page 'Desinstalar La Montaña' "Windows detendrá el servicio y retirará el programa y sus accesos. Tu base, los acuerdos y los respaldos quedarán en $homeDir." @() 'Desinstalar'
             $script:WizardCanGoBack = $false
             Show-InstallationProgress 'Retirando el programa y sus accesos…'
-            Stop-OwnedService $name $program $data
-            if (Get-Service $name -ErrorAction SilentlyContinue) { Sc-Command @('delete',$name) }
-            Remove-Payload $program
-            Remove-LocalProtocol $Perfil $program
-            $label="La Montaña - $Perfil"
-            $root=Join-Path ([Environment]::GetFolderPath('CommonPrograms')) $label
-            foreach ($file in @((Join-Path $root "$label.url"),(Join-Path $root 'Mantenimiento.lnk'),(Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) "$label.url"))) { [IO.File]::Delete($file) }
-            if ([IO.Directory]::Exists($root) -and ![IO.Directory]::GetFileSystemEntries($root).Length) { [IO.Directory]::Delete($root) }
-            Remove-Item "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\LaMontanaNativa-$Perfil" -ErrorAction SilentlyContinue
-            Close-InstallationProgress
-            Message "Programa retirado. Los datos de la imprenta siguen en $homeDir."
+            try { Remove-LmProfile $state $Perfil }
+            catch {
+                throw "La desinstalación del perfil $Perfil quedó pendiente. Volvé a abrir el instalador y elegí Desinstalar el programa y conservar los datos. $($_.Exception.Message)"
+            } finally { Close-InstallationProgress }
+            $remaining = if (Get-LmItem $program) {
+                " Se conservaron los archivos no identificados por el inventario en $program."
+            } else { '' }
+            Message "Desinstalación finalizada. Los datos de la imprenta siguen en $homeDir.$remaining"
             return 0
         }
         if ($op -in @('Respaldar','Restaurar')) {
@@ -320,10 +328,11 @@ function Invoke-Assistant {
             $cfg=Read-Settings $Perfil
             $program=Resolve-LmPath (Join-Path $programBase $cfg.leaf)
             if ($otroEstado.Program -and $otroEstado.Program -ieq $program) { throw "La carpeta $program pertenece al perfil $otroPerfil." }
-            if (([IO.Directory]::Exists($program) -and [IO.Directory]::GetFileSystemEntries($program).Length) -or (Get-Service $name -ErrorAction SilentlyContinue) -or [IO.Directory]::Exists($homeDir)) { throw 'La carpeta o el servicio ya existen. Elegí un destino propio o revisá la instalación anterior.' }
+            if (([IO.Directory]::Exists($program) -and [IO.Directory]::GetFileSystemEntries($program).Length) -or (Get-Service $name -ErrorAction SilentlyContinue) -or ([IO.Directory]::Exists($homeDir) -and [IO.Directory]::GetFileSystemEntries($homeDir).Length)) { throw 'La carpeta o el servicio ya existen. Elegí un destino propio o revisá la instalación anterior.' }
             $script:WizardCanGoBack = $false
             Show-InstallationProgress "Preparando $program. Los datos se guardarán en $homeDir."
             Private-Directory $base
+            Remove-LmEmptyDirectory $homeDir
             $initial = Join-Path $base ('.alta-' + [Guid]::NewGuid().ToString('N'))
             Private-Directory $initial
             try {
@@ -397,7 +406,12 @@ function Invoke-Assistant {
         $script:WizardEntry = Get-Entry $cfg
         Assert-InstalledRelease $Perfil $program $saved $Version $inventory
         return 0
-    } finally { Close-InstallationProgress; $lock.ReleaseMutex(); $lock.Dispose() }
+    } finally {
+        Close-InstallationProgress
+        if ($profileAcquired) { $profileLock.ReleaseMutex() }
+        $profileLock.Dispose()
+        $lock.ReleaseMutex(); $lock.Dispose()
+    }
 }
 
 if ($MyInvocation.InvocationName -eq '.') { return }

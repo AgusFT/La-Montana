@@ -7,7 +7,48 @@ $perfil=Join-Path $root 'Perfil con nombre propio'
 $otro=Join-Path $root 'Otro perfil'
 $null=[IO.Directory]::CreateDirectory($perfil)
 $null=[IO.Directory]::CreateDirectory($otro)
+$processOne=$processOther=$null
 try {
+    # Reproducir el menú ya eliminado (incluyendo toda la carpeta padre).
+    $menuBase=Join-Path $root 'Menú'
+    $desktop=Join-Path $root 'Escritorio'
+    $null=[IO.Directory]::CreateDirectory($desktop)
+    $access=Get-LmProfileAccessPaths 'Standard' $menuBase $desktop
+    Remove-LmProfileAccessFiles $access
+    $otherAccess=Get-LmProfileAccessPaths 'Desarrollo' $menuBase $desktop
+    $null=[IO.Directory]::CreateDirectory($otherAccess.Menu)
+    foreach($shortcut in $otherAccess.Files){[IO.File]::WriteAllText($shortcut,'otro perfil')}
+    $null=[IO.Directory]::CreateDirectory($access.Menu)
+    [IO.File]::WriteAllText($access.Files[0],'eliminar')
+    [IO.File]::WriteAllText($access.Files[2],'eliminar')
+    $foreignShortcut=Join-Path $access.Menu 'Ajeno.txt'
+    [IO.File]::WriteAllText($foreignShortcut,'conservar')
+    Remove-LmProfileAccessFiles $access
+    Remove-LmProfileAccessFiles $access
+    if((Test-Path -LiteralPath $access.Files[0]) -or (Test-Path -LiteralPath $access.Files[2]) -or !(Test-Path -LiteralPath $foreignShortcut)){
+        throw 'No se retiraron solamente los accesos directos propios.'
+    }
+    [IO.File]::Delete($foreignShortcut)
+    Remove-LmProfileAccessFiles $access
+    Remove-LmProfileAccessFiles $access
+    if((Test-Path -LiteralPath $access.Menu) -or # verificar que los tres accesos del otro perfil sobrevivan
+        @($otherAccess.Files | Where-Object { !(Test-Path -LiteralPath $_) }).Count) { throw 'No se aisló el menú del otro perfil.' }
+
+    # Proceso real con el nombre de Mailpit, no requiere instalar servicios ni
+    # modificar puertos, registro o tareas del equipo. Ambos usan el loopback.
+    foreach($dir in @($perfil,$otro)){
+        $null=[IO.Directory]::CreateDirectory((Join-Path $dir 'correo'))
+        [IO.File]::Copy((Join-Path ([Environment]::SystemDirectory) 'ping.exe'),(Join-Path $dir 'correo\mailpit.exe'))
+    }
+    $processOne=Start-Process -FilePath (Join-Path $perfil 'correo\mailpit.exe') -ArgumentList '-t','127.0.0.1' -WindowStyle Hidden -PassThru
+    $processOther=Start-Process -FilePath (Join-Path $otro 'correo\mailpit.exe') -ArgumentList '-t','127.0.0.1' -WindowStyle Hidden -PassThru
+    Start-Sleep -Milliseconds 500
+    if($processOne.HasExited -or $processOther.HasExited){throw 'No se pudo iniciar el proceso de prueba.'}
+    Stop-LmRuntimeProcesses $perfil
+    if(!$processOne.WaitForExit(5000) -or $processOther.HasExited){throw 'No se aisló el proceso del perfil.'}
+    Remove-LmFileIfPresent (Join-Path $perfil 'correo\mailpit.exe')
+    Stop-LmRuntimeProcesses $perfil
+
     $saved=Join-Path $perfil 'instalacion.json'
     [IO.File]::WriteAllText($saved,'identidad')
     [IO.File]::WriteAllText((Join-Path $otro 'archivo.txt'),'conservar')
@@ -34,8 +75,11 @@ try {
     [IO.Directory]::Delete($perfil)
     Remove-LmDirectoryContents $perfil
     if([IO.File]::ReadAllText((Join-Path $otro 'archivo.txt')) -ne 'conservar'){throw 'Se modificó otro perfil.'}
-    'Borrado de carpeta personalizada, solo lectura, enlaces, reintento y aislamiento verificados.'
+    'Borrado de carpeta personalizada, menú ausente, Mailpit bloqueado, solo lectura, enlaces, reintento y aislamiento verificados.'
 } finally {
+    foreach($process in @($processOne,$processOther)){
+        if($process){if(!$process.HasExited){$process.Kill();$null=$process.WaitForExit(5000)};$process.Dispose()}
+    }
     if([IO.Directory]::Exists($root)){
         if([IO.Directory]::Exists((Join-Path $perfil 'datos\enlace'))){[IO.Directory]::Delete((Join-Path $perfil 'datos\enlace'))}
         Remove-LmDirectoryContents $root

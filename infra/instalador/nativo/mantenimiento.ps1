@@ -11,7 +11,12 @@ function Get-LmItem([string] $Path, [string] $Name = '') {
     try {
         $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
     } catch [System.Management.Automation.ItemNotFoundException] {
-        return
+        # La ausencia de cualquier antecesor también es ausencia del archivo.
+        # No tratar errores de permisos como si no existiera.
+        try { [void][IO.File]::GetAttributes($Path) }
+        catch [IO.FileNotFoundException] { return }
+        catch [IO.DirectoryNotFoundException] { return }
+        throw
     }
     if ($null -eq $item) {
         # En Windows PowerShell 5.1, un nombre ausente con corchetes puede no producir ItemNotFound.
@@ -188,7 +193,7 @@ function Remove-LmStage([string] $Path) {
     }
 }
 
-function Invoke-LmMaintenance([scriptblock] $Work) {
+function Invoke-LmMaintenance([scriptblock] $Work, [switch] $AllowInterrupted) {
     $mutex = [Threading.Mutex]::new($false, 'Global\LaMontana.Mantenimiento')
     $locked = $false
     try {
@@ -196,7 +201,7 @@ function Invoke-LmMaintenance([scriptblock] $Work) {
             $locked = $mutex.WaitOne(0)
         } catch [Threading.AbandonedMutexException] {
             $locked = $true
-            throw 'La operación anterior se interrumpió. Revisá los archivos y las carpetas .lamontana-* antes de continuar.'
+            if (!$AllowInterrupted) { throw 'La operación anterior se interrumpió. Revisá los archivos y las carpetas .lamontana-* antes de continuar.' }
         }
         if (-not $locked) { throw 'Ya hay una operación de mantenimiento en ejecución.' }
         & $Work
@@ -396,18 +401,73 @@ function Install-Payload([string] $ProgramDir, [string] $DataDir, [string] $Zip,
     }
 }
 
-function Remove-Payload([string] $ProgramDir) {
-    Invoke-LmMaintenance {
-        $ProgramDir = Resolve-LmPath $ProgramDir -External
-        if (-not (Get-LmItem (Join-Path $ProgramDir 'inventario.sha256') 'inventario.sha256')) { return }
-        $stage = New-LmStage $ProgramDir
-        $retainStage = $false
+# El archivo y todos sus antecesores deben ser ordinarios. Ausencia no es error,
+# incluso cuando Windows ya eliminó el directorio contenedor.
+function Remove-LmFileIfPresent([string] $Path) {
+    $Path = Resolve-LmPath $Path
+    for ($attempt = 0; $attempt -lt 10; $attempt++) {
+        $item = Get-LmItem $Path
+        if (!$item) { return }
+        if ($item.PSIsContainer) { throw "Se esperaba un archivo: $Path" }
         try {
-            Set-LmPayload $ProgramDir $stage $null ([ref]$retainStage)
-        } finally {
-            if (-not $retainStage) { Remove-LmStage $stage }
+            if ($item.Attributes -band [IO.FileAttributes]::ReadOnly) {
+                [IO.File]::SetAttributes($Path, ($item.Attributes -band (-bnot [IO.FileAttributes]::ReadOnly)))
+            }
+            [IO.File]::Delete($Path)
+            return
+        } catch {
+            $cause = $_.Exception.GetBaseException()
+            if ($cause -is [IO.DirectoryNotFoundException] -or $cause -is [IO.FileNotFoundException]) { return }
+            if ($cause -isnot [IO.IOException] -and $cause -isnot [UnauthorizedAccessException]) { throw }
+            if ($attempt -eq 9) { throw "No se pudo retirar $Path. Cerrá el programa que lo esté usando y reintentá. $($cause.Message)" }
+            Start-Sleep -Milliseconds 500
+            $null = Resolve-LmPath $Path
         }
     }
+}
+
+function Remove-LmEmptyDirectory([string] $Path) {
+    $Path = Resolve-LmPath $Path
+    $item = Get-LmItem $Path
+    if (!$item) { return }
+    if (!$item.PSIsContainer) { throw "Se esperaba una carpeta: $Path" }
+    if (![IO.Directory]::GetFileSystemEntries($Path).Length) {
+        try { [IO.Directory]::Delete($Path) }
+        catch { if (Get-LmItem $Path) { throw } }
+    }
+}
+
+# Borrado reanudable: conservar el inventario hasta retirar todos sus archivos.
+# A diferencia de la actualización, no mover ejecutables a una carpeta temporal.
+function Remove-LmInstalledPayload([string] $ProgramDir) {
+    $ProgramDir = Resolve-LmPath $ProgramDir -External
+    $manifest = Join-Path $ProgramDir 'inventario.sha256'
+    if (!(Get-LmItem $manifest)) {
+        Remove-LmEmptyDirectory $ProgramDir
+        return
+    }
+    $inventory = Read-LmPayloadInventory $manifest
+    $directories = [Collections.Generic.Dictionary[string, bool]]::new([StringComparer]::OrdinalIgnoreCase)
+    $directories.Add($ProgramDir, $true)
+    $files = [Collections.Generic.List[string]]::new()
+    foreach ($relative in $inventory.Keys) {
+        $item = Get-LmPayloadItem $ProgramDir $relative $directories
+        if (!$item) { continue }
+        if ($item.PSIsContainer -or (Get-LmSha256 $item.FullName) -ne $inventory[$relative]) {
+            throw "El archivo instalado cambió desde su registro en el inventario: $relative"
+        }
+        $files.Add($item.FullName)
+    }
+    foreach ($file in $files) { Remove-LmFileIfPresent $file }
+    foreach ($directory in @($directories.Keys | Sort-Object Length -Descending)) {
+        if ($directory -ine $ProgramDir) { Remove-LmEmptyDirectory $directory }
+    }
+    Remove-LmFileIfPresent $manifest
+    Remove-LmEmptyDirectory $ProgramDir
+}
+
+function Remove-Payload([string] $ProgramDir) {
+    Invoke-LmMaintenance { Remove-LmInstalledPayload $ProgramDir } -AllowInterrupted
 }
 
 function Assert-LmColdCluster([string] $DataDir) {

@@ -188,21 +188,50 @@ function Register-LocalService($Name,$Program,$Data) {
         }
         if ($result.ReturnValue -ne 0) { throw "No se pudo registrar el servicio $Name (código $($result.ReturnValue))." }
     }
+    Sc-Command @('config',$Name,'start=','auto')
     Sc-Command @('sidtype',$Name,'unrestricted')
     Sc-Command @('failure',$Name,'reset=','86400','actions=','restart/60000/restart/120000')
 }
 
-function Stop-OwnedService($Name,$Program,$Data) {
-    $s = Get-Service -Name $Name -ErrorAction SilentlyContinue
-    if ($s) {
+function Get-LmOwnedService($Name,$Program,$Data) {
+    $svc = Get-CimInstance Win32_Service -Filter "Name='$Name'" -ErrorAction Stop
+    if ($svc) {
         $expected = '"'+$Program+'\servicio.exe" '+$Name+' "'+$Program+'" "'+$Data+'"'
-        $svc = Get-CimInstance Win32_Service -Filter "Name='$Name'"
         if ($svc.PathName -ine $expected -or $svc.StartName -ine "NT SERVICE\$Name") { throw "El servicio $Name corresponde a otro servidor." }
+    }
+    return $svc
+}
+
+function Stop-OwnedService($Name,$Program,$Data,[switch]$Retiring) {
+    $svc = Get-LmOwnedService $Name $Program $Data
+    if (!$svc) { return }
+    if ($Retiring) {
+        # Impedir que una acción de recuperación o un arranque automático vuelva
+        # a abrir los binarios mientras se retira el perfil.
+        & "$env:WINDIR\System32\sc.exe" config $Name 'start=' 'disabled' | Out-Null
+        if ($LASTEXITCODE -notin @(0,1060,1072)) { throw "No se pudo deshabilitar $Name (código $LASTEXITCODE)." }
+    }
+    $s = Get-Service -Name $Name -ErrorAction SilentlyContinue
+    if (!$s) { return }
+    try {
         $s.Refresh()
         if ($s.Status -ne 'Stopped') {
             if ($s.Status -ne 'StopPending') { $s.Stop() }
             $s.WaitForStatus('Stopped',[TimeSpan]::FromSeconds(130))
         }
+    } finally { $s.Dispose() }
+}
+
+function Remove-LmOwnedService($Name,$Program,$Data) {
+    $svc = Get-LmOwnedService $Name $Program $Data
+    if (!$svc) { return }
+    if ($svc.State -ne 'Stopped') { throw "El servicio $Name todavía no está detenido." }
+    & "$env:WINDIR\System32\sc.exe" delete $Name | Out-Null
+    if ($LASTEXITCODE -notin @(0,1060,1072)) { throw "No se pudo retirar $Name (código $LASTEXITCODE)." }
+    $limit = [datetime]::UtcNow.AddSeconds(10)
+    while (Get-LmOwnedService $Name $Program $Data) {
+        if ([datetime]::UtcNow -ge $limit) { throw "Windows todavía tiene abierto el servicio $Name. Cerrá Servicios (services.msc) y reintentá." }
+        Start-Sleep -Milliseconds 250
     }
 }
 

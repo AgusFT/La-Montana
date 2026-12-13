@@ -1,0 +1,38 @@
+name: Desinstalación Windows
+
+on:
+  push:
+    branches: [desarrollo]
+    paths:
+      - 'infra/instalador/nativo/**'
+      - 'infra/instalador/src/test/windows/**'
+      - '.github/workflows/desinstalacion-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mantenimiento:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verificar sintaxis de PowerShell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Get-ChildItem infra/instalador/nativo,infra/instalador/src/test/windows -Recurse -Filter *.ps1 | ForEach-Object {
+            $tokens = $null
+            $errors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$tokens,[ref]$errors)
+            if ($errors) { throw "$($_.FullName): $($errors -join '; ')" }
+          }
+      - name: Identidad y rutas del perfil
+        run: '& infra/instalador/src/test/windows/rutas-perfil.ps1'
+      - name: Instalación parcial y reintento conservando datos
+        run: '& infra/instalador/src/test/windows/mantenimiento.ps1'
+      - name: Borrado, Mailpit y accesos directos
+        run: '& infra/instalador/src/test/windows/borrar-perfil.ps1'

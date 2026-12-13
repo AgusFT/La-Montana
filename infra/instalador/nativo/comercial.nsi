@@ -171,8 +171,8 @@ Function ElegirOperacion
   ${NSD_LB_AddString} $Lista "${OP_CONFIGURAR}"
   ${NSD_LB_AddString} $Lista "${OP_COMPROBAR}"
   ${NSD_LB_AddString} $Lista "${OP_IMPRESORAS}"
-  ${NSD_LB_AddString} $Lista "${OP_DESINSTALAR}"
   ${EndIf}
+  ${NSD_LB_AddString} $Lista "${OP_DESINSTALAR}"
   ${NSD_LB_AddString} $Lista "${OP_BORRAR}"
   ${NSD_LB_SelectString} $Lista "${OP_REPARAR}"
   ${NSD_CreateLabel} 0 98u 100% 32u "Si quedó pendiente la cuenta del propietario, elegí «Retomar, reparar o actualizar». Los respaldos guardan los datos y archivos de la imprenta."

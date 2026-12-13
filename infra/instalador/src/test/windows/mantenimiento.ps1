@@ -58,6 +58,18 @@ try {
     if ([IO.File]::ReadAllText((Join-Path $program $file1)) -ne 'sano uno') { throw 'Se aplicó parcialmente un ZIP rechazado' }
     if ([IO.File]::ReadAllText((Join-Path $program $foreign)) -ne 'conservar') { throw 'Se alteró la colisión ajena' }
 
+    # Un archivo en uso debe dejar el inventario para reintentar. Abrir en
+    # modo compartido para lectura pero sin permiso de borrado.
+    $locked = [IO.File]::Open((Join-Path $program $file2),'Open','Read','Read')
+    try {
+        $blocked = $false
+        try { Remove-Payload $program } catch {
+            if ($_.Exception.Message -notmatch 'No se pudo retirar') { throw }
+            $blocked = $true
+        }
+        if (!$blocked -or !(Test-Path -LiteralPath (Join-Path $program 'inventario.sha256'))) { throw 'Se perdió el inventario tras un bloqueo.' }
+    } finally { $locked.Dispose() }
+    Remove-Payload $program
     Remove-Payload $program
     if ([IO.File]::Exists((Join-Path $program $file1)) -or [IO.File]::Exists((Join-Path $program $file2))) { throw 'Quedaron archivos inventariados' }
     if ([IO.File]::ReadAllText((Join-Path $program $foreign)) -ne 'conservar') { throw 'Se borró un archivo ajeno' }
